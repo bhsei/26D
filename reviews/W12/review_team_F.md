@@ -6,7 +6,7 @@
 | **Reviewed**       | Team F                                                                                            |
 | **Document**       | Architecture and design description (bhsei/26F, docs/design/design.md)                            |
 | **Version**        | v1.0 (2026-11-24, commit `c6d7e5d`)                                                               |
-| **Date**           | 2026-11-28                                                                                        |
+| **Date**           | 2026-11-29                                                                                        |
 | **Reviewers**      | Yasmine (ch. 1–3, §4.1, §4.4, §4.5, ch. 6–7) · Haifa (§4.2, §4.3, §4.6–4.8, ch. 5, ch. 8–9, appendix A). Consolidator: Haifa |
 | **Severity scale** | Minor / General / Severe                                                                          |
 
@@ -41,7 +41,8 @@ Criteria: every use case and system operation has a design; the views agree with
 
 | Severity  | Count |
 | --------- | ----- |
-| Minor     |       |
-| General   |       |
-| Severe    |       |
-| **Total** |       |
+| Minor     | 4 (Y4, Y6, Y7, H8) |
+| General   | 10 (Y1, Y2, Y3, Y5, H2, H3, H4, H5, H6, H7) |
+| Severe    | 1 (H1) |
+| **Total** | **15** |
+
