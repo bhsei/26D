@@ -3,8 +3,8 @@
 | | |
 | --- | --- |
 | **Maintainer** | Josué |
-| **Version** | 1.0 |
-| **Last updated** | W12 (frozen for cross-team review) |
+| **Version** | 1.1 |
+| **Last updated** | W12 (answers to the reviews of Teams E and F, Issues #70 and #71) |
 | **Part of** | Increment 2 (Design) |
 
 An operation contract describes the behavior of a system operation. Postconditions strictly describe state changes (instances created/deleted, associations formed/broken, attributes modified). 
@@ -45,9 +45,9 @@ An operation contract describes the behavior of a system operation. Postconditio
 - The `Sale` has at least one `SaleLineItem`.
 **Postconditions:** 
 - `Sale.isComplete` was set to true.
-- `Sale.tax` was set to the value returned by the Tax Calculator.
+- `Sale.tax` was set to the value returned by the Tax Calculator. If the Tax Calculator is not available, the default tax rate was used and the `Sale` was marked _tax to be corrected_ (`taxToBeCorrected` = true; BR-02, IR-05), as in Contract 26.
 - `Sale.total` was updated (subtotal + tax).
-**Responsibilities:** System finalizes the sale for payment and calculates the final total.
+**Responsibilities:** System finalizes the sale for payment and calculates the final total. If the Tax Calculator is not available, it uses the default tax rate and shows the warning that the tax is to be corrected.
 
 ### Contract 4: makePayment (Shared by UC1, UC3 and UC5)
 **Operation:** makePayment(amount: Money, tenderType: TenderType)
@@ -68,6 +68,7 @@ An operation contract describes the behavior of a system operation. Postconditio
 - If a `Sale` or `Rental`: an `AccountingRecord` instance was created and queued.
 - If a `RentalReturn`: the item status and the `AccountingRecord` are not changed here; `confirmRentalReturn` does both.
 - A failed attempt (card declined, no answer from the Payment Service, card reader error) creates no `Payment`; the Cashier can use another tender (BR-18).
+- If a `RentalReturn`: after an approved payment, `cancelRentalReturn` (Contract 35) is refused. The `Payment` and the `RentalReturn` are saved together by `confirmRentalReturn` (Contract 28), as the `Sale` and its `Payment` are in UC1; if the register fails before that, nothing of the payment was saved and the open card authorization is voided at the next start-up (Contract 16, IR-15).
 **Responsibilities:** System processes the payment, marks the transaction as paid (or the amount due of a rental return as settled), updates stock or item status, and notifies the accounting system.
 
 
@@ -131,16 +132,13 @@ An operation contract describes the behavior of a system operation. Postconditio
 - A card refund was declined, or the original payment (of the `Sale` or the `Rental`) was by check.
 - `managerID` is an active store manager and `pin` is correct (HR System or local employee list).
 **Postconditions:**
-- The `Refund` of the `Return` or `RentalReturn` was marked as `isApproved` = true.
-- The `Refund` was associated with the `Employee` whose `employeeID` is `managerID`, as the approving store manager (`approvedBy`).
-- `Refund.approvalReason` was set to `reason`.
-- `Refund.tender` was changed to cash.
+- A new `refund_status` row with status `CASH_PAID` was added for the `Return` or `RentalReturn`. The approval is always recorded in this row (also when the manager approves before the return is saved, 9b2a): `approvedBy` is the `Employee` whose `employeeID` is `managerID` (the approving store manager) and `approvalReason` is `reason`.
+- The `Refund` row was not changed: it keeps its amount and the tender of the original payment (it is written once, as in `domain_model.md`).
 - The `pin` was not stored, logged or shown (NFR-08).
-- The `Return` or `RentalReturn` was completed as in `confirmReturn` (Contract 8) or `confirmRentalReturn` (Contract 28): `isComplete` was set to true, stock or item status was updated, and an `AccountingRecord` was created and queued.
-**Responsibilities:** System records the manager's authorization for an exceptional cash refund, for a return or for a rental return, and completes the transaction with the cash refund.
+- If the `Return` or `RentalReturn` was already saved (a refund left pending or needing approval after the save), nothing else is saved: the stock change or item status and the `AccountingRecord` were done when it was saved.
+- If it was not saved yet (the approval came before the save, 9b2a, 9c), it was completed as in `confirmReturn` (Contract 8) or `confirmRentalReturn` (Contract 28): `isComplete` was set to true, stock or item status was updated, and an `AccountingRecord` was created and queued.
+**Responsibilities:** System records the manager's authorization for an exceptional cash refund, for a return or for a rental return, in the `CASH_PAID` row of `refund_status`, and completes the transaction if it was not saved yet.
 
-
-## UC3 Process Rental
 
 ### Contract 10: makeNewRental
 **Operation:** makeNewRental()
@@ -186,17 +184,18 @@ An operation contract describes the behavior of a system operation. Postconditio
 **Responsibilities:** System identifies the physical item and adds it to the rental.
 
 ### Contract 14: selectRentalPeriod
-**Operation:** selectRentalPeriod(days: Integer)
+**Operation:** selectRentalPeriod(lineNumber: Integer, days: Integer)
 **Cross References:** Use Case: UC3 Process Rental (Steps 8-9)
 **Preconditions:** 
-- A `RentalLineItem` exists without a period selected.
+- The current `Rental` has a `RentalLineItem` with number `lineNumber` and without a period selected.
+- `days` is 1, 3 or 7 (BR-15).
 **Postconditions:** 
 - `RentalLineItem.rentalPeriodDays` was set to `days`.
 - `RentalLineItem.rentalFee` was calculated and set.
 - `RentalLineItem.dueDate` was calculated and set.
 - `RentalLineItem.deposit` was set (from the `ProductDescription`).
 - `Rental.subtotal` was updated.
-**Responsibilities:** System calculates the fee, due date, and deposit for the rented item.
+**Responsibilities:** System calculates the fee, due date, and deposit for the rented item of the line `lineNumber`. A rental with several items has one period per line.
 
 ### Contract 15: endRental
 **Operation:** endRental()
@@ -205,9 +204,9 @@ An operation contract describes the behavior of a system operation. Postconditio
 - The `Rental` has at least one `RentalLineItem` with a selected period.
 **Postconditions:** 
 - `Rental.isComplete` was set to true.
-- `Rental.tax` was set to the value returned by the Tax Calculator (for the fee).
+- `Rental.tax` was set to the value returned by the Tax Calculator (for the fee; the deposit is not taxed). If the Tax Calculator is not available, the default tax rate was used and the `Rental` was marked _tax to be corrected_ (`taxToBeCorrected` = true; BR-02, IR-05), as in Contract 26.
 - `Rental.total` was updated (fee + tax + deposit).
-**Responsibilities:** System finalizes the rental for payment and calculates the total.
+**Responsibilities:** System finalizes the rental for payment and calculates the total. If the Tax Calculator is not available, it uses the default tax rate and shows the warning that the tax is to be corrected.
 
 
 ## UC4 Start Up (with Close session)
@@ -224,21 +223,22 @@ An operation contract describes the behavior of a system operation. Postconditio
 - If a `CashierSession` of this register was still open after a failure: `CashierSession.endTime` was set to the time of the restart and `CashierSession.isInterrupted` was set to true (no closing cash, FR-63).
 - Every `AccountingRecord` waiting in the queue that the Accounting System acknowledged was removed from the queue.
 - Every `AccountingRecord` that was not acknowledged (or not sent because the Accounting System is not available) stayed in the queue, in its original order.
-- In the background, after the login screen is shown: if a new export file of the product catalog was found (IR-17; not the same file name and date as the last imported one) and all its fields are valid, and the store database was available, the catalog was written to the store database in one transaction as the new `ProductCatalog` (product descriptions, prices, rentable items and reorder thresholds), with the name and date of the file (`CatalogFileInfo`), and reaches the register with the next copy of the master data. If the file is not valid, the file location was not reachable in time, or the store database was not available, a warning was logged and the previous `ProductCatalog` was kept unchanged. If there is no new file, nothing changed.
+- In the background, after the login screen is shown: if a new export file of the product catalog was found (IR-17; not the same file name and date as the last imported one) and all its fields are valid, and the store database was available, the catalog was written to the store database in one transaction as the new `ProductCatalog` (product descriptions, prices, rentable items and reorder thresholds), with the name and date of the file (`CatalogFileInfo`), and reaches the register with the next copy of the master data. If the file is not valid, the file location was not reachable in time, or the store database was not available, a warning was logged and the previous `ProductCatalog` was kept unchanged. If there is no new file, nothing changed. The import never changes `Item.status` of an item that is `Rented`; an item that is `Under maintenance` became `Available` only if the file marks it as repaired (G14).
+- Every item hold in the local table `local_hold` whose rental is not open any more (after a failure) was released (removed) (G15). A hold of a rental that is still open stayed.
 - No `CashierSession` was created.
 - Every open card authorization found in the local database after a failure (IR-15) was voided with the Payment Service and removed from the open authorizations; one that could not be voided (`NOT_AVAILABLE`) stayed and is tried again at the next start-up.
-**Responsibilities:** System checks that the product catalog and the stored data are available, recovers the stored data after a failure, sends the waiting records and shows the login screen with the register ID. In the background it voids the open card authorizations (IR-15), refreshes the employee list (IR-09) and imports a new catalog export, if there is one (IR-17); none of this delays the login screen. If the catalog or the stored data are not available (2a), nothing changes and no login screen is shown.
+**Responsibilities:** System checks that the product catalog and the stored data are available, recovers the stored data after a failure, sends the waiting records and shows the login screen with the register ID. In the background it voids the open card authorizations (IR-15), refreshes the employee list (IR-09) and imports a new catalog export, if there is one (IR-17); none of this delays the login screen. At start-up it also releases the item holds of rentals that are not open any more (`local_hold`). If the catalog or the stored data are not available (2a), nothing changes and no login screen is shown.
 
 ### Contract 17: logIn
 **Operation:** logIn(employeeID: String, pin: String)
 **Cross References:** Use Case: UC4 Start Up (Steps 5-7, Extensions 6a, 6b, 6c)
 **Preconditions:**
 - `startUp` has shown the login screen and no `CashierSession` is open on this register.
-- `employeeID` belongs to a valid, active cashier, and `pin` is correct. The HR System checks both; when it is not available, the local employee list is used (the PIN is compared with its salted hash, DR-11).
+- `employeeID` belongs to a valid, active cashier, and `pin` is correct. The HR System checks both; when it is not available, the local employee list is used (the PIN is compared with its salted hash, DR-11), but only if the list was updated not longer ago than the maximum age (a setting, proposed 24 hours). If the list is older, the login is refused.
 **Postconditions:**
 - The `Employee` identified by `employeeID` was recorded as the cashier of the login in progress, for the `CashierSession` that `enterOpeningCash` creates (no `CashierSession` exists yet, and no association with the `Register` is kept).
 - The `pin` was not stored, logged or shown (NFR-08).
-**Responsibilities:** System checks the employee and the PIN and asks for the opening cash. If the employee is not found or not an active cashier (6a), or the PIN is wrong (6b, 6c3), or the employee is not in the local list (6c1), nothing changes. If the HR System is not available (6c), the System shows the warning with the date and time of the last update of the local list.
+**Responsibilities:** System checks the employee and the PIN and asks for the opening cash. If the employee is not found or not an active cashier (6a), or the PIN is wrong (6b, 6c3), or the employee is not in the local list (6c1), nothing changes. If the HR System is not available (6c), the System shows the warning with the date and time of the last update of the local list. If the local list is older than the maximum age, nothing changes and the System shows "HR System not available" (no offline login).
 
 ### Contract 18: enterOpeningCash
 **Operation:** enterOpeningCash(amount: Money)
@@ -383,25 +383,123 @@ An operation contract describes the behavior of a system operation. Postconditio
 **Preconditions:**
 - A `RentalReturn` is active, with a condition recorded (and confirmed, if damaged).
 - If an amount is still due (7b), it has been paid with `makePayment`.
+- The `RentalLineItem` found by `findRental` or `selectRental` is open.
 **Postconditions:**
 - If `RentalReturn.refundTotal` is zero: no `Refund` instance was created, and the postconditions of the completion below apply.
 - If the rental was paid in cash: a `Refund` instance (cash) was created and associated with the `RentalReturn`, and the completion below applies.
 - If the rental was paid by credit card: a `Refund` instance (credit card) was created, and the Payment Service refund confirmation and its reference were recorded with it (DR-19, IR-03). If the Payment Service confirmed the refund, the completion below applies.
-  - If the refund was declined, or the status of a refund without answer is _failed_: no cash was paid and the `Refund` stayed unpaid, until `approveCashRefund`.
-  - If the Payment Service did not answer and the status cannot be obtained: the `RentalReturn` was saved with the refund marked _pending_ and no cash was paid.
+  - If the refund was declined, or the status of a refund without answer is _failed_ (confirmed `DECLINED`): no cash was paid and the `Refund` stayed unpaid, until `approveCashRefund`.
+  - If the Payment Service did not answer, the status is `PROCESSING`, or it cannot be obtained: the `RentalReturn` was saved with the refund marked _pending_ and no cash was paid (the `Rental`, if no open line remains, is _Closed, refund pending_ until `checkRefundStatus`, Contract 30).
 - If the rental was paid by check: a `Refund` instance was created and stayed unpaid, until `approveCashRefund`.
-- **Completion:** `RentalReturn.isComplete` was set to true; the `Rental` was closed; `Item.status` was changed from `Rented` to `Available` (undamaged) or to `Under maintenance` (damaged); an `AccountingRecord` was created and queued.
-**Responsibilities:** System pays the refund with the tender of the rental, saves the rental return, closes the rental, updates the item status and notifies the accounting system. A card refund is never paid twice.
+- **Completion:** `RentalReturn.isComplete` was set to true; the `RentalLineItem` of the returned item was closed (`RentalLineItem.close()`); the `Rental` was closed only if no open `RentalLineItem` remained, otherwise it stayed open; `Item.status` was changed from `Rented` to `Available` (undamaged) or to `Under maintenance` (damaged); an `AccountingRecord` was created and queued.
+**Responsibilities:** System pays the refund with the tender of the rental, saves the rental return together with the payment of an amount still due, closes the returned rental line, closes the rental when no open line remains, updates the item status and notifies the accounting system. The rental return is per line: `findRental` (Contract 23) shows the open lines of the rental so that the Cashier chooses the one that is returned. After an approved payment `cancelRentalReturn` is refused (Contract 35). A card refund is never paid twice.
 
 
+
+
+### Contract 30: checkRefundStatus (Shared by UC2 and UC5)
+**Operation:** checkRefundStatus()
+**Cross References:** Use Case: UC2 Handle Returns (Extension 9b2b), UC5 Return Rental (Extension 9b2b), FR-26, FR-55, FR-77; system_interfaces.md §3.7 (`POST /api/returns/{returnID}/refund-status`, `POST /api/rental-returns/{id}/refund-status`)
+**Preconditions:**
+- A `Return` or a `RentalReturn` is already saved (completed by `confirmReturn`, Contract 8, or `confirmRentalReturn`, Contract 28) with a card `Refund` whose current `refund_status` row is `PENDING`.
+**Postconditions:**
+- The Payment Service was asked again for the status of the refund with the same transaction ID. No new refund was requested, so a card refund is never made twice. Nothing else of the `Return` or `RentalReturn` is saved again (stock change and `AccountingRecord` were created at the confirmation).
+- If it answered `APPROVED`: a new `refund_status` row `CARD_REFUNDED` was added, the refund confirmation and its reference were recorded with the `Refund` (DR-19, IR-03), and the refund receipt was printed. The refund leaves the pending list of S-02 (FR-77). For a `RentalReturn`, the `Rental` changed from _Closed, refund pending_ to _Closed_; if another `RentalLineItem` of the `Rental` is still open, the `Rental` stays open and only the refund leaves the pending list.
+- If it answered `DECLINED` (confirmed: the refund was refused and will not be made): a new `refund_status` row `NEEDS_APPROVAL` was added. No cash was paid; it waits for `approveCashRefund` (Contract 9).
+- If it answered `PROCESSING`, or it did not answer (`NOT_AVAILABLE`): nothing changed, the refund stays `PENDING`, and the Cashier can ask again later.
+**Responsibilities:** System asks the Payment Service for the result of a card refund that was left pending and records only a confirmed result. An unknown or unfinished result never leads to cash (§3.7). It completes the pending refund by itself; no other operation is needed. It is a `POST` because it can add a row to `refund_status`.
+
+### Contract 31: overridePrice
+**Operation:** overridePrice(lineNumber: Integer, newPrice: Money, managerID: String, pin: String)
+**Cross References:** Use Case: UC1 Process Sale (Step 5 extension: price override), FR-06, BR-04
+**Preconditions:**
+- A `Sale` is active and not ended (`isComplete` = false).
+- The `Sale` has a `SaleLineItem` with number `lineNumber`.
+- `newPrice` is not negative.
+- `managerID` is an active store manager and `pin` is correct (HR System or local employee list).
+**Postconditions:**
+- `SaleLineItem.unitPrice` was set to `newPrice` (the price of the `ProductDescription` was not changed).
+- The `SaleLineItem` was associated with the `Employee` whose `employeeID` is `managerID`, as the approving store manager.
+- `SaleLineItem.subtotal` and `Sale.subtotal` were updated.
+- The `pin` was not stored, logged or shown (NFR-08).
+**Responsibilities:** System records the manager's authorization of a different price for one line and recalculates the line and the running subtotal. If the manager or the PIN is not valid, nothing changes (`403`).
+
+### Contract 32: removeItem
+**Operation:** removeItem(lineNumber: Integer)
+**Cross References:** Use Case: UC1 Process Sale (Step 5 extension: remove an item), FR-05
+**Preconditions:**
+- A `Sale` is active and not ended (`isComplete` = false).
+- The `Sale` has a `SaleLineItem` with number `lineNumber`.
+**Postconditions:**
+- The `SaleLineItem` was deleted (the association with the `Sale` was broken).
+- `Sale.subtotal` was updated.
+- `ProductDescription.stockLevel` was not changed (stock changes only with the payment, Contract 4).
+**Responsibilities:** System removes one line and shows the new running subtotal.
+
+### Contract 33: cancelSale
+**Operation:** cancelSale()
+**Cross References:** Use Case: UC1 Process Sale (cancel extension), FR-07
+**Preconditions:**
+- A `Sale` is active and has no `Payment` (not paid). If it is paid, the request is refused (`409`) and nothing changes.
+**Postconditions:**
+- The `Sale` and its `SaleLineItem` instances were deleted (the sale was never saved).
+- An open card authorization of this sale, if there is one (after `NOT_AVAILABLE`), was voided with the Payment Service before (IR-15, AD-07).
+- `ProductDescription.stockLevel` was not changed; no `AccountingRecord` was created.
+**Responsibilities:** System discards the sale that is not paid, without any change in stock or accounting.
+
+### Contract 34: cancelRental
+**Operation:** cancelRental()
+**Cross References:** Use Case: UC3 Process Rental (cancel extension), FR-36
+**Preconditions:**
+- A `Rental` is active and has no `Payment` (not paid). If it is paid, the request is refused (`409`).
+**Postconditions:**
+- The `Rental` and its `RentalLineItem` instances were deleted (the rental was never saved).
+- An open card authorization of this rental, if there is one, was voided before (IR-15).
+- `Item.status` was not changed; no `AccountingRecord` was created.
+**Responsibilities:** System discards the rental that is not paid; the items stay as they were.
+
+### Contract 35: cancelRentalReturn
+**Operation:** cancelRentalReturn()
+**Cross References:** Use Case: UC5 Return Rental (Extension 8a), FR-56
+**Preconditions:**
+- A `RentalReturn` is active and not complete (`isComplete` = false).
+- No payment of an amount still due (7b) was approved. After an approved payment the request is refused (`409`); the `Payment` and the `RentalReturn` are saved together by `confirmRentalReturn` (Contract 28).
+**Postconditions:**
+- The `RentalReturn` was deleted (the association with the `RentalLineItem` was broken).
+- The `Rental`, the `RentalLineItem` and `Item.status` were not changed (the rental stays *Open*, or *Overdue* if the due date has passed).
+- No `Refund` and no `AccountingRecord` was created.
+**Responsibilities:** System discards a rental return that was not confirmed, and the rental is as before.
+
+### Contract 36: cancelReturn (added by Josué, not in the list of the reviews)
+**Operation:** cancelReturn()
+**Cross References:** Use Case: UC2 Handle Returns (cancel extension), FR-24
+**Preconditions:**
+- A `Return` is active and not complete (`isComplete` = false).
+**Postconditions:**
+- The `Return` and its `ReturnLineItem` instances were deleted.
+- `ProductDescription.stockLevel` was not changed; no `Refund` and no `AccountingRecord` was created.
+**Responsibilities:** System discards a return that was not confirmed.
+
+### Contract 37: removeReturnItem (added by Josué, not in the list of the reviews)
+**Operation:** removeReturnItem(lineNumber: Integer)
+**Cross References:** Use Case: UC2 Handle Returns (Step 6 extension), FR-22
+**Preconditions:**
+- A `Return` is active and not complete.
+- The `Return` has a `ReturnLineItem` with number `lineNumber`.
+**Postconditions:**
+- The `ReturnLineItem` was deleted.
+- `Return.refundTotal` was updated.
+**Responsibilities:** System removes one line of the return and shows the new refund total.
+
+### No contract needed (read only)
+These operations change no state of the domain (they read, show or print), so they have no contract: `reprintReceipt(receiptNumber)`, `reprintLastReceipt()`, `getAvailableTenders()`, `getSystemStatus()`, `listPendingRefunds()`, and the manager lists `listFlaggedProducts`, `listRentalConflicts`, `listSessionsToReview`, `getAccountingQueueStatus` (sent with `POST` only because the PIN is in the body). The manager operations that change state (`resolveRentalConflict`, `changeDefaultTaxRate`, `disableEmployee`, `enableEmployee`, `importCatalog`, `resendAccountingRecord`, `removeHold`) belong to `ManagerHandler` (Borja and Alfonso, `system_interfaces.md` §3.6) and are not part of the contracts of this file, except `confirmSessionReview` (Contract 29).
 
 ## Open points of the contracts of UC4 and UC5
 
 1. Closed in W09: `pin` was added to `approveCashRefund` (Contract 9).
 2. Closed in W09: the precondition of Contract 8 was changed; the manager approval comes after the failed card refund (9b2a), and the card and check branches are described as in Contract 28.
-3. **A receipt with several rented items.** `findRental(code)` and `selectRental(rentalID)` find one `RentalLineItem`. If a rental has several items, the SRS does not say which one is returned (a rental return per line item, as in DR-07, is assumed).
-4. **Cash difference.** BR-17 says "a difference larger than 5.00". Contract 21 uses the absolute value (a surplus and a shortage are both reviewed). Please confirm.
-5. **Pending refund (9b2b).** No system operation completes a refund that was left _pending_ (SSD 6.2); no contract is written for it.
-6. **Names.** The attribute names of `CashierSession`, `RentalReturn` and `Refund`, and the log entry of the drawer opening (IR-14), have to be aligned with `domain_model.md`.
-7. **Clearing `toReview`.** Contract 29 sets `toReview` to false after the review, so that FR-74 shows only unreviewed sessions. Please confirm if this is the preferred behavior, or if `toReview` should remain a permanent mark and the list should filter by `reviewedAt`.
-
+3. Closed in W12 (Team F, F-3; goes with Haifa's change): a rental may have several lines. The rental return is per `RentalLineItem`; `findRental` by receipt number shows the open lines and the Cashier chooses one. The rental closes only when no open line remains (Contract 28).
+4. Closed in W12: BR-17 says "a difference larger than 5.00"; Contract 21 uses the absolute value (a surplus and a shortage are both reviewed). Confirmed by Alfonso (W12); no change.
+5. Closed in W12 (Team E, E-4): the pending refund (9b2b) is completed by `checkRefundStatus()`, Contract 30 (`POST`).
+6. Closed in W12 (confirmed by Alfonso): the names of `CashierSession`, `RentalReturn` and `Refund` follow `domain_model.md` (v1.1); the log entry of the drawer opening (IR-14) is an `EventLog` entry, not a domain concept.
+7. Closed in W12 (confirmed by Alfonso): Contract 29 sets `toReview` to false after the review, so that FR-74 shows only unreviewed sessions; the reviewer, time and reason stay in `reviewedBy`, `reviewedAt` and `reviewReason`.
