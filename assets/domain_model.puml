@@ -135,8 +135,6 @@ class Refund {
   amount : Money
   tender : TenderType
   reference : String
-  isApproved : Boolean
-  approvalReason : String
 }
 
 class Receipt {

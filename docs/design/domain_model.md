@@ -42,7 +42,7 @@ Names follow the glossary. The names used in the [operation contracts](operation
 | **RentalLineItem** | One rented item with its period, fee, due date and deposit. | `rentalPeriodDays`, `rentalFee`, `dueDate`, `deposit`, `/isOverdue` | UC3, BR-12 |
 | **RentalReturn** | The item of one rental line comes back (UC5), with its condition, the late fee and the amount kept from the deposit. | `returnDate`, `condition`, `damageNote`, `daysLate`, `lateFee`, `lateFeeTax`, `amountKept`, `amountDue`, `refundTotal` | UC5, BR-10, BR-11 |
 | **Payment** (abstract) | Money received in one tender: **CashPayment** (`amountTendered`, `changeDue`, BR-06), **CreditCardPayment** (last 4 digits, authorization code and payment reference, BR-05, DR-19) and **CheckPayment** (*Could*, authorized by the Payment Service). | `amount`, `dateTime` | UC1, UC3, BR-05, BR-06 |
-| **Refund** | Money paid back for a return or a rental return, in the tender of the original payment. | `amount`, `tender`, `reference`, `isApproved`, `approvalReason` | BR-08, UC5 |
+| **Refund** | Money paid back for a return or a rental return, in the tender of the original payment. | `amount`, `tender`, `reference` (the approval of a cash refund is the association Refund – Employee, recorded with the reason when the state becomes CASH_PAID, §7.4; review #71, F-1) | BR-08, UC5 |
 | **Receipt** | Printed record of a transaction; it can be printed again. | `number`, `printedAt` | FR-16, FR-17 |
 | **AccountingRecord** | The record of a completed transaction sent, or queued to be sent, to the Accounting System. The transaction ID lets the Accounting System ignore a record that arrives twice. | `transactionID`, `status`, `queuedAt`, `sentAt` | BR-14, IR-06, IR-07 |
 
@@ -161,7 +161,7 @@ The states in capitals are the values of `refund_status.status` and of the `refu
 | Asking → PENDING | The status is *processing*, or there is no answer: the result is not known, nothing is paid and an unknown result never leads to cash | FR-26, FR-55 |
 | PENDING → Asking | The cashier asks for the status again from the list of pending refunds | FR-77 |
 | (check) → NEEDS_APPROVAL | The original transaction was paid by check: cash only with approval | FR-25 |
-| NEEDS_APPROVAL → CASH_PAID | A store manager approves a cash refund; the manager and the reason are recorded | FR-25, FR-55 |
+| NEEDS_APPROVAL → CASH_PAID | A store manager approves a cash refund; the manager and the reason are recorded in this row of `refund_status` (the row of the refund itself does not change) | FR-25, FR-55 |
 | NEEDS_APPROVAL → Discarded | The store manager does not approve, and the return is not yet saved (UC2 ext. 8a) | UC2 ext. 9b2a |
 
 Cash is paid only after a failure that the Payment Service confirms; an unknown or unfinished refund stays PENDING (reviews #70 and #71, E-3 and F-1). A return that is already saved (the pending case) stays in NEEDS_APPROVAL until a store manager approves the cash refund from the *pending refund* mode of S-07 or S-09. The refund is never paid twice, because every request uses the same transaction ID (AD-07).
