@@ -249,10 +249,8 @@ package "domain.payments" {
     - tender : TenderType
     - reference : String
     - state : RefundState
-    - isApproved : boolean
-    - approvalReason : String
     + setState(state : RefundState, reference : String) : void «new»
-    + approve(manager : Employee, reason : String) : void
+    + approve(manager : Employee, reason : String) : void  ' the manager and the reason go to the CASH_PAID row of refund_status
   }
 }
 
