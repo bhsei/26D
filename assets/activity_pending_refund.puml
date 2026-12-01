@@ -35,14 +35,14 @@ else (PENDING)
   if (Status?) then (APPROVED)
     :Add CARD_REFUNDED to refund_status;
     :Show "The refund was made";
-  elseif (DECLINED: failed or unknown) then
+  elseif (DECLINED: confirmed failure) then
     :Add NEEDS_APPROVAL to refund_status;
     :Show "The refund failed. A store manager can approve a cash refund";
     |Cashier|
     :Call the store manager (D-01: manager ID, PIN, reason);
     |System|
     :Pay the cash refund after the check of the manager,\nas in "card refund" (approveCashRefund);
-  else (no answer)
+  else (PROCESSING or no answer)
     :Show "Not confirmed yet. Ask again later";
     note right
       The refund stays PENDING.
