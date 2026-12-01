@@ -8,7 +8,7 @@
 | **Version** | 1.3 (30 Nov 2026) |
 | **Date** | 2026-12-01 |
 | **Reviewers** | Yasmine (§1, §2, §3.1, §3.2) · Haifa (§3.3, §3.4, §3.5, §4, appendix A). Consolidator: Haifa |
-| **Severity scale** | Minor / General / Moderate (to confirm with the statistics form) |
+| **Severity scale** | Minor / General / Moderate |
 
 Criteria: the same as in our internal reviews #63 to #69 (every use case designed, same names in every view, decisions with reasons, error cases designed, traceability, readable diagrams). Each finding below is posted as **one comment** in the Issue `Team D review of Team C - SAD v1.3 - Issue List` in bhsei/26C. The numbers are provisional: the consolidator numbers the merged list.
 
@@ -29,3 +29,14 @@ Criteria: the same as in our internal reviews #63 to #69 (every use case designe
 | Y4 | §3.2.5.1.2 (LC-3, B-2), §3.1.5.2.2 ("Settle before reading"), AA-6, QAS-6 | Inconsistency | General | LC-3 says that state changes enter only through L2, with one exception: the idempotent settlement calls of B-2. But `settleUnavailableOrders()` is called at the start of every page render (`app/page.tsx`, `orders`, `merchant`, `pay/[ref]`, `impact`, and in M3.8), and it expires listings, refunds paid orders, releases stock and writes notifications (Table 22, M3.1). So a GET of a page can change money and stock, and B-1 says that reads "have no side effects (except B-2)". The scheduler already does the same work every 60 seconds and QAS-6 asks only for 2 minutes. The SAD does not say why the page-render call is still needed, and §2.2.2 itself lists it as a performance cost ("Every page render runs settlement before its own queries"). | Say in AA-6 what the page-render call adds to the scheduler (for example the case "scheduler stopped", Table 11), and show it in LC-3 as a write by L1, not as an "idempotent call". If the only reason is the stopped scheduler, consider doing it only for the pages where stale data is visible (payment page). | Yasmine |
 | Y5 | §1.1 (Baseline), §2.2.2 (conformance review of 1.3, Table 10) | Ambiguity | Minor | The baseline of version 1.3 is "the commit that introduces this revision", and the review of 1.3 is made on "the commit that introduces this revision". Version 1.2 removed the commit reference from the front matter, and no commit hash is given for 1.3 (only for 1.0, `9bf5f5b`). Table 10 says that the tests were recorded "against this revision". A reader of the SAD cannot know which code the views describe, so the conformance review and the 15 deviations cannot be checked later. | Write the hash (or a tag, for example `sad-v1.3`) in §1.1 and in §2.2.2 once the revision is committed. | Yasmine |
 | Y6 | §2.2.2 (Performance), Table 8 (QAS-10), Table 12 | Missing | Minor | §2.2.2 names concrete performance risks of the architecture: settlement before every render, the overview that loads every paid order and aggregates in memory, and `/merchant` that loads every listing with all orders. QAS-10 (p95 ≤ 1.0 s) and REQ-NFR-01 to 04 are "not yet measured". But none of these risks is in Table 12, so they have no status, owner or target, although §1.8 point 7 says that deviations and accepted limits are tracked there. They only appear in a paragraph. | Add the risks to Table 12 as "Open" or "Accepted" rows with an owner, and write the target (the measurement of QAS-10) so that the open item is tracked like the others. | Yasmine |
+
+## Summary (filled in by the consolidator)
+
+| Severity  | Count |
+| --------- | ----- |
+| Minor     | 6 (Y2, Y5, Y6, H4, H6, H7) |
+| General   | 7 (Y1, Y3, Y4, H1, H2, H3, H5) |
+| Moderate  | 0 |
+| **Total** | **13** |
+
+Posted in the order of the SAD: findings 1 to 6 are Y1 to Y6, findings 7 to 13 are H1 to H7.
