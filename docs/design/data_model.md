@@ -3,8 +3,8 @@
 | | |
 | --- | --- |
 | **Maintainer** | Borja Nicolás |
-| **Version** | 1.0 (aligned with the design class diagram and system_interfaces v0.6; `REJECTED` records of the Accounting queue; catalog file of the last import) |
-| **Last updated** | W11 |
+| **Version** | 1.1 (reviews #70 and #71: allowed updates of the store database user, scope of "completed rows never change", resend of a rejected Accounting record, holds of the register, resolution of a rental conflict, catalog import and item status) |
+| **Last updated** | W12 |
 | **Part of** | Increment 2 (Design): data view ([architecture.md](architecture.md) §4.5), decision records AD-05 and AD-06 |
 
 ## 1. Purpose
@@ -15,14 +15,14 @@ This document gives the **tables of the store database and of the local database
 
 ![NewEra POS data model](../../assets/data_model.png)
 
-_22 of 22 tables shown. Editable source: [`assets/data_model.puml`](../../assets/data_model.puml) (PlantUML). Blue: table in the store database and in the local database. Green: store database only. Orange: local database only. `<<PK>>` primary key, `<<FK>>` foreign key; a column with a bullet is mandatory._
+_24 of 24 tables shown. Editable source: [`assets/data_model.puml`](../../assets/data_model.puml) (PlantUML). Blue: table in the store database and in the local database. Green: store database only. Orange: local database only. `<<PK>>` primary key, `<<FK>>` foreign key; a column with a bullet is mandatory._
 
 ## 3. Rules for all tables
 
 | Rule | What it means | Source |
 | --- | --- | --- |
 | Money in whole cents | Every amount is an integer number of cents (`price_cents`, `total_cents`…), so there are no rounding errors of floating-point numbers. The currency is one for the whole store (see §6). | DR-17 |
-| Completed rows never change | A completed transaction, its lines, payments and refunds are inserted once and never updated or deleted. A correction (for example, the tax of a transaction marked `tax_to_correct`) is a new `pos_transaction` row whose `corrects_transaction_id` is the original. A card refund that is still pending changes its state by a **new row** of `refund_status`, so the `refund` row itself never changes. Two kinds of rows are updated on purpose, and are not transactions: the `cashier_session` (closed, then reviewed) and, in the store database, `item.status`, `product.stock_level` and `settings`. The rule is kept by the database user of the **store database**, see §4.6. | DR-04 |
+| Completed rows never change | A completed transaction, its lines, payments and refunds are inserted once and never updated or deleted. This rule is for the store database; the register deletes its own copy after 90 days (§6). A correction (for example, the tax of a transaction marked `tax_to_correct`) is a new `pos_transaction` row whose `corrects_transaction_id` is the original. A card refund that is still pending changes its state by a **new row** of `refund_status`, so the `refund` row itself never changes. Two kinds of rows are updated on purpose, and are not transactions: the `cashier_session` (closed, then reviewed) and, in the store database, `item.status`, `product.stock_level` and `settings`. The rule is kept by the database user of the **store database**, see §4.6. | DR-04 |
 | No deletion of used rows | A product, item or customer that a transaction refers to is never deleted; a product or an item that is no longer used gets `is_active = false`. | DR-16 |
 | Unique IDs without a central counter | `transaction_id` is the receipt number: register ID, a dash and the counter of the register (for example `R02-000153`). `customer_id` is built in the same way. The counters are in `register_state`. | DC-09, AD-05 |
 | Employees are not a table of the store | The HR System is the master of the employees. `employee_id` columns (`cashier_session.employee_id`, `reviewed_by`, `approved_by`, `confirmed_by`, `price_overridden_by`) have no foreign key. | DR-11, IR-08 |
@@ -37,9 +37,11 @@ _22 of 22 tables shown. Editable source: [`assets/data_model.puml`](../../assets
 | --- | --- | --- | --- | --- |
 | `product` | `ProductDescription` | `item_id` (PK), `name`, `price_cents`, `stock_level`, `reorder_threshold`, `is_rentable`, `rental_fee_per_day_cents`, `deposit_cents`, `is_active` | Both. Master: store database | DR-01, DR-20, DR-16 |
 | `item` | `Item`: one rentable unit | `serial_number` (PK), `item_id` (FK), `status` (`AVAILABLE`, `RENTED`, `UNDER_MAINTENANCE`), `is_active` | Both. Master: store database | DR-02 |
-| `item_hold` | A rental that is open at a register has a hold on the item (AD-05). `serial_number` is the primary key, so only one register can hold an item. The hold is removed in the store database transaction that stores the completed rental. | `serial_number` (PK, FK), `register_id` (FK), `transaction_id` (the open rental), `held_since` | Store database only | BR-11, DC-09 |
+| `item_hold` | A rental that is open at a register has a hold on the item (AD-05). `serial_number` is the primary key, so only one register can hold an item. The hold is removed in the store database transaction that stores the completed rental. A store manager can remove an old hold (§4.6). | `serial_number` (PK, FK), `register_id` (FK), `transaction_id` (the open rental), `held_since` | Store database only | BR-11, DC-09 |
 | `stock_difference` | The store database changes the stock level by quantities; when the result would be below zero it sets zero and records the missing quantity here, for a stock check by the store manager (FR-19, FR-68). The ID is made by the store database, so two registers cannot make the same one. The register does not keep this table. | `difference_id` (PK), `item_id` (FK), `register_id` (FK), `transaction_id` (FK), `missing_quantity`, `recorded_at`, `is_checked` | Store database only | FR-19, FR-68 |
 | `settings` | Default tax rate, reorder threshold, currency code, timeouts that a store manager may change. Two more keys, `catalog_file_name` and `catalog_file_date`, hold the `CatalogFileInfo` of the last imported catalog export (IR-17); they are written with the catalog in the same store database transaction and copied to every register, so that no register imports the same file twice. | `setting_key` (PK), `setting_value`, `updated_at` | Both. Master: store database | DR-15, BR-02, BR-04 |
+
+**Item status and the catalog import (review #71, F-7).** The catalog import (IR-17) never changes the `status` of an item that is `RENTED`. An item that is `UNDER_MAINTENANCE` becomes `AVAILABLE` only if the import marks it as repaired (state diagram of the item status, domain_model.md §7.1).
 
 ### 4.2 Store, registers and sessions
 
@@ -68,8 +70,10 @@ The overdue status of a rental is not stored: it is calculated from `due_date` a
 
 | Table | Meaning | Main columns | Where | Requirements |
 | --- | --- | --- | --- | --- |
-| `sync_conflict` | Two rentals of the same item that were found when an offline register sent its transactions (AD-05). For the store manager. | `conflict_id` (PK), `kind`, `serial_number` (FK), `transaction_id` (FK), `other_transaction_id` (FK), `found_at`, `is_resolved` | Store database only | DC-09, BR-11 |
-| `accounting_queue` | The queue for the Accounting System (AD-06). A row is deleted after the acknowledgement `RECEIVED`. A record that the Accounting System refuses stays first with the status `REJECTED` and the reason (AD-06). | `seq` (PK, the order), `transaction_id` (FK, unique), `payload`, `queued_at`, `attempts`, `last_attempt_at`, `status` (`WAITING` or `REJECTED`), `rejected_reason` | Local database only | DR-12, IR-06, IR-07 |
+| `sync_conflict` | Two rentals of the same item that were found when an offline register sent its transactions (AD-05). For the store manager, who resolves it with `resolveRentalConflict` (review #70, E-1): the rental that has the item (`kept_transaction_id`) stays, and the other rental is closed with a new rental return (a new value `CONFLICT` of `condition`, no late fee) and a new refund of its fee and deposit in full; these are new rows, so DR-04 is kept. Who resolved it, when and why are stored. | `conflict_id` (PK), `kind`, `serial_number` (FK), `transaction_id` (FK), `other_transaction_id` (FK), `found_at`, `is_resolved`, `kept_transaction_id` (FK), `resolved_by`, `resolved_at`, `resolution_reason` | Store database only | DC-09, BR-11 |
+| `accounting_queue` | The queue for the Accounting System (AD-06). A row is deleted after the acknowledgement `RECEIVED`. A record that the Accounting System refuses stays first with the status `REJECTED` and the reason (AD-06). A store manager can send it again after a correction: it keeps its `seq` (it stays first), goes back to `WAITING`, and the old payload is kept in `accounting_correction` (review #70, E-9). | `seq` (PK, the order), `transaction_id` (FK, unique), `payload`, `queued_at`, `attempts`, `last_attempt_at`, `status` (`WAITING` or `REJECTED`), `rejected_reason` | Local database only | DR-12, IR-06, IR-07 |
+| `accounting_correction` | The audit of every resend of a rejected record: the old payload, the reason of the Accounting System, and who corrected it, when and why. Insert only. | `correction_id` (PK), `transaction_id` (FK), `old_payload`, `rejected_reason`, `corrected_by`, `reason`, `corrected_at` | Local database only | DR-12, IR-06, IR-07 |
+| `local_hold` | The holds that this register has made on items for its open rentals (the copy of `item_hold` of the register). After a crash the register knows which holds it made: at start-up it releases the holds of rentals that are not open any more (a `HOLD_RELEASE` record in `store_sync_list`) (review #71, F-8). | `serial_number` (PK, FK), `transaction_id`, `held_since` | Local database only | BR-11, DC-09 |
 | `store_sync_list` | The records waiting for the store database (AD-05), in the order made: a transaction, a cashier session (when it opens and when it closes), a new refund status, or the removal of a hold. A row is marked as sent after the store database has committed it. | `seq` (PK), `kind` (`TRANSACTION`, `SESSION`, `REFUND_STATUS`, `HOLD_RELEASE`), `record_id`, `queued_at`, `sent_at` | Local database only | DC-09, DR-13 |
 | `open_authorization` | A card payment that the Payment Service has authorized and whose transaction is not completed yet; it is voided at start-up after a crash (IR-15). Deleted when the transaction is saved or the authorization is voided. | `transaction_id` (PK), `payment_reference`, `created_at` | Local database only | IR-15, IR-03 |
 | `employee_copy` | Local copy of the employee list of the HR System | `employee_id` (PK), `name`, `role`, `is_active`, `pin_hash`, `pin_salt`, `updated_at` | Local database only | DR-11, IR-09 |
@@ -88,13 +92,17 @@ The register connects to the store database with one user. The rule of DR-04 is 
 | Tables | The user of the register may |
 | --- | --- |
 | `pos_transaction`, `sale_line`, `return_line`, `rental_line`, `rental_return_line`, `payment`, `refund`, `refund_status` | Insert only (no update, no delete) |
-| `customer`, `stock_difference`, `sync_conflict` | Insert only (a store manager sets `is_resolved` and `is_checked`) |
+| `customer` | Insert only |
+| `stock_difference` | Insert, and update of `is_checked` only (a store manager checks the difference, FR-68) |
+| `sync_conflict` | Insert, and update of `is_resolved`, `kept_transaction_id`, `resolved_by`, `resolved_at` and `resolution_reason` only (a store manager resolves the conflict) |
 | `cashier_session` | Insert, and update when it closes and when it is reviewed; no delete |
 | `item_hold` | Insert and delete |
 | `item` | Update `status` (rental, rental return) |
 | `product` | Update `stock_level` (by quantity); insert and update for the catalog import (IR-17); no delete |
 | `settings` | Update (for a store manager request, BR-04; and the two catalog file keys at the catalog import, IR-17) |
 | `register` | Read |
+
+These are the only updates that the user may make (review #70, E-7); every other table of a completed transaction stays insert only. The rule "completed rows never change" (DR-04) is about the store database; the local database is a file of the register that deletes the acknowledged transactions after 90 days (§6, review #70, E-8).
 
 ## 5. Traceability: DR to tables
 
@@ -126,11 +134,11 @@ The register connects to the store database with one user. The rule of DR-04 is 
 - **Currency.** One currency for the whole store, set in `settings` as a currency code when the register is installed. There is no conversion (DR-17). The amounts are cents of that currency.
 - **Tax rounding.** The tax is calculated and stored **per line**: the Tax Calculator returns the tax of each line (system_interfaces.md §4.1), and the POS stores it in `sale_line.tax_cents` or `rental_line.fee_tax_cents`, rounded **half up** to whole cents if the answer has more decimals. The tax of the transaction is the **sum** of the taxes of its lines, so that the receipt adds up exactly. When the default tax rate is used (IR-05), the POS calculates the same way, line by line. The deposit has no tax (SRS question 1); the late fee has the tax of the rental fee, stored in `rental_return_line.late_fee_tax_cents`.
 - **Tax of a return.** The refunded tax of a return line is the stored tax of the sale line for the returned quantity: tax of the line × quantity returned ÷ quantity sold, rounded half up. The last return of a line takes what is left of the tax, so that the refunded taxes of all returns of a line add up to the tax of the sale.
-- **Retention.** The accounting record is deleted after the acknowledgement (DR-12). The register deletes from its local database the transactions that the store database has acknowledged, after **90 days**: the refund period is 30 days, a rental lasts 7 days at most, and a session is reviewed within days. Transactions that the store database has not acknowledged are never deleted. A rental that is still open (a `rental_line` without a `rental_return_line`) is never deleted either, however old it is: the overdue check (BR-12) and the rental return need it also when the store database is not available. The store database keeps every transaction and the POS never deletes one. The legal retention period of the accounting data (for example 7 years in many countries) has to be confirmed with the owner of the store; it concerns the store database and its backup, not the registers.
+- **Retention.** The accounting record is deleted after the acknowledgement (DR-12). The register deletes from its local database the transactions that the store database has acknowledged, after **90 days**: the refund period is 30 days, a rental lasts 7 days at most, and a session is reviewed within days. Only the local copy is deleted: the store database keeps the transactions (DR-04). Transactions that the store database has not acknowledged are never deleted. A rental that is still open (a `rental_line` without a `rental_return_line`) is never deleted either, however old it is: the overdue check (BR-12) and the rental return need it also when the store database is not available. The store database keeps every transaction and the POS never deletes one. The legal retention period of the accounting data (for example 7 years in many countries) has to be confirmed with the owner of the store; it concerns the store database and its backup, not the registers.
 
 ## 7. Alignment with the design class diagram (W11)
 
-The [design class diagram](detailed_design.md) (`assets/design_classes_domain.puml`) has the attributes of the domain model v0.8. Every attribute of a domain class is a column of the table in the last column below; the table lists only what is not a column with the same name.
+The [design class diagram](detailed_design.md) (`assets/design_classes_domain.puml`) has the attributes of the domain model v1.1. Every attribute of a domain class is a column of the table in the last column below; the table lists only what is not a column with the same name.
 
 | Class (design class diagram) | Table and columns | Note |
 | --- | --- | --- |

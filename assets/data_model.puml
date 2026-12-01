@@ -16,7 +16,7 @@ skinparam NoteBorderColor #B8A04A
 hide circle
 hide methods
 
-title NewEra POS - Data model (22 tables, all shown)\nblue: store database and local database · green: store database only · orange: local database only
+title NewEra POS - Data model (24 tables, all shown)\nblue: store database and local database · green: store database only · orange: local database only
 
 ' ---------- catalog ----------
 entity "product" as product <<both>> #F4F8FD;line:1F4E79 {
@@ -207,6 +207,10 @@ entity "sync_conflict" as sync_conflict <<store>> #EAF6EA;line:2E7D32 {
   * other_transaction_id : text <<FK>>
   * found_at : timestamp
   * is_resolved : boolean
+  kept_transaction_id : text <<FK>>
+  resolved_by : text
+  resolved_at : timestamp
+  resolution_reason : text
 }
 
 ' ---------- local only ----------
@@ -222,6 +226,22 @@ entity "accounting_queue" as accounting_queue <<local>> #FFF1E0;line:C26A00 {
   rejected_reason : text
 }
 
+entity "accounting_correction" as accounting_correction <<local>> #FFF1E0;line:C26A00 {
+  * correction_id : integer <<PK>>
+  --
+  * transaction_id : text <<FK>>
+  * old_payload : text
+  * rejected_reason : text
+  * corrected_by : text
+  * reason : text
+  * corrected_at : timestamp
+}
+entity "local_hold" as local_hold <<local>> #FFF1E0;line:C26A00 {
+  * serial_number : text <<PK, FK>>
+  --
+  * transaction_id : text
+  * held_since : timestamp
+}
 entity "store_sync_list" as store_sync_list <<local>> #FFF1E0;line:C26A00 {
   * seq : integer <<PK>>
   --
@@ -283,6 +303,8 @@ txn ||--o{ stock_difference
 sale_line ||--o{ return_line
 rental_line ||--o| rental_return_line
 txn ||--o| accounting_queue
+txn ||--o{ accounting_correction
+item ||--o| local_hold
 txn ||--o{ sync_conflict
 item ||--o{ sync_conflict
 
