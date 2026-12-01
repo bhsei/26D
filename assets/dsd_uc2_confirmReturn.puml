@@ -56,7 +56,7 @@ else CREDIT_CARD (9b)
   alt APPROVED
     PAY --> PM : PaymentResult(APPROVED, reference)
     PM --> H : RefundOutcome CARD_REFUNDED (with reference)
-  else DECLINED (9b2a)
+  else DECLINED (9b2a: the Payment Service confirms that the refund will not be made)
     PAY --> PM : PaymentResult(DECLINED, reason)
     PM --> H : RefundOutcome NEEDS_APPROVAL (no cash paid)
   else NOT_AVAILABLE: outcome unknown (9b2b)
@@ -66,11 +66,11 @@ else CREDIT_CARD (9b)
     alt APPROVED
       PAY --> PM : APPROVED
       PM --> H : CARD_REFUNDED
-    else DECLINED (the refund failed or is unknown)
+    else DECLINED (confirmed failure)
       PAY --> PM : DECLINED
       PM --> H : NEEDS_APPROVAL
-    else NOT_AVAILABLE
-      PAY --> PM : NOT_AVAILABLE
+    else PROCESSING or NOT_AVAILABLE (not finished, or the result is not known)
+      PAY --> PM : PROCESSING or NOT_AVAILABLE
       PM --> H : RefundOutcome PENDING (nothing is paid)
     end
   end
