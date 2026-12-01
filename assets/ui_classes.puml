@@ -262,7 +262,7 @@ package "ui.api (controllers of the POS application)" {
     enterCustomerID(customerID: String)
     registerCustomer()
     enterRentalItem(serialNumber: String)
-    selectRentalPeriod(days: Integer)
+    selectRentalPeriod(lineNumber: Integer, days: Integer)
     endRental()
     makePayment(amount: Money, tenderType: TenderType)
     cancelRental()
@@ -308,11 +308,11 @@ S05 ..> RentalReturnController : <<calls>>\nmakePayment() (amount still due),\nc
 S06 ..> SessionController : <<calls>>\nreprintReceipt()
 
 S07 ..> ReturnController : <<calls>>\nmakeNewReturn(), findSale(), enterReturnItem(),\nremoveReturnItem(), confirmReturn(),\ncheckRefundStatus(), approveCashRefund(),\ncancelReturn()
-S08 ..> RentalController : <<calls>>\nmakeNewRental(), enterCustomerID(),\nregisterCustomer(), enterRentalItem(),\nselectRentalPeriod(), endRental(),\ncancelRental()
+S08 ..> RentalController : <<calls>>\nmakeNewRental(), enterCustomerID(),\nregisterCustomer(), enterRentalItem(),\nselectRentalPeriod(lineNumber, days), endRental(),\ncancelRental()
 S09 ..> RentalReturnController : <<calls>>\nmakeNewRentalReturn(), findRental(),\nfindRentalsOfCustomer(), selectRental(),\nrecordCondition(), confirmDamage(),\nconfirmRentalReturn(), checkRefundStatus(),\napproveCashRefund(), cancelRentalReturn()
 
 M01 ..> ManagerController : <<calls>>\nlistFlaggedProducts(), listRentalConflicts(),\nresolveRentalConflict()
-M02 ..> ManagerController : <<calls>>\nlistSessionsToReview(),\nconfirmSessionReview()
+M02 ..> ManagerController : <<calls>>\nlistSessionsToReview(managerID, pin),\nconfirmSessionReview(sessionID, managerID,\npin, reason)
 M03 ..> ManagerController : <<calls>>\nchangeDefaultTaxRate()
 M04 ..> ManagerController : <<calls>>\nimportCatalog()
 M05 ..> ManagerController : <<calls>>\ndisableEmployee(), enableEmployee()
@@ -332,6 +332,7 @@ S05 --> S06 : <<opens>>
 S07 --> S06 : <<opens>>
 S08 --> S06 : <<opens>>
 S09 --> S06 : <<opens>>
+S06 --> S02 : <<opens>>\nDone (the only screen after a receipt)
 S02 --> D01 : <<opens>>\nManager functions
 S04 --> D01 : <<opens>>\nprice change
 S07 --> D01 : <<opens>>\ncash refund (with reason)
@@ -344,7 +345,7 @@ D01 --> M05 : <<opens>>
 D01 --> M06 : <<opens>>
 
 note bottom of ManagerController
-  Names as in system_interfaces.md v0.5 §3.6. Every operation of this
+  Names as in system_interfaces.md §3.6. Every operation of this
   controller carries managerID and pin (BR-04); the lists are sent
   with POST so that the PIN is never in a URL (AD-09).
 end note
