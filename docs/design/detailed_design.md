@@ -195,6 +195,4 @@ The activity diagrams (§4) cover the card refund of UC2 and UC5 and the backgro
 
 ## 7. Open points
 
-None for v1.0. One risk is accepted on purpose:
-
-1. **Second return of the same sale at another register (review #67).** `findSale` asks the store database for the quantities already returned (`StoreDatabaseSync.returnedQuantities`). When it does not answer, only the returns of this register are known and the risk of a second refund at another register is accepted, as for the overdue check of UC3. `StoreDatabaseSync.returnedQuantities` is in system_interfaces.md v1.0 (Yasmine, Alfonso).
+None for v1.0 and v1.1. The risk of a second refund of the same sale at another register (review #67) is no longer accepted (reviews #70 and #71, E-2): `findSale` asks the store database for the quantities already returned (`StoreDatabaseSync.returnedQuantities`), and when it does not answer, the return is refused with `SALE_NOT_AVAILABLE` (`409`, "Try again later"), as when the sale is not in the local copy. `StoreDatabaseSync.returnedQuantities` is in system_interfaces.md (Yasmine, Alfonso).
