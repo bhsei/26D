@@ -97,3 +97,13 @@ Team: D · Project: NewEra POS / Role: Quality and Requirements
 **Hours:** 10
 **Problems:** Ensuring the diagrams matched the exact method names in Borja's design class diagram and managing the numerous asynchronous background tasks in the start-up sequence.
 **Next:** Prepare for the W12 cross-team reviews and the final design milestone freeze.
+
+### W12
+**What I did:** 
+- Part B: Reviewed Team B's SAD v1.0 (§3.1 and §3.2) and consolidated the findings from Alfonso, Avni, and Borja into `reviews/W12/review_team_B.md`, publishing the Issue in `bhsei/26B`.
+- Part C: Replied to all review findings from Teams E and F (Issues #70 and #71) assigned to my documents (contracts and UI classes). All replies were "Accepted".
+- Updated `operation_contracts.md` to v1.1: added Contracts 30 to 37 (checkRefundStatus, overridePrice, removeItem, cancels), added default tax fallback to Contracts 3 and 15, updated Contract 9 (refund_status table), Contract 14 (lineNumber), Contract 16 (import and holds), Contract 17 (login age), and Contract 28 (open lines). Closed open points 3-7.
+- Updated `ui_classes.puml` and `.png`: added `lineNumber` to `selectRentalPeriod`, manager parameters to `listSessionsToReview`, and the S-06 → S-02 navigation.
+**Hours:** 8
+**Problems:** Aligning Contract 9 with Alfonso's new `refund_status` table (moving approval data from the Refund row) while ensuring all state-changing operations had their own contract numbers.
+**Next:** Prepare for the W13 final design milestone freeze and the final presentation.
