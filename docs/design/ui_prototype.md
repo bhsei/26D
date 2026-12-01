@@ -3,8 +3,8 @@
 | | |
 | --- | --- |
 | **Maintainers** | Haifa Chkoundali, Yasmine Chkoundali |
-| **Version** | 0.4 |
-| **Last updated** | W10 (review #61) |
+| **Version** | 0.5 |
+| **Last updated** | W12 (review #70, finding 11) |
 | **Location** | [`docs/design/prototype/`](prototype/) |
 | **Used by** | SRS §3.1.1 and §3.3, [ui_design.md](ui_design.md) |
 
@@ -16,6 +16,7 @@
 | 0.2 | W08: limitations (review #25). |
 | 0.3 | W10: all 14 screens and dialogs of ui_design.md §1 (new: S-03, D-01, M-01 to M-04), the fallback messages, the store manager approval, and the rules of SRS v1.2. |
 | 0.4 | W10: review #61. The check is paid with the check number only. Card and check are paid with one button each, and the receipt opens after the approval. *Other tender* leaves the choice to the cashier. The rental item is entered by serial number. New customer IDs use the format of data_model.md. Screen IDs M-01 to M-06 as in ui_design.md §1.4. |
+| 0.5 | W12: review #70, finding 11. The values of the business rules are checked against SRS v1.4; they are the same as in v1.2. |
 
 ## 1. Purpose
 
@@ -47,7 +48,7 @@ All data is fake (`prototype/app.js` and the script of each page).
 
 Transaction IDs follow AD-05: register ID, a dash and the counter of the register (`R03-000154`). New customer IDs are built the same way, as data_model.md says (`R03-000012`).
 
-The rental fees, deposits and product prices are examples. The refund period (30 days), the rental periods (1, 3 or 7 days) and the late fee (one day's rental fee per day late, with tax) are the values of SRS v1.2.
+The rental fees, deposits and product prices are examples. The refund period (30 days), the rental periods (1, 3 or 7 days) and the late fee (one day's rental fee per day late, with tax) are the values of SRS v1.4 (BR-07, BR-15, BR-16), unchanged since v1.2.
 
 ## 4. Screens and coverage
 
