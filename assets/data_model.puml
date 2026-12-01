@@ -184,9 +184,6 @@ entity "refund" as refund <<both>> #F4F8FD;line:1F4E79 {
   * transaction_id : text <<FK>>
   * amount_cents : integer
   * tender : text
-  * is_approved : boolean
-  approved_by : text
-  approval_reason : text
 }
 
 entity "refund_status" as refund_status <<both>> #F4F8FD;line:1F4E79 {
@@ -196,6 +193,8 @@ entity "refund_status" as refund_status <<both>> #F4F8FD;line:1F4E79 {
   * status : text
   reference : text
   * changed_at : timestamp
+  approved_by : text
+  approval_reason : text
 }
 
 entity "sync_conflict" as sync_conflict <<store>> #EAF6EA;line:2E7D32 {
