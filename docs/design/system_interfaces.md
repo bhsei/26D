@@ -10,7 +10,7 @@
 
 > **Status: baseline v1.0 (W11).** Checked against the design sequence diagrams of UC1 to UC5 and the design class diagram ([detailed design](detailed_design.md)), [UI design](ui_design.md) v1.0 and [architecture](architecture.md) v1.0: every call of a diagram to an interface of §4 is in this document. Changes after the baseline go through a review Issue. The operations of all five use cases have the names of the [system sequence diagrams](system_sequence_diagrams.md) v1.0, and each one refers to its [operation contract](operation_contracts.md) (contracts 1 to 29).
 >
-> **v1.1 (W12, reviews #70 and #71):** a card refund goes to `NEEDS_APPROVAL` only when the Payment Service confirms that it was not made; an unknown or unfinished refund stays `PENDING` (`PROCESSING`); `checkRefundStatus` is a `POST`, because it asks the Payment Service and adds a row of `refund_status`.
+> **v1.1 (W12, reviews #70 and #71):** a card refund goes to `NEEDS_APPROVAL` only when the Payment Service confirms that it was not made; an unknown or unfinished refund stays `PENDING` (`PROCESSING`); `checkRefundStatus` is a `POST`, because it asks the Payment Service and adds a row of `refund_status`. Offline rental conflicts closed with a full refund (`resolveRentalConflict`); store manager operations `resendAccountingRecord`, `listHolds` and `removeHold`; local holds kept by the register (`ItemRepository`).
 >
 > **v1.0 (W11):** baseline. `EmployeeList.lastUpdate()` and `StoreDatabaseSync.findSessionToReview()` (UC4); `StoreDatabaseSync.findCustomer()` (UC3, review #66) and `returnedQuantities()` (UC2, review #67); `NOT_TO_REVIEW` and `409` for a reviewed session; `Settings` with the catalog import file; reprints through `SessionController` (ui_design.md v1.0); open point 10 closed.
 >
@@ -139,7 +139,10 @@ The store database is the master of the settings, the catalog, the stock differe
 | --- | --- | --- | --- |
 | `listFlaggedProducts(managerID, pin)` | `POST /api/manager/flagged-products` `{"manager", "limit", "offset"}` | Products below the reorder threshold, from the local copy (the stock level is an estimate until the next synchronisation); and the products to check for stock, with the missing quantity, from `stock_difference` in the store database. When the store database is not available, only the first part is returned, with `"stockCheckAvailable": false` | FR-68, FR-19, BR-09 |
 | `listRentalConflicts(managerID, pin)` * | `POST /api/manager/rental-conflicts` `{"manager", "limit", "offset"}` | Two rentals of the same item found after an offline register sent its transactions (`sync_conflict`): item, both transactions, when found | AD-05, SRS §5.3 Q6, BR-11 |
-| `resolveRentalConflict(conflictID, managerID, pin, reason)` * | `POST /api/manager/rental-conflicts/{conflictID}/resolve` `{"reason", "manager"}` | Conflict marked as resolved, by whom and when; neither rental is changed (DR-04) | AD-05 |
+| `resolveRentalConflict(conflictID, managerID, pin, reason)` * | `POST /api/manager/rental-conflicts/{conflictID}/resolve` `{"reason", "manager"}` | The rental that has the item is kept; the other one is closed with a full refund of the rental fee and the deposit (new rows, condition `CONFLICT`); who resolved it and when. The two original transactions are not changed (DR-04) | AD-05, QA-16 |
+| `resendAccountingRecord(transactionID, managerID, pin, reason)` * | `POST /api/manager/accounting-queue/{transactionID}/resend` `{"reason", "manager"}` | The first record, refused by the Accounting System (`REJECTED`), is sent again after it was corrected; who did it, when and why (AD-06) | AD-06, FR-76 |
+| `listHolds(managerID, pin)` * | `POST /api/manager/holds` `{"manager", "limit", "offset"}` | Items on hold in the store database: serial number, register, transaction, since when | AD-05 |
+| `removeHold(serialNumber, managerID, pin, reason)` * | `POST /api/manager/holds/{serialNumber}/removal` `{"reason", "manager"}` | Old hold removed (for example after a register that crashed during a rental), who did it and why. `409` the item is already rented | AD-05 |
 | `changeDefaultTaxRate(rate, managerID, pin)` * | `PUT /api/settings/default-tax-rate` `{"rate", "manager"}` | New rate, who changed it and when. `409` store database not available (AD-05) | FR-69, IR-05 |
 | `disableEmployee(employeeID, managerID, pin)` | `PUT /api/employees/{employeeID}/local-status` `{"active": false, "manager"}` | Employee disabled in the local list, who did it and when. The mark is kept after a refresh of the list (§4.3) | FR-70, IR-09 |
 | `enableEmployee(employeeID, managerID, pin)` | `PUT /api/employees/{employeeID}/local-status` `{"active": true, "manager"}` | The local mark is removed; the employee is active again if the HR System says so | FR-70, IR-09 |
@@ -307,6 +310,9 @@ public interface ItemRepository {
     Optional<ProductDescription> findProduct(String itemID);      // NFR-01: local copy, no external call
     Optional<Item> findItem(String serialNumber);
     List<FlaggedProduct> listBelowThreshold(int limit, int offset); // FR-68: stock estimate of the local copy
+    void addLocalHold(String serialNumber, String transactionID); // the hold is also kept on the register, so it can be removed after a crash
+    void removeLocalHold(String serialNumber);
+    List<LocalHold> localHolds();                                 // read at start-up: holds without a completed rental are removed (removeHold)
 }
 
 public interface EmployeeList {
@@ -321,6 +327,7 @@ public interface AccountingQueue {                                // table accou
     Optional<QueuedRecord> takeFirst();                           // lowest sequence number; the record stays in the queue
     void delete(long seq);                                        // only after RECEIVED (DR-12)
     void markFailedAttempt(long seq, String rejectedReason);      // number and time of the attempts; the reason when REJECTED
+    void resend(String transactionID, String managerID, String reason); // corrected REJECTED record sent again, audited (AD-06)
     QueueStatus status();                                         // number waiting, age of the oldest, first record rejected or not (FR-76)
 }
 
@@ -331,6 +338,7 @@ public interface StoreDatabaseSync {                              // the only cl
                                                                   // refund statuses, hold removals; INSERT … ON CONFLICT DO NOTHING; then mark as sent
     HoldResult putHold(String serialNumber, String transactionID);// UC3 step 7: HELD, HELD_BY_OTHER (ext. 7b) or NOT_AVAILABLE (rent from the local copy)
     void removeHold(String serialNumber, String transactionID);   // queued in store_sync_list when the store database is not available
+    Page<ItemHold> listHolds(int limit, int offset);              // holds of all registers, for the store manager
     TransactionResult findTransaction(String transactionID);      // return of a transaction of another register: FOUND, NOT_FOUND or NOT_AVAILABLE (FR-21)
     CustomerResult findCustomer(String customerID);               // customer registered at another register: FOUND, NOT_FOUND or NOT_AVAILABLE (UC3 step 4)
     QuantitiesResult returnedQuantities(String receiptNumber);    // quantities already returned at the other registers: FOUND or NOT_AVAILABLE (UC2, review #67)
