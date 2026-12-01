@@ -1,6 +1,23 @@
 # Team D – Task plan W12
 
-Last update: 2026-11-26 (parts of the review set to the real chapters of E and F) · Owner: Alfonso (project lead)
+Last update: 2026-12-01 (correction: we review B and C, we are reviewed by E and F) · Owner: Alfonso (project lead)
+
+> **Correction (Tue 1 Dec).** The groups of this week are not the same as in W08: Team D had to review **Team B** and **Team C**, and we were reviewed by **Team E** (#70) and **Team F** (#71). Our Issues in 26E and 26F stay as extra feedback. The review of B and C is late, so it is done **today**:
+>
+> | When | What | Who |
+> |---|---|---|
+> | **Tue 1 Dec, 18:00** | Findings in `reviews/W12/review_team_B.md` and `review_team_C.md` (5–7 per person, only your part) | Reviewers |
+> | **Tue 1 Dec, 21:00** | Issues posted in `bhsei/26B` (`Team D review of Team B - SAD v1.0 - Issue List`) and `bhsei/26C` (`Team D review of Team C - SAD v1.3 - Issue List`) | Josué (B), Haifa (C) |
+> | **Tue 1 Dec, as soon as possible** | Replies to #70 and #71, as assigned in `reviews/W12/feedback_received.md` | Owners |
+>
+> | Reviewer | Team B – `docs/design/SAD_v1.0.md` | Team C – `docs/SAD.md` (v1.3) |
+> |---|---|---|
+> | **Borja** | §3.4 data and domain structure view · appendix B error codes · appendix C configuration | – |
+> | **Avni** | §1 roadmap · §2 architecture background · §3.5 deployment view · appendix A decision log | – |
+> | **Josué** (consolidator B) | §3.1 user interaction view · §3.2 runtime component-and-connector and data-flow view | – |
+> | **Alfonso** | §3.3 module and layers view · §3.6 AI provider view · §4 relations among views (done) | – |
+> | **Yasmine** | – | §1 roadmap · §2 background · §3.1 module decomposition view · §3.2 layered view |
+> | **Haifa** (consolidator C) | – | §3.3 data model view · §3.4 runtime C&C view · §3.5 deployment view · §4 relations · appendix A |
 
 **Goals of the week**
 1. Cross-team review of the design (W12 panel review), as in W08 for the SRS: Team D reviews **Team E** and **Team F**, and is reviewed by **Team B** and **Team C** (same groups as in W08; to confirm in the statistics form).
