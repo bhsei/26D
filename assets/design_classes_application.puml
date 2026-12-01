@@ -122,6 +122,9 @@ package "application" {
     + listFlaggedProducts(managerID : String, pin : String) : List<FlaggedProduct>
     + listRentalConflicts(managerID : String, pin : String) : Page<RentalConflict>
     + resolveRentalConflict(conflictID : String, managerID : String, pin : String, reason : String) : StoreResult
+    + resendAccountingRecord(transactionID : String, managerID : String, pin : String, reason : String) : void «new»
+    + listHolds(managerID : String, pin : String) : Page<ItemHold> «new»
+    + removeHold(serialNumber : String, managerID : String, pin : String, reason : String) : StoreResult «new»
     + changeDefaultTaxRate(rate : Decimal, managerID : String, pin : String) : StoreResult
     + disableEmployee(employeeID : String, managerID : String, pin : String) : void
     + enableEmployee(employeeID : String, managerID : String, pin : String) : void
