@@ -55,7 +55,7 @@ POS --> Printer : receipts (IR-13)
 POS --> Drawer : open, every opening\nlogged (IR-14)
 
 POS --> Pay : authorize, refund, refund status,\nvoid (IR-01 to IR-03, IR-15, IR-16)
-POS --> Tax : tax of each transaction\n(IR-04, IR-05)
+POS --> Tax : tax of a sale, a rental\nand a rental return\n(IR-04, IR-05)
 POS --> Acc : accounting records,\nsent from a queue (IR-06, IR-07)
 POS --> HR : employee check, employee list\n(IR-08, IR-09)
 Back --> POS : catalog file (IR-17)
