@@ -7,8 +7,9 @@ Team D · Software Engineering · BUAA · Increment 2 (Design)
 | 0.1 | 2026-10-27 | Alfonso Pinto | First draft: functional drivers, quality attribute drivers with utility tree, constraints (linked to DC-01–DC-08), trade-offs |
 | 0.2 | 2026-11-07 | Alfonso Pinto | Aligned with SRS v1.1 and the W09 decisions: new requirement ranges in the functional drivers, IR-15 in QA-05, constraint C-09 for the shared store database (DC-09), C-08 decided (AD-02, AD-03), open questions linked to SRS §5.3 (question 3 closed by DC-09), next steps |
 | 1.0 | 2026-11-25 | Alfonso Pinto | Baseline of increment 2 for the cross-team review of the design: open questions 1, 2 and 4 closed (SRS v1.4, AD-06), next steps done (architecture.md v1.0) |
+| 1.1 | 2026-12-01 | Alfonso Pinto | Reviews #70 and #71: QA-09 with salted PIN hash instead of encryption; trade-off availability vs. consistency without old open questions |
 
-> **Status: v1.0 (W12).** First step of the architecture process (identify the drivers → define the system interfaces → create the structure). It is the input for the architecture document (`architecture.md`, ISO/IEC/IEEE 42010) and for the W11 design milestone.
+> **Status: v1.1 (W12).** First step of the architecture process (identify the drivers → define the system interfaces → create the structure). It is the input for the architecture document (`architecture.md`, ISO/IEC/IEEE 42010) and for the W11 design milestone.
 
 ## 1. Purpose
 
@@ -51,7 +52,7 @@ Each quality attribute is refined into a measurable scenario. Every scenario has
 | | QA-06 | The Tax Calculator does not answer → the default tax rate is applied and the transaction is flagged for correction; the cashier can go on. | IR-05, BR-02 | (M, L) |
 | | QA-07 | The HR System does not answer at login → a known cashier can still log in with the local employee list (PIN kept only as a salted hash). | IR-08, IR-09, DR-11 | (M, M) |
 | **Security** | QA-08 | A cashier tries to override a price → the system refuses; a store manager who identifies himself or herself can do it, and the override is recorded. | NFR-07, BR-04 | **(H, M)** |
-| | QA-09 | A card payment is completed → no full card number is stored after the transaction or written to logs; receipts show only the last 4 digits; passwords and PINs are stored encrypted. | NFR-08, NFR-11, IR-10 | **(H, M)** |
+| | QA-09 | A card payment is completed → no full card number is stored after the transaction or written to logs; receipts show only the last 4 digits; PINs are never stored in plain text or in a reversible form: only a salted hash (DR-11, IR-09). | NFR-08, NFR-11, IR-10 | **(H, M)** |
 | | QA-10 | Personal data of customers and employees → only the data needed for the use cases is kept. | NFR-12 | (M, L) |
 | **Usability** | QA-11 | A standard sale after the items are entered → completed in **3 clicks or fewer**. | NFR-06 | (H, L) |
 | | QA-12 | A new cashier → can process a standard sale and a return after **15 min** of training. | NFR-05 | (M, M) |
@@ -76,7 +77,7 @@ No architecture can maximize every attribute; these conflicts must be decided ex
 
 | Trade-off | Conflict | Current position |
 |---|---|---|
-| Availability vs. consistency | Working offline (QA-04, QA-07) means the Accounting System and the HR data are only *eventually* consistent; a dismissed employee could log in with the local list until the next sync. | Availability first for sales; consistency first for card payments (no offline authorization). To be confirmed (external interfaces, open questions 1 and 5). |
+| Availability vs. consistency | Working offline (QA-04, QA-07) means the Accounting System and the HR data are only *eventually* consistent; a dismissed employee could log in with the local list until the next sync. | Availability first for sales; consistency first for card payments (no offline authorization). Decided: no offline card authorization (SRS §5.3, question 4); offline login uses the local employee list (§5). |
 | Availability vs. security | Accepting card payments while the Payment Service is down would keep sales going, but breaks BR-05. | Security first: card payments always need authorization (QA-05). |
 | Performance vs. integration | Calling external systems inside the sale adds latency. | Calls only at the end of the sale (tax at `endSale`, payment at `makePayment`); line entry stays local (QA-01). |
 | Usability vs. security | Manager identification for price overrides and PIN login add steps for the cashier. | Accept the extra steps only for exceptions (override) and login; the standard sale stays at 3 clicks (QA-11). |
