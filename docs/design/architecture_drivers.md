@@ -7,7 +7,7 @@ Team D · Software Engineering · BUAA · Increment 2 (Design)
 | 0.1 | 2026-10-27 | Alfonso Pinto | First draft: functional drivers, quality attribute drivers with utility tree, constraints (linked to DC-01–DC-08), trade-offs |
 | 0.2 | 2026-11-07 | Alfonso Pinto | Aligned with SRS v1.1 and the W09 decisions: new requirement ranges in the functional drivers, IR-15 in QA-05, constraint C-09 for the shared store database (DC-09), C-08 decided (AD-02, AD-03), open questions linked to SRS §5.3 (question 3 closed by DC-09), next steps |
 | 1.0 | 2026-11-25 | Alfonso Pinto | Baseline of increment 2 for the cross-team review of the design: open questions 1, 2 and 4 closed (SRS v1.4, AD-06), next steps done (architecture.md v1.0) |
-| 1.1 | 2026-12-01 | Alfonso Pinto | Reviews #70 and #71: QA-09 with salted PIN hash instead of encryption; trade-off availability vs. consistency without old open questions |
+| 1.1 | 2026-12-01 | Alfonso Pinto | Reviews #70 and #71: QA-09 with salted PIN hash instead of encryption; trade-off availability vs. consistency without old open questions; QA-16 guaranteed only while connected to the store database |
 
 > **Status: v1.1 (W12).** First step of the architecture process (identify the drivers → define the system interfaces → create the structure). It is the input for the architecture document (`architecture.md`, ISO/IEC/IEEE 42010) and for the W11 design milestone.
 
@@ -59,7 +59,7 @@ Each quality attribute is refined into a measurable scenario. Every scenario has
 | **Modifiability** | QA-13 | The store wants a new payment method → it is added in **< 3 development days** without changing the sale logic. | NFR-09 | **(M, H)** |
 | | QA-14 | A simulated external system is replaced by the real one → only its adapter changes, not the use cases. | Constraint C-01 (derived) | (H, M) |
 | **Compatibility** | QA-15 | The store connects a standard thermal printer or USB scanner → it works without custom drivers. | NFR-10, IR-11–IR-14 | (M, L) |
-| **Data consistency** | QA-16 | Two registers try to rent the same item at the same time → only one rental succeeds. | BR-11, DR-02, DC-09 | (M, H) |
+| **Data consistency** | QA-16 | Two registers try to rent the same item at the same time → only one rental succeeds while the registers are connected to the store database (hold, AD-05); offline it is a documented trade-off: a conflict is found when the data is sent up and the store manager closes one rental with a full refund. | BR-11, DR-02, DC-09 | (M, H) |
 
 ### 3.2 Priority drivers
 
