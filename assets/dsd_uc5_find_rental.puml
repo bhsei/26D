@@ -1,5 +1,5 @@
 @startuml
-' NewEra POS - Design sequence diagram: UC5 Return Rental, start and find the rental (Contracts 22 to 25), W11, review #68
+' NewEra POS - Design sequence diagram: UC5 Return Rental, start and find the rental (Contracts 22 to 25), W11, review #68, W12 review #71 (comment 3)
 ' Team D - editable source of assets/dsd_uc5_find_rental.png
 ' Render with: java -jar plantuml.jar -charset UTF-8 -tpng assets/dsd_uc5_find_rental.puml
 ' Participants: classes of the logical view (architecture.md 4.2). Operations: system_interfaces.md 3.5 and 4.3.
@@ -106,14 +106,24 @@ else rental found
   H -> R : openLineFor(code) <<new>>
   note right of R
     Information Expert: the rental knows its lines
-    and which one is still open. One line item
+    and which ones are still open. One line item
     per rental return (contracts, open point 3).
+    Serial number: the open line of that item.
+    Receipt number: the open line, if only one is left.
   end note
-  R --> H : Optional<RentalLineItem>
-  alt empty: the rental is already closed (5a)
+  R --> H : OpenLineResult: LINE (with the line), NONE or SEVERAL <<new>>
+  alt NONE: the rental or the line is already closed (5a)
     H --> Ctl : NO_OPEN_RENTAL
     [<-- Ctl : 404 "No open rental for this item"
-  else line
+  else SEVERAL: receipt number of a rental with more than one open line
+    H --> Ctl : SERIAL_NUMBER_NEEDED
+    [<-- Ctl : 409 "Several items of this rental are still out: scan the item"
+    note right of Ctl
+      The cashier scans the item and sends findRental(serialNumber);
+      the serial number of every line is on the rental receipt
+      (UC3, detailed_design.md 2.3). Review #71, comment 3.
+    end note
+  else LINE
     H -> RR : setRentalLine(line)
     RR --> H : RentalData (customer, item, rental date, due date, deposit, tender)
     H --> Ctl : rental data
@@ -163,18 +173,23 @@ alt empty: rentalID is not one of the open rentals given to setCustomer
   [<-- Ctl : 409 "The rental is not open"
 else rental
   H -> R : openLine()
-  R --> H : line: RentalLineItem
-  H -> RR : setRentalLine(line)
-  RR --> H : RentalData (same data as findRental)
-  H --> Ctl : rental data
-  [<-- Ctl : 200 as findRental
+  R --> H : OpenLineResult: LINE or SEVERAL <<new>>
+  alt SEVERAL: more than one item of this rental is still out
+    H --> Ctl : SERIAL_NUMBER_NEEDED
+    [<-- Ctl : 409 as findRental: "scan the item"
+  else LINE
+    H -> RR : setRentalLine(line)
+    RR --> H : RentalData (same data as findRental)
+    H --> Ctl : rental data
+    [<-- Ctl : 200 as findRental
+  end
 end
 
 legend bottom left
   **GRASP**
   Controller: RentalReturnController receives the system operations of S-09 and gives them to RentalReturnHandler (one handler per use case).
   Creator: CashierSession creates the RentalReturn, because the session records its transactions (Contract 22). The handler gets the current session from Register, as in UC4.
-  Information Expert: Rental finds its open line (empty when it is closed); RentalReturn knows its customer, its open rentals and its rental line.
+  Information Expert: Rental finds its open line (NONE when it is closed, SEVERAL when the code does not say which item); RentalReturn knows its customer, its open rentals and its rental line.
   Indirection, Protected Variations: the handler sees only TransactionRepository and StoreDatabaseSync; the local and the store
   database (AD-05) can change without changing the handler. TransactionRepository merges the local rentals and the read-only copies.
 endlegend
