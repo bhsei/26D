@@ -45,9 +45,9 @@ else (no)
       |System|
       if (Status?) then (APPROVED)
         :outcome = CARD_REFUNDED;
-      elseif (DECLINED: failed or unknown) then
+      elseif (DECLINED: confirmed failure) then
         :outcome = NEEDS_APPROVAL;
-      else (no answer)
+      else (PROCESSING or no answer)
         :outcome = PENDING\n(nothing is paid);
       endif
     endif
