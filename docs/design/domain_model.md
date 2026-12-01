@@ -3,11 +3,11 @@
 | | |
 | --- | --- |
 | **Maintainer** | Borja Nicolás |
-| **Version** | 1.0 (baseline of increment 2; aligned with the design class diagram, data model v1.0 and SRS v1.4) |
-| **Last updated** | W12 (frozen for cross-team review) |
+| **Version** | 1.1 (reviews #70 and #71: a refund of unknown result stays pending, catalog import and item status, rental with several lines, conflict of two rentals; aligned with the design class diagram, data model v1.1 and SRS v1.4) |
+| **Last updated** | W12 |
 | **Part of** | Increment 2 (Design), input to the SRS section 3.5, the [system sequence diagram](system_sequence_diagrams.md) and the [operation contracts](operation_contracts.md) |
 
-> **Status: baseline v1.0 (W12).** Frozen for the cross-team review of the design. The concepts and attributes have the same names as the [operation contracts](operation_contracts.md) 1 to 29 and the [design class diagram](detailed_design.md) (§3). Changes after the baseline come from the cross-team review and go into v1.1.
+> **Status: v1.1 (W12, 1 Dec).** The baseline v1.0 of 26 Nov changes after the reviews of Teams E and F (#70, #71): §7.1 (catalog import and item status), §7.2 (rental lines and conflict of two rentals), §7.4 (refund with an unknown result) and §7.5.
 
 ## 1. Purpose
 
@@ -112,7 +112,7 @@ The state diagrams show how the **status of an item**, the **life of a rental**,
 | Available → Rented | A rental is paid and saved (UC3 step 15) | FR-38, BR-11 |
 | Rented → Available | A rental return of an undamaged item is confirmed (UC5 step 10) | FR-57 |
 | Rented → Under maintenance | A rental return of a damaged item is confirmed, with the damage confirmed by a store manager (UC5 ext. 6a) | FR-52, FR-57 |
-| Under maintenance → Available | The item is in the item list of the next catalog import from the back-office system; an operation of the store manager is left for increment 3 (review #69) | DR-02, IR-17 |
+| Under maintenance → Available | The next catalog import marks the item as repaired (IR-17); the import never changes an item that is *Rented* (review #71, F-7); an operation of the store manager is left for increment 3 (review #69) | DR-02, IR-17 |
 
 ### 7.2 Life of a rental
 
@@ -121,6 +121,8 @@ The state diagrams show how the **status of an item**, the **life of a rental**,
 *Editable source: [`assets/state_rental.puml`](../../assets/state_rental.puml) (PlantUML).*
 
 A rental is **not saved** while it is being created: it exists from the payment (UC3 step 15). *Overdue* is **calculated** from the due date and the current date and is not stored (DR-06); a customer with an overdue rental cannot start a new rental (BR-12). The rental changes to *Return in progress* when the Cashier identifies it in UC5 step 5 (`findRental` or `selectRental`), not at `makeNewRentalReturn()`, when no rental is known yet. A rental return that is cancelled or interrupted by a failure leaves the rental as it was (UC5 ext. 8a and \*a): *Open*, or *Overdue* if the due date has passed (BR-12 still applies). When the Payment Service does not answer and the refund status is not known, the rental return is saved and the rental is closed with the refund *pending* (UC5 ext. 9b2b); it leaves that state when the refund is confirmed or paid in cash after approval (§7.4, FR-77).
+
+A rental can have **several lines**, one item each. A rental return is for one line: the line is closed, and the rental changes to *Closed* only when no open line is left (UC5, review #71, F-3); with an open line left, the rental stays *Open* or *Overdue*, and a pending refund is still listed (FR-77). Two rentals of the same item made at registers without a connection (AD-05) are a *conflict*: a store manager resolves it, the rental that has the item stays and the other rental changes to *Closed* with a full refund of its fee and deposit (review #70, E-1). QA-16 (only one rental of an item succeeds) holds while the register is connected to the store database.
 
 ### 7.3 Cashier session
 
@@ -154,19 +156,20 @@ The states in capitals are the values of `refund_status.status` and of the `refu
 | Sending → CARD_REFUNDED | The Payment Service approves the refund; its reference is recorded | FR-26 |
 | Sending → NEEDS_APPROVAL | The Payment Service declines the refund (no cash is paid) | FR-25 |
 | Sending → Asking the refund status | The Payment Service does not answer within 10 s | FR-26, AD-07 |
-| Asking → CARD_REFUNDED or NEEDS_APPROVAL | The status is *approved*, or *failed or unknown to the Payment Service* | FR-26, FR-55 |
-| Asking → PENDING | The status is still not known; nothing is paid | FR-26, FR-55 |
+| Asking → CARD_REFUNDED | The status is *approved* | FR-26 |
+| Asking → NEEDS_APPROVAL | The Payment Service confirms that the refund was refused and will not be made (*declined*) | FR-25, FR-55 |
+| Asking → PENDING | The status is *processing*, or there is no answer: the result is not known, nothing is paid and an unknown result never leads to cash | FR-26, FR-55 |
 | PENDING → Asking | The cashier asks for the status again from the list of pending refunds | FR-77 |
 | (check) → NEEDS_APPROVAL | The original transaction was paid by check: cash only with approval | FR-25 |
 | NEEDS_APPROVAL → CASH_PAID | A store manager approves a cash refund; the manager and the reason are recorded | FR-25, FR-55 |
 | NEEDS_APPROVAL → Discarded | The store manager does not approve, and the return is not yet saved (UC2 ext. 8a) | UC2 ext. 9b2a |
 
-A return that is already saved (the pending case) stays in NEEDS_APPROVAL until a store manager approves the cash refund from the *pending refund* mode of S-07 or S-09. The refund is never paid twice, because every request uses the same transaction ID (AD-07).
+Cash is paid only after a failure that the Payment Service confirms; an unknown or unfinished refund stays PENDING (reviews #70 and #71, E-3 and F-1). A return that is already saved (the pending case) stays in NEEDS_APPROVAL until a store manager approves the cash refund from the *pending refund* mode of S-07 or S-09. The refund is never paid twice, because every request uses the same transaction ID (AD-07).
 
 ### 7.5 Gaps found in the SRS
 
 Drawing the diagrams showed three points that the SRS did not cover. Point 2 is closed since SRS v1.3 (FR-77); points 1 and 3 are still open.
 
-1. **Repair of an item.** DR-02 says that a store manager confirms the change from *Under maintenance* to *Available*, but no functional requirement describes this function. Until it exists, the item becomes *Available* with the next catalog import (IR-17); the operation of the store manager is left for increment 3 (review #69).
+1. **Repair of an item.** DR-02 says that a store manager confirms the change from *Under maintenance* to *Available*, but no functional requirement describes this function. Until it exists, the item becomes *Available* when the next catalog import marks it as repaired (IR-17, review #71, F-7); the operation of the store manager is left for increment 3 (review #69).
 2. ~~**Pending refund.**~~ Closed (SRS v1.3, FR-77, W10): the cashier asks the Payment Service again for the status of a pending refund; if it turns out to have failed, a store manager approves a cash refund (FR-25, FR-55). The state diagram of the refund (§7.4) shows it.
 3. **Item that is never returned.** The SRS keeps it as an open point (section 3.5): the item stays *Rented* and the rental stays *Overdue*, so the customer is blocked (BR-12) and the deposit is not settled. The status transitions of a lost or stolen item depend on the answer of the store manager (interview before W11).
