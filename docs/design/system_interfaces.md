@@ -3,12 +3,14 @@
 | | |
 | --- | --- |
 | **Maintainer** | Alfonso Pinto |
-| **Version** | 1.0 (baseline of increment 2) |
-| **Last updated** | W11 |
+| **Version** | 1.1 (cross-team review of W12, #70 and #71) |
+| **Last updated** | W12 |
 | **Part of** | Increment 2 – Design (milestone W11); step 2 of the architecture process |
 | **Inputs** | [System sequence diagrams](system_sequence_diagrams.md), [operation contracts](operation_contracts.md), [SRS](../requirements/SRS.md) §3.1 and §3.2, [architecture](architecture.md) AD-01 to AD-10; [UI design](ui_design.md) §1; [detailed design](detailed_design.md) |
 
 > **Status: baseline v1.0 (W11).** Checked against the design sequence diagrams of UC1 to UC5 and the design class diagram ([detailed design](detailed_design.md)), [UI design](ui_design.md) v1.0 and [architecture](architecture.md) v1.0: every call of a diagram to an interface of §4 is in this document. Changes after the baseline go through a review Issue. The operations of all five use cases have the names of the [system sequence diagrams](system_sequence_diagrams.md) v1.0, and each one refers to its [operation contract](operation_contracts.md) (contracts 1 to 29).
+>
+> **v1.1 (W12, reviews #70 and #71):** a card refund goes to `NEEDS_APPROVAL` only when the Payment Service confirms that it was not made; an unknown or unfinished refund stays `PENDING` (`PROCESSING`); `checkRefundStatus` is a `POST`, because it asks the Payment Service and adds a row of `refund_status`.
 >
 > **v1.0 (W11):** baseline. `EmployeeList.lastUpdate()` and `StoreDatabaseSync.findSessionToReview()` (UC4); `StoreDatabaseSync.findCustomer()` (UC3, review #66) and `returnedQuantities()` (UC2, review #67); `NOT_TO_REVIEW` and `409` for a reviewed session; `Settings` with the catalog import file; reprints through `SessionController` (ui_design.md v1.0); open point 10 closed.
 >
@@ -93,7 +95,7 @@ One payment per sale (BR-18): after `DECLINED` or `NOT_AVAILABLE` no payment is 
 | `removeReturnItem(lineNumber)` | `DELETE /api/returns/{returnID}/lines/{lineNumber}` | New refund total | – | FR-22 |
 | `confirmReturn()` | `POST /api/returns/{returnID}/confirm` | `"refund"`: `CASH_PAID` (drawer opens) · `CARD_REFUNDED` · `NEEDS_APPROVAL` · `PENDING` (see §3.7); receipt number when the return is complete | 8 | FR-25–FR-29, IR-03, BR-08 |
 | `approveCashRefund(managerID, pin, reason)` | `POST /api/returns/{returnID}/cash-approval` `{"reason", "manager"}` | Refund paid in cash, receipt number. `403` not a store manager · `409` the refund is not `NEEDS_APPROVAL` | 9 | FR-25 |
-| `checkRefundStatus()` | `GET /api/returns/{returnID}/refund` | `CARD_REFUNDED`, `NEEDS_APPROVAL` or still `PENDING` (see §3.7) | – | FR-26 |
+| `checkRefundStatus()` | `POST /api/returns/{returnID}/refund-status` | `CARD_REFUNDED`, `NEEDS_APPROVAL` or still `PENDING` (see §3.7) | – | FR-26 |
 | `cancelReturn()` | `DELETE /api/returns/{returnID}` | Return cancelled, nothing changed | – | FR-24 |
 
 ### 3.4 Rental – UC3 Process Rental
@@ -122,7 +124,7 @@ One payment per sale (BR-18): after `DECLINED` or `NOT_AVAILABLE` no payment is 
 | `makePayment(amount, tenderType)` | `POST /api/rental-returns/{id}/payment` (same body and answer as for a sale; only in 7b, for the amount still due) | As in UC1. `409` no amount still due | 4 | FR-73, BR-18 |
 | `confirmRentalReturn()` | `POST /api/rental-returns/{id}/confirm` | As `confirmReturn` of UC2 (§3.7); item becomes *Available* or *Under maintenance*; rental return receipt | 28 | FR-55, FR-57–FR-59, IR-03 |
 | `approveCashRefund(managerID, pin, reason)` | `POST /api/rental-returns/{id}/cash-approval` `{"reason", "manager"}` | As in UC2 (same operation) | 9 | FR-55 |
-| `checkRefundStatus()` | `GET /api/rental-returns/{id}/refund` | As in UC2 (§3.7) | – | FR-55 |
+| `checkRefundStatus()` | `POST /api/rental-returns/{id}/refund-status` | As in UC2 (§3.7) | – | FR-55 |
 | `cancelRentalReturn()` | `DELETE /api/rental-returns/{id}` | Rental and item status unchanged (8a) | – | FR-56 |
 
 ### 3.6 Store manager functions
@@ -148,7 +150,7 @@ The store database is the master of the settings, the catalog, the stock differe
 
 ### 3.7 Card refund results (UC2 and UC5)
 
-The handler turns the answer of the Payment Service (§4.1) into the refund state of the system API. Cash is paid only after a confirmed failure and with a store manager (UC2 and UC5 ext. 9b2a, 9b2b, 9c; FR-25, FR-26, FR-55).
+The handler turns the answer of the Payment Service (§4.1) into the refund state of the system API. Cash is paid only after the Payment Service confirms that the card refund was not made, and with a store manager; an unknown or unfinished result never leads to cash (UC2 and UC5 ext. 9b2a, 9b2b, 9c; FR-25, FR-26, FR-55).
 
 | Tender of the original transaction | Answer of the Payment Service | Refund state in the API | What the handler does |
 | --- | --- | --- | --- |
@@ -157,7 +159,8 @@ The handler turns the answer of the Payment Service (§4.1) into the refund stat
 | Credit card | `refund` → `DECLINED` | `NEEDS_APPROVAL` | No cash; waits for `approveCashRefund` (9b2a) |
 | Credit card | `refund` → `NOT_AVAILABLE` | `PENDING` | No cash; asks `refundStatus` with the same transaction ID (9b2b) |
 | Credit card | `refundStatus` → `APPROVED` | `CARD_REFUNDED` | As above: the refund was made |
-| Credit card | `refundStatus` → `DECLINED` (refund failed or unknown to the Payment Service) | `NEEDS_APPROVAL` | Confirmed failure; cash only with `approveCashRefund` |
+| Credit card | `refundStatus` → `DECLINED` (the Payment Service confirms that the refund was refused and will not be made) | `NEEDS_APPROVAL` | Confirmed failure; cash only with `approveCashRefund` |
+| Credit card | `refundStatus` → `PROCESSING` (the refund is known but not finished, or its result is not known yet) | `PENDING` | Nothing is paid; asked again later with the same transaction ID |
 | Credit card | `refundStatus` → `NOT_AVAILABLE` | `PENDING` | The return is saved with the refund *pending*; nothing is paid; the cashier can ask again later with `checkRefundStatus` |
 | Check | – | `NEEDS_APPROVAL` | Cash only with `approveCashRefund` (9c) |
 
@@ -231,7 +234,7 @@ public interface CatalogSource {                                    // timeout: 
 | --- | --- |
 | `PaymentRequest` | transaction ID (the same in every retry), register ID, amount, tender (`CREDIT_CARD` or `CHECK`), card token from the card reader (never stored) |
 | `RefundRequest` | transaction ID of the refund, payment reference of the original payment (DR-19), amount; no card number |
-| `PaymentResult` | `APPROVED`, `DECLINED` or `NOT_AVAILABLE` (timeout, error or connection lost); authorization code, payment reference, last 4 digits, reason |
+| `PaymentResult` | `APPROVED`, `DECLINED`, `PROCESSING` (only for `refundStatus`: the refund is not finished or its result is not known) or `NOT_AVAILABLE` (timeout, error or connection lost); authorization code, payment reference, last 4 digits, reason |
 | `TaxRequest` / `TaxResult` | transaction ID and type, lines (item ID, quantity, line subtotal), date / tax per line and total, or `NOT_AVAILABLE` |
 | `AccountingRecord` | the fields of the [external interfaces](../requirements/external_interfaces.md) §3.3, with the transaction ID and the mark *tax to be corrected* |
 | `Acknowledgement` | `RECEIVED` with the transaction ID; `REJECTED` with a reason, when the Accounting System answers but refuses the record (for example a field it cannot read); or `NOT_AVAILABLE`. The queue removes the record only after `RECEIVED` (FR-42) and keeps it otherwise (IR-07); a `REJECTED` record stays first, is marked with the reason and is shown in M-06 |
