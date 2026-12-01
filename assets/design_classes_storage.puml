@@ -73,6 +73,9 @@ package "application.interfaces" {
     + findProduct(itemID : String) : Optional<ProductDescription>
     + findItem(serialNumber : String) : Optional<Item>
     + listBelowThreshold(limit : int, offset : int) : List<FlaggedProduct>
+    + addLocalHold(serialNumber : String, transactionID : String) : void «new»
+    + removeLocalHold(serialNumber : String) : void «new»
+    + localHolds() : List<LocalHold> «new»
   }
   interface EmployeeList <<interface>> {
     + find(employeeID : String) : Optional<EmployeeEntry>
@@ -85,6 +88,7 @@ package "application.interfaces" {
     + takeFirst() : Optional<QueuedRecord>
     + delete(seq : long) : void
     + markFailedAttempt(seq : long, rejectedReason : String) : void
+    + resend(transactionID : String, managerID : String, reason : String) : void «new»
     + status() : QueueStatus
   }
   interface StoreDatabaseSync <<interface>> {
@@ -92,6 +96,7 @@ package "application.interfaces" {
     + sendWaitingRecordsUp() : SyncResult
     + putHold(serialNumber : String, transactionID : String) : HoldResult
     + removeHold(serialNumber : String, transactionID : String) : void
+    + listHolds(limit : int, offset : int) : Page<ItemHold> «new»
     + findTransaction(transactionID : String) : TransactionResult
     + findCustomer(customerID : String) : CustomerResult «new»
     + returnedQuantities(receiptNumber : String) : QuantitiesResult «new»
@@ -131,6 +136,7 @@ SessionHandler --> TransactionRepository
 SessionHandler --> SessionRepository
 SessionHandler --> EmployeeList
 SessionHandler --> StoreDatabaseSync
+SessionHandler --> ItemRepository : release old holds at start-up
 SessionHandler --> SettingsRepository : catalog file of the import
 SaleHandler --> TransactionRepository
 SaleHandler --> SettingsRepository
@@ -163,6 +169,7 @@ note bottom of JdbcStoreDatabaseSync
   transaction, lines, payments, refunds, stock change, accounting record and store_sync_list entry.
   StoreResult (OK, NOT_TO_REVIEW, NOT_AVAILABLE); SessionLookup (TO_REVIEW, NOT_TO_REVIEW, NOT_AVAILABLE);
   CustomerResult, RentalsResult, RentalResult (FOUND, NOT_FOUND, NOT_AVAILABLE); QuantitiesResult (quantities, NOT_AVAILABLE).
+  Value classes not drawn: ItemHold (a hold of the store database), LocalHold (a hold of this register).
   Other result classes (SyncResult, HoldResult, TransactionResult,
   QueueStatus, RentalsResult, RentalResult, Settings, EmployeeEntry with isActiveCashier(), isActiveStoreManager() and pinMatches(pin)) are not drawn.
   The names of the implementations (Sqlite..., Jdbc...) are proposals.
