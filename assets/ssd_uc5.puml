@@ -106,7 +106,11 @@ else rental paid by credit card (9b)
     POS --> Cashier : refund due in cash (drawer opens), rental return receipt
     deactivate POS
   else no answer (9b2b)
-    POS --> Cashier : no cash is paid; the POS asks for the refund status\n(done, failed as 9b2a, or pending: a store manager completes it later)
+    POS --> Cashier : no cash is paid; the refund is pending
+    deactivate POS
+    Cashier -> POS : checkRefundStatus()
+    activate POS
+    POS --> Cashier : card refund done (CARD_REFUNDED), failed as 9b2a (NEEDS_APPROVAL, only when the\nPayment Service confirms it) or still pending (PENDING)
     deactivate POS
   end
 else rental paid by check (9c, Could)

@@ -84,7 +84,11 @@ else original sale paid by credit card (9b)
     POS --> Cashier : refund due in cash (drawer opens), return receipt
     deactivate POS
   else no answer (9b2b)
-    POS --> Cashier : no cash is paid; the POS asks for the refund status\n(confirmed, failed as 9b2a, or pending: confirmed later)
+    POS --> Cashier : no cash is paid; the refund is pending
+    deactivate POS
+    Cashier -> POS : checkRefundStatus()
+    activate POS
+    POS --> Cashier : card refund done (CARD_REFUNDED), failed as 9b2a (NEEDS_APPROVAL, only when the\nPayment Service confirms it) or still pending (PENDING)
     deactivate POS
   end
 else original sale paid by check (9c, Could)

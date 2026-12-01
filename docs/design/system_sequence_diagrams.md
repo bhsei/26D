@@ -3,11 +3,11 @@
 | | |
 | --- | --- |
 | **Maintainer** | Borja Nicolás |
-| **Version** | 1.0 (baseline of increment 2; SSDs of UC1 to UC5 with the system operations of the operation contracts 1 to 29) |
-| **Last updated** | W12 (frozen for cross-team review) |
+| **Version** | 1.1 (reviews #70 and #71: `checkRefundStatus` as a system operation, `selectRentalPeriod(lineNumber, days)`, `listSessionsToReview(managerID, pin)`) |
+| **Last updated** | W12 |
 | **Part of** | Increment 2 (Design); input to the [operation contracts](operation_contracts.md) |
 
-> **Status: baseline v1.0 (W12).** Frozen for the cross-team review of the design. The system operations have the same names and parameters as the [operation contracts](operation_contracts.md) and [system interfaces](system_interfaces.md) v1.0. Changes after the baseline come from the cross-team review and go into v1.1.
+> **Status: v1.1 (W12, 1 Dec).** The baseline v1.0 of 26 Nov changes after the reviews of Teams E and F (#70, #71): the SSD of UC2 and UC5 show `checkRefundStatus()` (Contract 30), the SSD of UC3 has `selectRentalPeriod(lineNumber, days)` and §5 gives the manager parameters of `listSessionsToReview`. The contracts for the other system operations (removeItem, overridePrice, cancel operations) are decided by Josué (review #70, E-5).
 
 ## 1. Purpose
 
@@ -76,7 +76,7 @@ The tender is not a parameter of `confirmReturn()`: the System takes it from the
 | --- | --- |
 | 6b Remove a returned line item before confirming | `removeReturnItem(lineNumber)` |
 | 8a Cancel the return before confirming | `cancelReturn()` |
-| 9b2b Ask for the status of a card refund that did not answer | `checkRefundStatus()` (shown as a message of the System in the diagram) |
+| 9b2b Ask for the status of a card refund that did not answer | `checkRefundStatus()`: it asks the Payment Service again, adds a row of `refund_status` and answers the refund state; it is shown in the diagram and has Contract 30 (reviews #70 E-4 and #71 F-1) |
 
 ### 3.3 Open points
 
@@ -100,7 +100,7 @@ The diagram shows the **main success scenario** (UC3 steps 1–17), the identifi
 | `enterCustomerID(customerID)` | 4–5 | Customer accepted; or "Customer ID not found" (4a); or the overdue message and no rental (5a, BR-12) | Contract 11 |
 | `registerCustomer()` | 4a | A new customer ID (stored with no other personal data, DR-18) | Contract 12 |
 | `enterRentalItem(serialNumber)` | 6–7 | Description, item status, rental fee per day and deposit; rejected if the serial number is unknown (7a) or the item is not *Available* (7b, BR-11) | Contract 13 |
-| `selectRentalPeriod(days)` | 8–9 | The rental line item: rental fee, due date and deposit (can be repeated, 8a) | Contract 14 |
+| `selectRentalPeriod(lineNumber, days)` | 8–9 | The rental line item: rental fee, due date and deposit; `lineNumber` says which line (a rental can have several items; can be repeated, 8a) | Contract 14 |
 | `endRental()` | 10–11 | Rental fee, tax of the rental fee, deposit, total and due date | Contract 15 |
 | `makePayment(amount, tenderType)` | 13–16 | Cash: change due. Credit card or check: approval. In all cases the rental receipt | Contract 4 (shared with UC1) |
 
@@ -114,7 +114,7 @@ The diagram shows the **main success scenario** (UC3 steps 1–17), the identifi
 
 ### 4.3 Open points
 
-1. **Several items per rental** (UC3 open issue). The diagram shows one item: if a rental can have several, `enterRentalItem` and `selectRentalPeriod` go in a loop, as `enterItem` in UC1, and the domain model already allows 1..\* rental line items.
+1. ~~**Several items per rental** (UC3 open issue).~~ Closed (review #71, F-3): a rental can have several items, `enterRentalItem` and `selectRentalPeriod(lineNumber, days)` are repeated for each line, as `enterItem` in UC1, and each line is returned alone in UC5.
 2. **Who may register a customer** (UC3 open issue): `registerCustomer()` is a system operation of the Cashier for now.
 3. **Card payment of the deposit** (UC3 open issue): if the deposit is only held, the card variant of `makePayment` changes.
 
@@ -144,7 +144,7 @@ The diagram shows the **main success scenario** of the start-up (UC4 steps 1–1
 | Item | Possible operation |
 | --- | --- |
 | Failure of the register (\*a) | none: at the next `startUp()` the System ends the interrupted session (end time = restart time, marked interrupted) and the Cashier logs in again (FR-63) |
-| Review of a session by the store manager (FR-75) | `listSessionsToReview()` and `confirmSessionReview(sessionID, managerID, pin, reason)`, sent by the store manager (FR-75 records who reviewed the session and when). They are a later step of ext. 4b (step 2, FR-74, FR-75), after the session is closed. `confirmSessionReview` is Contract 29 and `listSessionsToReview()` only reads, so it has no contract. The other candidates in this table have no contract yet |
+| Review of a session by the store manager (FR-75) | `listSessionsToReview(managerID, pin)` and `confirmSessionReview(sessionID, managerID, pin, reason)`, sent by the store manager (FR-75 records who reviewed the session and when). They are a later step of ext. 4b (step 2, FR-74, FR-75), after the session is closed. `confirmSessionReview` is Contract 29 and `listSessionsToReview(managerID, pin)` only reads, so it has no contract. The other candidates in this table have no contract yet |
 | Disabling an employee or changing the default tax rate while the HR System is not available (6c4) | functions of the store manager; no system operation yet |
 
 ### 5.3 Open points
@@ -180,7 +180,7 @@ The diagram shows the **main success scenario** (UC5 steps 1–12), the four res
 | Extension | Possible operation |
 | --- | --- |
 | 8a Cancel the rental return before confirming | `cancelRentalReturn()` |
-| 9b2b The refund status cannot be obtained | none: the rental return is saved with the refund *pending*; a store manager completes it later (no function in the SRS yet, see the [state diagram of the rental](domain_model.md)) |
+| 9b2b The refund status cannot be obtained | `checkRefundStatus()` (same operation as in UC2, Contract 30, FR-77): the rental return is saved with the refund *pending* and the Cashier asks again later; cash only after a failure that the Payment Service confirms and the approval of a store manager (see the [state diagram of the rental](domain_model.md)) |
 | 11a Printer without paper | `reprintReceipt()` (as in UC1, FR-17) |
 
 ### 6.3 Open points
@@ -193,7 +193,7 @@ The diagram shows the **main success scenario** (UC5 steps 1–12), the four res
 | Use case | Operations |
 | --- | --- |
 | UC1 Process Sale | `makeNewSale`, `enterItem`, `endSale`, `makePayment` (contracts 1 to 4) |
-| UC2 Handle Returns | `makeNewReturn`, `findSale`, `enterReturnItem`, `confirmReturn`, `approveCashRefund` (contracts 5 to 9) |
+| UC2 Handle Returns | `makeNewReturn`, `findSale`, `enterReturnItem`, `confirmReturn`, `approveCashRefund` (contracts 5 to 9), `checkRefundStatus` (Contract 30) |
 | UC3 Process Rental | `makeNewRental`, `enterCustomerID`, `registerCustomer`, `enterRentalItem`, `selectRentalPeriod`, `endRental`, `makePayment` (shared with UC1) (contracts 10 to 15) |
 | UC4 Start Up (with Close session) | `startUp`, `logIn`, `enterOpeningCash`, `closeSession`, `enterClosingCash`, `confirmCloseSession` (contracts 16 to 21), `confirmSessionReview` (Contract 29, store manager, after the session is closed) |
-| UC5 Return Rental | `makeNewRentalReturn`, `findRental`, `findRentalsOfCustomer`, `selectRental`, `recordCondition`, `confirmDamage`, `confirmRentalReturn` (contracts 22 to 28), `approveCashRefund` (shared with UC2, Contract 9), `makePayment` (shared, only in 7b, Contract 4) |
+| UC5 Return Rental | `makeNewRentalReturn`, `findRental`, `findRentalsOfCustomer`, `selectRental`, `recordCondition`, `confirmDamage`, `confirmRentalReturn` (contracts 22 to 28), `approveCashRefund` (shared with UC2, Contract 9), `checkRefundStatus` (shared with UC2, Contract 30), `makePayment` (shared, only in 7b, Contract 4) |

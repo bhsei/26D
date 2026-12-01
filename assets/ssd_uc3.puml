@@ -59,12 +59,13 @@ note right of POS
   Serial number not in the item list (7a) or item not Available (7b)
   is rejected with the status as the reason (BR-11).
 end note
-Cashier -> POS : selectRentalPeriod(days)
+Cashier -> POS : selectRentalPeriod(lineNumber, days)
 activate POS
 POS --> Cashier : rental line item: rental fee, due date, deposit
 deactivate POS
 note right of POS
   The Cashier can select another period before paying (8a).
+  Each line of the rental has its own period (several items).
 end note
 
 == End the rental (steps 10-11) ==
