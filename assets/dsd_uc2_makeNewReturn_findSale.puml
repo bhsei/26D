@@ -53,7 +53,7 @@ alt found in the local copy
 else not in the local copy (sale made at another register)
   TR --> H : none
   H -> SY : findTransaction(receiptNumber)
-  note right of SY : FR-21, AD-05: asked only when the local copy has no answer;\nthe store database is not on the path of a normal return
+  note right of SY : FR-21, AD-05: asked only when the local copy has no answer;\nthe sale itself is read locally; the store database is asked for the quantities already returned (below)
   alt NOT_FOUND, or the transaction is not a sale (4a)
     SY --> H : NOT_FOUND
     H --> C : SALE_NOT_FOUND
@@ -83,13 +83,15 @@ opt s found
     alt the store database answers
       SY --> H : quantity already returned for each line
       H -> H : keep the larger quantity of the two for each line
-    else NOT_AVAILABLE
+      H -> R : setSale(s, returnedQuantities)
+      H --> C : SaleView(lines, bought, already returned, tender)
+      C -->[ : 200 lines of the sale with the quantity bought and already returned, and the tender
+    else NOT_AVAILABLE (the store database does not answer)
       SY --> H : NOT_AVAILABLE
-      note over H, SY : Only the returns of this register are known: the risk of a second refund at another register is accepted, as for the overdue check of UC3 (detailed_design.md §7)
+      note over H, SY : The register cannot know if the sale was already returned at another register, so the return is refused (review #70, no accepted risk). Same answer as SALE_NOT_AVAILABLE above.
+      H --> C : SALE_NOT_AVAILABLE
+      C -->[ : 409 "The store database does not answer, so this sale cannot be returned now. Try again later."
     end
-    H -> R : setSale(s, returnedQuantities)
-    H --> C : SaleView(lines, bought, already returned, tender)
-    C -->[ : 200 lines of the sale with the quantity bought and already returned, and the tender
   end
 end
 
