@@ -7,7 +7,7 @@
 | **Last updated** | W12 |
 | **Part of** | Increment 2 (Design); input to the [operation contracts](operation_contracts.md) |
 
-> **Status: v1.1 (W12, 1 Dec).** The baseline v1.0 of 26 Nov changes after the reviews of Teams E and F (#70, #71): the SSD of UC2 and UC5 show `checkRefundStatus()` (Contract 30), the SSD of UC3 has `selectRentalPeriod(lineNumber, days)` and §5 gives the manager parameters of `listSessionsToReview`. The contracts for the other system operations (removeItem, overridePrice, cancel operations) are decided by Josué (review #70, E-5).
+> **Status: v1.1 (W12, 1 Dec).** The baseline v1.0 of 26 Nov changes after the reviews of Teams E and F (#70, #71): the SSD of UC2 and UC5 show `checkRefundStatus()` (Contract 30), the SSD of UC3 has `selectRentalPeriod(lineNumber, days)` and §5 gives the manager parameters of `listSessionsToReview`. The system operations that are not in the diagrams and change data have their contract in operation_contracts.md v1.1: `overridePrice` 31, `removeItem` 32, `cancelSale` 33, `cancelRental` 34, `cancelRentalReturn` 35, `cancelReturn` 36 and `removeReturnItem` 37 (review #70, E-5).
 
 ## 1. Purpose
 
@@ -34,14 +34,14 @@ The names and parameters are those of the contracts. The only difference is the 
 
 ### 2.2 What is not in the diagram
 
-The extensions of UC1 that are not part of the main scenario are mentioned in the notes of the diagram but have no system operation of their own yet and no contract. They are candidates for the next iteration:
+The extensions of UC1 that are not part of the main scenario are mentioned in the notes of the diagram but are not in the diagram, but the operations that change data have a contract since W12 (Contracts 31 to 37, review #70, E-5):
 
 | Extension | Possible operation |
 | --- | --- |
-| 4c Remove a line item | `removeItem(lineNumber)` |
+| 4c Remove a line item | `removeItem(lineNumber)` (Contract 32) |
 | 6a Complete a sale with no line items | none (the System refuses `endSale()`; see the precondition of Contract 3) |
-| 4d Price override by the store manager | `overridePrice(lineNumber, newPrice, managerID, pin)` (employee ID and PIN of the store manager, FR-45, AD-09; as in `system_interfaces.md`) |
-| \*b Cancel the sale at any time before payment | `cancelSale()` |
+| 4d Price override by the store manager | `overridePrice(lineNumber, newPrice, managerID, pin)` (employee ID and PIN of the store manager, FR-45, AD-09; as in `system_interfaces.md`; Contract 31) |
+| \*b Cancel the sale at any time before payment | `cancelSale()` (Contract 33) |
 | 12a Reprint the receipt (FR-17) | `reprintReceipt()` |
 
 ### 2.3 Open points
@@ -74,8 +74,8 @@ The tender is not a parameter of `confirmReturn()`: the System takes it from the
 
 | Extension | Possible operation |
 | --- | --- |
-| 6b Remove a returned line item before confirming | `removeReturnItem(lineNumber)` |
-| 8a Cancel the return before confirming | `cancelReturn()` |
+| 6b Remove a returned line item before confirming | `removeReturnItem(lineNumber)` (Contract 37) |
+| 8a Cancel the return before confirming | `cancelReturn()` (Contract 36) |
 | 9b2b Ask for the status of a card refund that did not answer | `checkRefundStatus()`: it asks the Payment Service again, adds a row of `refund_status` and answers the refund state; it is shown in the diagram and has Contract 30 (reviews #70 E-4 and #71 F-1) |
 
 ### 3.3 Open points
@@ -110,7 +110,7 @@ The diagram shows the **main success scenario** (UC3 steps 1–17), the identifi
 
 | Extension | Possible operation |
 | --- | --- |
-| 10–13a Cancel the rental before paying | `cancelRental()` |
+| 10–13a Cancel the rental before paying | `cancelRental()` (Contract 34) |
 
 ### 4.3 Open points
 
@@ -179,7 +179,7 @@ The diagram shows the **main success scenario** (UC5 steps 1–12), the four res
 
 | Extension | Possible operation |
 | --- | --- |
-| 8a Cancel the rental return before confirming | `cancelRentalReturn()` |
+| 8a Cancel the rental return before confirming | `cancelRentalReturn()` (Contract 35) |
 | 9b2b The refund status cannot be obtained | `checkRefundStatus()` (same operation as in UC2, Contract 30, FR-77): the rental return is saved with the refund *pending* and the Cashier asks again later; cash only after a failure that the Payment Service confirms and the approval of a store manager (see the [state diagram of the rental](domain_model.md)) |
 | 11a Printer without paper | `reprintReceipt()` (as in UC1, FR-17) |
 
@@ -192,8 +192,8 @@ The diagram shows the **main success scenario** (UC5 steps 1–12), the four res
 
 | Use case | Operations |
 | --- | --- |
-| UC1 Process Sale | `makeNewSale`, `enterItem`, `endSale`, `makePayment` (contracts 1 to 4) |
-| UC2 Handle Returns | `makeNewReturn`, `findSale`, `enterReturnItem`, `confirmReturn`, `approveCashRefund` (contracts 5 to 9), `checkRefundStatus` (Contract 30) |
-| UC3 Process Rental | `makeNewRental`, `enterCustomerID`, `registerCustomer`, `enterRentalItem`, `selectRentalPeriod`, `endRental`, `makePayment` (shared with UC1) (contracts 10 to 15) |
+| UC1 Process Sale | `makeNewSale`, `enterItem`, `endSale`, `makePayment` (contracts 1 to 4); `overridePrice`, `removeItem`, `cancelSale` (contracts 31 to 33) |
+| UC2 Handle Returns | `makeNewReturn`, `findSale`, `enterReturnItem`, `confirmReturn`, `approveCashRefund` (contracts 5 to 9), `checkRefundStatus` (Contract 30); `cancelReturn`, `removeReturnItem` (contracts 36, 37) |
+| UC3 Process Rental | `makeNewRental`, `enterCustomerID`, `registerCustomer`, `enterRentalItem`, `selectRentalPeriod`, `endRental`, `makePayment` (shared with UC1) (contracts 10 to 15); `cancelRental` (Contract 34) |
 | UC4 Start Up (with Close session) | `startUp`, `logIn`, `enterOpeningCash`, `closeSession`, `enterClosingCash`, `confirmCloseSession` (contracts 16 to 21), `confirmSessionReview` (Contract 29, store manager, after the session is closed) |
-| UC5 Return Rental | `makeNewRentalReturn`, `findRental`, `findRentalsOfCustomer`, `selectRental`, `recordCondition`, `confirmDamage`, `confirmRentalReturn` (contracts 22 to 28), `approveCashRefund` (shared with UC2, Contract 9), `checkRefundStatus` (shared with UC2, Contract 30), `makePayment` (shared, only in 7b, Contract 4) |
+| UC5 Return Rental | `makeNewRentalReturn`, `findRental`, `findRentalsOfCustomer`, `selectRental`, `recordCondition`, `confirmDamage`, `confirmRentalReturn` (contracts 22 to 28), `approveCashRefund` (shared with UC2, Contract 9), `checkRefundStatus` (shared with UC2, Contract 30), `cancelRentalReturn` (Contract 35), `makePayment` (shared, only in 7b, Contract 4) |
