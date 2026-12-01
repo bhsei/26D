@@ -50,14 +50,14 @@ else f is PENDING
     note right of TR : new row of refund_status, insert only; also queued for the store database
     H --> C : CARD_REFUNDED
     C -->[ : 200 CARD_REFUNDED
-  else DECLINED (the refund failed or is unknown to the Payment Service)
+  else DECLINED (the Payment Service confirms that the refund will not be made)
     PAY --> H : DECLINED
     H -> F : setState(NEEDS_APPROVAL) <<new>>
     H -> TR : addRefundStatus(f.id, NEEDS_APPROVAL, null)
     H --> C : NEEDS_APPROVAL
     C -->[ : 200 NEEDS_APPROVAL: the cashier can ask a store manager (approveCashRefund)
-  else NOT_AVAILABLE
-    PAY --> H : NOT_AVAILABLE
+  else PROCESSING or NOT_AVAILABLE (not finished, or the result is not known)
+    PAY --> H : PROCESSING or NOT_AVAILABLE
     H --> C : PENDING
     C -->[ : 200 PENDING "Not confirmed yet, ask again later"
   end
