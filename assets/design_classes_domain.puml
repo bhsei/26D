@@ -169,8 +169,9 @@ package "domain.transactions" {
     + applyDefaultTaxRate(rate : Decimal) : void «new»
     + complete() : RentalTotals «new»
     + setItemsRented() : void «new»
-    + openLine() : RentalLineItem
-    + openLineFor(code : String) : Optional<RentalLineItem> «new»
+    + openLine() : OpenLineResult «new»
+    + openLineFor(code : String) : OpenLineResult «new»
+    + hasOpenLine() : boolean «new»
     + payment() : Payment
     + close(refundPending : boolean) : void «new»
   }
@@ -185,6 +186,7 @@ package "domain.transactions" {
     + feePerDay() : Money
     + deposit() : Money
     + item() : Item «new»
+    + close() : void «new»
   }
   class RentalReturn {
     - returnDate : Date
@@ -313,7 +315,8 @@ end note
 note bottom of Money
   Enumerations: ItemStatus (Available, Rented, UnderMaintenance), ItemCondition (Undamaged, Damaged,
   Resellable, NotResellable), TenderType (Cash, CreditCard, Check), EmployeeRole (Cashier, StoreManager),
-  RefundState (CardRefunded, CashPaid, NeedsApproval, Pending), RecordStatus (Waiting, Rejected: a record is deleted after RECEIVED, DR-12).
+  RefundState (CardRefunded, CashPaid, NeedsApproval, Pending), RecordStatus (Waiting, Rejected: a record is deleted after RECEIVED, DR-12),
+  OpenLineResult (Line: with the open line item, None, Several: more than one line is still open, UC5).
   Value classes used in signatures and not drawn (they only carry data):
   CashCount, RentalData, LineTerms, LineTax, TaxLine, TaxRequest, RentalTotals,
   TotalData, RefundData, RefundOutcome, PayCheck. The default tax rate is not an attribute of Store:
