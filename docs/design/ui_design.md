@@ -3,10 +3,10 @@
 |                  |                                                                                                                                                             |
 | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Maintainer**   | Yasmine Chkoundali                                                                                                                                          |
-| **Version** | 1.0 |
-| **Last updated** | W11 |
+| **Version** | 1.1 |
+| **Last updated** | W12 |
 | **Part of**      | Increment 2 – Design (W10, user interface design)                                                                                                           |
-| **Inputs**       | SRS v1.3 (§3.1.1, §3.3), [`ui_prototype.md`](ui_prototype.md), [`system_interfaces.md`](system_interfaces.md) §3, [`architecture.md`](architecture.md) §4.2 |
+| **Inputs**       | SRS v1.4 (§3.1.1, §3.3), [`ui_prototype.md`](ui_prototype.md), [`system_interfaces.md`](system_interfaces.md) §3, [`architecture.md`](architecture.md) §4.2 |
 
 ### Version history
 
@@ -15,6 +15,7 @@
 | 0.1     | §1 Screens: the screens of the cashier and of the store manager, with their use case and system operations.                |
 | 0.2     | §2 Navigation between the screens of UC1 to UC5 with the error and fallback messages; §3 UI rules from the usability NFRs. |
 | 1.0     | Milestone version (W11): pending refund mode of S-07 and S-09, S-05 with the tenders and the cancel of the three use cases, reprint of the last receipt from the menu S-02, prototype column updated, open points of §1 to §3 closed. |
+| 1.1     | W12, reviews #70 and #71: SRS v1.4 as input; the prototype column gives the real file of every screen; `listSessionsToReview(managerID, pin)` in M-02; one screen after the receipt (S-02); the open points of section 5.3 closed. |
 
 This document describes the user interface of NewEra POS: the screens, how the user moves between them, the rules that every screen follows, the classes of the UI and the navigation sequence of UC1. Each section has one owner. The names of the screens and of the controllers are those of the logical view (`ui.screens` and `ui.api`, [`architecture.md`](architecture.md) §4.2), and the operations are those of [`system_interfaces.md`](system_interfaces.md) §3.
 
@@ -24,7 +25,7 @@ This document describes the user interface of NewEra POS: the screens, how the u
 
 - A **screen** is one web page of `ui.screens`, shown in the browser of the register. It shows data and sends the actions of the user. It contains no business rule (AD-01).
 - The **system operations** are the requests that the screen sends to the controller of its use case (one request for each operation, system_interfaces.md §3).
-- The **prototype** column gives the file of the [UI prototype](ui_prototype.md) that already shows the screen. A screen marked _new_ is not in the prototype yet.
+- The **prototype** column gives the file of the [UI prototype](ui_prototype.md) that already shows the screen. Every screen and dialog is in the prototype (guide v0.4); the manager screens share one page.
 - The cashier screens are used after the cashier has logged in (UC4). Every operation that needs a store manager carries the manager ID and the PIN (BR-04), and is entered in the dialog of section 1.3.
 
 ### 1.2 Cashier screens
@@ -33,10 +34,10 @@ This document describes the user interface of NewEra POS: the screens, how the u
 | ---- | ----------------- | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | -------------------------------------------------- |
 | S-01 | **Login** | UC4 Start Up | `logIn(employeeID, pin)`, `enterOpeningCash(amount)`. S-01 does not send `startUp()`: the POS program sends it once when it starts (system_interfaces.md §3.1) and S-01 shows its result: the login form, the error of UC4 2a (catalog or stored data not available: no login form, call the store manager) or the warning of UC4 6c (HR System not available: the saved employee list is used) | `SessionController` | `index.html` |
 | S-02 | **Menu** | UC4 (end), entry to UC1, UC2, UC3, UC5 | `getSystemStatus()`, `listPendingRefunds()` (system_interfaces.md §3.8) and `reprintLastReceipt()` (§3.2). It shows the cashier, the register ID and the status of the external systems. Entries: _New sale_ (S-04), _New return_ (S-07), _New rental_ (S-08), _Rental return_ (S-09), _Pending refunds_ (S-07 or S-09), _Reprint last receipt_ (sends `reprintLastReceipt()` itself and shows the state of the printer; S-06 does not open), _Close session_ (S-03), _Manager functions_ (D-01, then M-01 to M-06) | `SessionController` | `menu.html` |
-| S-03 | **Close session** | UC4 close session                      | `closeSession()`, `enterClosingCash(amount)`, `confirmCloseSession()`                                                                                                                                                                                                                                          | `SessionController`                                            | new                                                |
+| S-03 | **Close session** | UC4 close session                      | `closeSession()`, `enterClosingCash(amount)`, `confirmCloseSession()`                                                                                                                                                                                                                                          | `SessionController`                                            | `close.html` |
 | S-04 | **Sale**          | UC1 Process Sale                       | `makeNewSale()`, `enterItem(itemID, quantity)`, `removeItem(lineNumber)`, `endSale()`, `cancelSale()`; price change: `overridePrice(...)` with the dialog D-01                                                                                                                                                 | `SaleController`                                               | `sale.html`                                        |
 | S-05 | **Payment**       | UC1, UC3 and UC5 (amount still due)    | `getAvailableTenders()` when it opens (always to `SaleController`); `makePayment(amount, tenderType)` for a sale, a rental or a rental return; _Cancel_: `cancelSale()`, `cancelRental()` or `cancelRentalReturn()` for the transaction that opened it | `SaleController`, `RentalController`, `RentalReturnController` | `payment.html`                                     |
-| S-06 | **Receipt** | UC1, UC2, UC3, UC5 | `reprintReceipt(receiptNumber)` (_Print again_). The data of the receipt come from the answers of `makePayment`, `confirmReturn`, `confirmRentalReturn` and `approveCashRefund`. S-06 opens after a payment or a refund; the reprint of the last receipt from the menu S-02 does not open it (FR-17) | `SessionController` | `receipt.html` |
+| S-06 | **Receipt** | UC1, UC2, UC3, UC5 | `reprintReceipt(receiptNumber)` (_Print again_). The data of the receipt come from the answers of `makePayment`, `confirmReturn`, `confirmRentalReturn` and `approveCashRefund`. S-06 opens after a payment or a refund, and its only exit is _Done_, which opens the menu S-02 (the prototype page also has _New sale_ and _Main menu_ buttons; it stays a throw-away prototype); the reprint of the last receipt from the menu S-02 does not open it (FR-17) | `SessionController` | `receipt.html` |
 | S-07 | **Return**        | UC2 Handle Returns                     | `makeNewReturn()`, `findSale(receiptNumber)`, `enterReturnItem(itemID, quantity, condition)`, `removeReturnItem(lineNumber)`, `confirmReturn()`, `checkRefundStatus()`, `cancelReturn()`; cash refund: `approveCashRefund(...)` with D-01. _Pending refund_ mode (opened from S-02): it shows the saved return and sends only `checkRefundStatus()` and, when the state is _needs approval_, `approveCashRefund(...)` with D-01 | `ReturnController` | `return.html` |
 | S-08 | **Rental**        | UC3 Process Rental                     | `makeNewRental()`, `enterCustomerID(customerID)`, `registerCustomer()`, `enterRentalItem(serialNumber)`, `selectRentalPeriod(days)`, `endRental()`, `cancelRental()`                                                                                                                                           | `RentalController`                                             | `rental.html`                                      |
 | S-09 | **Rental return** | UC5 Return Rental                      | `makeNewRentalReturn()`, `findRental(code)`, `findRentalsOfCustomer(customerID)`, `selectRental(rentalID)`, `recordCondition(condition, damageNote)`, `confirmRentalReturn()`, `checkRefundStatus()`, `cancelRentalReturn()`; damage and cash refund: `confirmDamage(...)`, `approveCashRefund(...)` with D-01. _Pending refund_ mode (opened from S-02): only `checkRefundStatus()` and `approveCashRefund(...)` | `RentalReturnController` | `return-rental.html` |
@@ -45,26 +46,24 @@ This document describes the user interface of NewEra POS: the screens, how the u
 
 | ID   | Dialog                                                               | Used by                                                                                                      | System operations                                                                                                  | Controller                                 | Prototype |
 | ---- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------ | --------- |
-| D-01 | **Manager approval** (employee ID, PIN and, when needed, the reason) | S-04 price change (UC1 4d), S-07 and S-09 cash refund (UC2 9b2a, 9c; UC5), S-09 damage confirmation (UC5 6a) | Always carries `managerID` and `pin` of `overridePrice(...)`, `approveCashRefund(...)` and `confirmDamage(...)`; it carries `reason` only for `approveCashRefund(...)` | The controller of the screen that opens it | new |
-
+| D-01 | **Manager approval** (employee ID, PIN and, when needed, the reason) | S-04 price change (UC1 4d), S-07 and S-09 cash refund (UC2 9b2a, 9c; UC5), S-09 damage confirmation (UC5 6a) | Always carries `managerID` and `pin` of `overridePrice(...)`, `approveCashRefund(...)` and `confirmDamage(...)`; it carries `reason` only for `approveCashRefund(...)` | The controller of the screen that opens it | in `app.js` (the dialog opens over any page) |
 ### 1.4 Store manager screens
 
 These are the "Manager screens" of the logical view. Each operation carries the manager ID and the PIN, because there is no manager session (system_interfaces.md §3.6, see open point 2).
 
 | ID   | Screen                                               | Requirement                | System operations (system_interfaces.md §3.6)                                       | Controller          | Prototype |
 | ---- | ---------------------------------------------------- | -------------------------- | ----------------------------------------------------------------------------------- | ------------------- | --------- |
-| M-01 | **Reorder and stock-check list** | FR-68, BR-09 | `listFlaggedProducts(managerID, pin)`; also the rental conflicts: `listRentalConflicts(managerID, pin)`, `resolveRentalConflict(conflictID, managerID, pin, reason)` | `ManagerController` | new |
-| M-02 | **Sessions to review**                               | FR-74, FR-75, BR-17        | `listSessionsToReview()`, `confirmSessionReview(sessionID, managerID, pin, reason)` | `ManagerController` | new       |
-| M-03 | **Default tax rate** | FR-69, IR-05 | `changeDefaultTaxRate(rate, managerID, pin)` | `ManagerController` | new |
-| M-04 | **Catalog import** | IR-17 | `importCatalog(file, managerID, pin)` | `ManagerController` | new |
-| M-05 | **Local employees** | FR-70, IR-09 | `disableEmployee(employeeID, managerID, pin)`, `enableEmployee(employeeID, managerID, pin)` | `ManagerController` | new |
-| M-06 | **Accounting queue** | FR-76 | `getAccountingQueueStatus(managerID, pin)` | `ManagerController` | new |
-
+| M-01 | **Reorder and stock-check list** | FR-68, BR-09 | `listFlaggedProducts(managerID, pin)`; also the rental conflicts: `listRentalConflicts(managerID, pin)`, `resolveRentalConflict(conflictID, managerID, pin, reason)` | `ManagerController` | `manager.html` |
+| M-02 | **Sessions to review**                               | FR-74, FR-75, BR-17        | `listSessionsToReview(managerID, pin)`, `confirmSessionReview(sessionID, managerID, pin, reason)` | `ManagerController` | `manager.html` |
+| M-03 | **Default tax rate** | FR-69, IR-05 | `changeDefaultTaxRate(rate, managerID, pin)` | `ManagerController` | `manager.html` |
+| M-04 | **Catalog import** | IR-17 | `importCatalog(file, managerID, pin)` | `ManagerController` | `manager.html` |
+| M-05 | **Local employees** | FR-70, IR-09 | `disableEmployee(employeeID, managerID, pin)`, `enableEmployee(employeeID, managerID, pin)` | `ManagerController` | `manager.html` |
+| M-06 | **Accounting queue** | FR-76 | `getAccountingQueueStatus(managerID, pin)` | `ManagerController` | `manager.html` |
 ### 1.5 Summary
 
 - **9 cashier screens** (S-01 to S-09), **1 dialog** (D-01) and **6 store manager screens** (M-01 to M-06).
 - Every system operation of the use cases UC1 to UC5 is used by exactly one screen, except `makePayment`, which the screen S-05 sends for three controllers, and `checkRefundStatus()` and `approveCashRefund(...)`, which UC2 and UC5 share.
-- The prototype (guide v0.3) shows all 16 screens and dialogs, including S-03, D-01, the condition of a returned item (S-07) and the damage confirmation (S-09). Some share a page: M-03 and M-05 are in the _Settings_ tab of `manager.html`, and M-06 is the panel _Accounting System queue_ next to the tabs. The prototype stays a throw-away prototype (process model).
+- The prototype (guide v0.4) shows all 16 screens and dialogs, including S-03, D-01, the condition of a returned item (S-07) and the damage confirmation (S-09). Some share a page: M-03 and M-05 are in the _Settings_ tab of `manager.html`, and M-06 is the panel _Accounting System queue_ next to the tabs. The prototype stays a throw-away prototype (process model).
 
 ### 1.6 Open points
 
@@ -215,11 +214,11 @@ _Editable source: [`assets/ui_sequence_uc1.puml`](../../assets/ui_sequence_uc1.p
 
 What the diagram shows:
 
-- **Screens used.** S-02 Menu → S-04 Sale → S-05 Payment → S-06 Receipt, and back to S-04 for the next sale. All requests go to `SaleController`.
+- **Screens used.** S-02 Menu → S-04 Sale → S-05 Payment → S-06 Receipt, and then S-02 again (_Done_); the next sale starts from the menu. All requests go to `SaleController`.
 - **Start and items (steps 1–5).** S-04 sends `makeNewSale()` when it opens and `enterItem(itemID, quantity)` for each scanned or typed item. After each line the cursor goes back to the item identifier field, so the Cashier can scan item after item (SRS §3.1.1). An unknown item (4a) is shown on S-04, in plain words, and adds no line (FR-03, NFR-14). Remove a line (4c), price override with the dialog D-01 (4d) and cancel the sale (\*b) also stay on S-04.
 - **End of the sale (steps 6–7).** S-04 sends `endSale()` and receives the subtotal, the tax and the total, with `taxToBeCorrected` when the default tax rate was used (7a). Then S-05 opens with the total and its parts before the Cashier confirms the payment (NFR-17).
 - **Payment (steps 8–10).** S-05 sends one `makePayment(amount, tenderType)`. For a card the screen only sends the tender: the card is read by the card reader and the screen never sends or receives card data (IR-12); it shows a waiting message after 1 s (NFR-18). A declined card (9b2a) is shown on S-05 and the Cashier chooses another tender (BR-18).
-- **Receipt (steps 11–12).** After `APPROVED`, S-06 shows the result and the change due (cash). The receipt is printed by the POS application. _New sale_ opens S-04 again. After the items, the Cashier needs three actions: _End sale_, the tender and the confirmation of the amount (NFR-06).
+- **Receipt (steps 11–12).** After `APPROVED`, S-06 shows the result and the change due (cash). The receipt is printed by the POS application. _Done_ opens the menu S-02, the only screen after a receipt for every use case (section 2.1). After the items, the Cashier needs three actions: _End sale_, the tender and the confirmation of the amount (NFR-06).
 
 ### 5.2 Card payment not available (UC1 extension 9b2b)
 
@@ -236,6 +235,6 @@ What the diagram shows:
 
 ### 5.3 Open points
 
-1. **Where the total is shown.** The diagram shows the total on S-04 after `endSale()` and then opens S-05. To align with the navigation diagram of section 2.
-2. **Cancel from S-05 (review #58).** S-05 now sends `cancelSale()` itself (section 5.2). Section 1.2 (row S-05) and the UI class diagram of section 4 (`S-05 ..> SaleController`) still list `cancelSale()` only for S-04; to add it to S-05 there (Yasmine, Josué).
-3. **Screen after a cancelled sale.** The diagram opens the Menu S-02. Opening an empty S-04 for the next customer is also possible. To align with section 2.
+1. ~~**Where the total is shown.**~~ **Closed in W12 (reviews #70 and #71).** The total and its parts are shown on S-04 after `endSale()`, and S-05 opens with the same total, as in the navigation diagram of section 2 (S-04 → S-05 after _End sale_).
+2. ~~**Cancel from S-05 (review #58).**~~ **Closed in W12.** Row S-05 of section 1.2 and the UI class diagram of section 4 (`S-05 ..> SaleController`) list `cancelSale()` since version 1.0.
+3. ~~**Screen after a cancelled sale.**~~ **Closed in W12.** The Menu S-02 opens, as in section 2 (_Cancel_ on S-04 and on S-05 leads to S-02); an empty S-04 is not opened.
