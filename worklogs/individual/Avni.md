@@ -119,3 +119,16 @@
   - `detailed_design.md` was created only on Monday, so I pushed my diagrams one day after the draft deadline.
   - The payment diagram had to be changed to follow the UC1 diagram, and it was too tall for one image, so I lowered its resolution.
 - **Next:** In W12, take part in the cross-team review of the design and answer the findings on UC3, AD-08 and question 5.
+
+## W12
+- **What I did:**
+  - Reviewed Team E's Design Specification v1.0 (chapters 1 to 4, chapter 11 deployment and chapters 21 and 22): 7 findings in `reviews/W12/review_team_E.md`, consolidated by Josué.
+  - Reviewed Team B's SAD v1.0 (§1 roadmap, §2 architecture background, §3.5 deployment view and appendix A decision log): 7 findings in `reviews/W12/review_team_B.md` by the deadline of Tue 1 Dec 18:00, after Alfonso corrected the plan (we review Teams B and C, Teams E and F review us).
+  - Closed Issue #67 (my review of Yasmine's UC2 and activity diagrams) after Yasmine fixed all 6 findings.
+  - Checked the UC3 diagrams for review #71 comment 3 (returning one item closes the whole rental): in `detailed_design.md` §2.3 a rental has one open line per item, each line is closed alone on return, the receipt lists the serial number of every line, and `selectRentalPeriod(lineNumber, days)` is the same as in the diagram.
+  - Wrote the team work log W12.
+- **Hours:** 7 h
+- **Problems:**
+  - The plan named Teams E and F until Tue 1 Dec 12:07, so the review of Team B had to be written in a few hours before the deadline of 18:00.
+  - Alfonso's groups of findings gave the answers of #70 and #71 to the owners of each document, so my part was only the UC3 check, and I had to wait for Haifa's reply before changing the text.
+- **Next:** In W13, check that UC3 follows the design v1.1 (Contract 14, the SSD of UC3 and the UI classes use `selectRentalPeriod(lineNumber, days)`), and prepare the final design milestone and the final presentation.
