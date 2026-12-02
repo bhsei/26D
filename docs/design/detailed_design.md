@@ -3,12 +3,12 @@
 | | |
 | --- | --- |
 | **Maintainer** | Alfonso Pinto |
-| **Version** | 1.0 (baseline of increment 2) |
-| **Last updated** | W11 |
+| **Version** | 1.1 (cross-team review of W12) |
+| **Last updated** | W12 |
 | **Part of** | Increment 2 – Design (milestone W11) |
 | **Inputs** | [Architecture](architecture.md) (logical view §4.2, AD-01 to AD-10), [system interfaces](system_interfaces.md), [operation contracts](operation_contracts.md), [system sequence diagrams](system_sequence_diagrams.md), [domain model](domain_model.md), [data model](data_model.md), [UI design](ui_design.md) |
 
-> **Status: baseline v1.0 (W11).** This document collects the detailed design of the five use cases: design sequence diagrams, design class diagram, activity diagrams and state diagrams. It is detailed enough to start coding in increment 3. All sections were reviewed in W11 (Issues #63 to #69) and the diagrams agree with [system interfaces](system_interfaces.md) v1.0, [architecture](architecture.md) v1.0 and [UI design](ui_design.md) v1.0. Changes after the baseline go through a review Issue.
+> **Status: v1.1 (W12), with the changes of the cross-team review (Team E #70, Team F #71); v1.0 was the baseline of W11.** This document collects the detailed design of the five use cases: design sequence diagrams, design class diagram, activity diagrams and state diagrams. It is detailed enough to start coding in increment 3. All sections were reviewed in W11 (Issues #63 to #69) and the diagrams agree with [system interfaces](system_interfaces.md) v1.0, [architecture](architecture.md) v1.0 and [UI design](ui_design.md) v1.0. Changes after the baseline go through a review Issue.
 
 ## 1. Purpose and how to read the diagrams
 
