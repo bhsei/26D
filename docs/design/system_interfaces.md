@@ -10,7 +10,7 @@
 
 > **Status: baseline v1.0 (W11).** Checked against the design sequence diagrams of UC1 to UC5 and the design class diagram ([detailed design](detailed_design.md)), [UI design](ui_design.md) v1.0 and [architecture](architecture.md) v1.0: every call of a diagram to an interface of §4 is in this document. Changes after the baseline go through a review Issue. The operations of all five use cases have the names of the [system sequence diagrams](system_sequence_diagrams.md) v1.0, and each one refers to its [operation contract](operation_contracts.md) (contracts 1 to 29).
 >
-> **v1.1 (W12, reviews #70 and #71):** a card refund goes to `NEEDS_APPROVAL` only when the Payment Service confirms that it was not made; an unknown or unfinished refund stays `PENDING` (`PROCESSING`); `checkRefundStatus` is a `POST`, because it asks the Payment Service and adds a row of `refund_status`. Offline rental conflicts closed with a full refund (`resolveRentalConflict`); store manager operations `resendAccountingRecord`, `listHolds` and `removeHold`; local holds kept by the register (`ItemRepository`).
+> **v1.1 (W12, reviews #70 and #71):** a card refund goes to `NEEDS_APPROVAL` only when the Payment Service confirms that it was not made; an unknown or unfinished refund stays `PENDING` (`PROCESSING`); `checkRefundStatus` is a `POST`, because it asks the Payment Service and adds a row of `refund_status`. Offline rental conflicts closed with a full refund (`resolveRentalConflict`); store manager operations `resendAccountingRecord`, `listHolds` and `removeHold`; local holds kept by the register (`ItemRepository`); offline login refused when the local employee list is older than the maximum age (setting `employee_list_max_age_hours`, default 24).
 >
 > **v1.0 (W11):** baseline. `EmployeeList.lastUpdate()` and `StoreDatabaseSync.findSessionToReview()` (UC4); `StoreDatabaseSync.findCustomer()` (UC3, review #66) and `returnedQuantities()` (UC2, review #67); `NOT_TO_REVIEW` and `409` for a reviewed session; `Settings` with the catalog import file; reprints through `SessionController` (ui_design.md v1.0); open point 10 closed.
 >
@@ -62,7 +62,7 @@ The column *Operation* gives the name of the system operation in the SSD; *Contr
 | Operation | Request | Answer | Contract | Requirements |
 | --- | --- | --- | --- | --- |
 | `startUp()` | `POST /api/startup` (sent once by the POS program when it starts, before any session) | Register ID and the login screen; or an error and no login when the catalog or the stored data are not available (2a). Records waiting for the Accounting System are sent or stay in the queue; a session interrupted by a crash is ended; a new catalog export file is imported in the background (IR-17) | 16 | FR-41, FR-42, FR-48, FR-63, IR-15, IR-17 |
-| `logIn(employeeID, pin)` | `POST /api/sessions` `{"employeeID", "pin"}` | `201` session ID, cashier name, request for the opening cash; a warning when the local employee list was used (6c). `403` not found or not an active cashier (6a), or wrong PIN (6b) | 17 | FR-40, FR-43–FR-46, FR-49, IR-08, IR-09 |
+| `logIn(employeeID, pin)` | `POST /api/sessions` `{"employeeID", "pin"}` | `201` session ID, cashier name, request for the opening cash; a warning when the local employee list was used (6c), with the time of its last update. `403` not found or not an active cashier (6a), or wrong PIN (6b) · `503` the HR System is not available and the local list is older than the maximum age (setting `employee_list_max_age_hours`, default 24): "HR System not available" | 17 | FR-40, FR-43–FR-46, FR-49, IR-08, IR-09 |
 | `enterOpeningCash(amount)` | `PUT /api/sessions/current/opening-cash` `{"amount"}` | Session open, main screen. `400` amount not valid (8a) | 18 | FR-47 |
 | `closeSession()` | `POST /api/sessions/current/close` | The cash drawer opens for the closing count. `409` a sale, return, rental or rental return is still open (2a) | 19 | FR-60, IR-14 |
 | `enterClosingCash(amount)` | `PUT /api/sessions/current/closing-cash` `{"amount"}` | Expected cash and difference. `400` amount not valid (3a) | 20 | FR-61, FR-62 |
@@ -303,7 +303,7 @@ public interface SessionRepository {                              // cashier_ses
 
 public interface SettingsRepository {                             // settings: local copy of the store database (AD-05)
     Settings current();                                           // default tax rate, reorder threshold, currency, timeouts;
-                                                                  // exportFile() and lastCatalogFile() for the catalog import (IR-17)
+                                                                  // exportFile() and lastCatalogFile() for the catalog import (IR-17); employeeListMaxAge() for offline login (UC4 6c)
 }
 
 public interface ItemRepository {
@@ -317,7 +317,8 @@ public interface ItemRepository {
 
 public interface EmployeeList {
     Optional<EmployeeEntry> find(String employeeID);              // PIN only as a salted hash (DR-11)
-    Optional<DateTime> lastUpdate();                              // time of the last replaceAll; shown when the local list is used (UC4 6c)
+    Optional<DateTime> lastUpdate();                              // time of the last replaceAll; shown when the local list is used (UC4 6c);
+                                                                  // older than employee_list_max_age_hours: the local list is not used
     void replaceAll(List<EmployeeEntry> fromHRSystem);            // after every successful employeeList() (FR-46); keeps the local disable marks
     void setLocallyDisabled(String employeeID, boolean disabled, String managerID);  // FR-70
 }
