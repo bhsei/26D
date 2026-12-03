@@ -68,3 +68,10 @@
 - **Hours:** 9
 - **Problems:** Many diagrams changed on the same two days, so `system_interfaces.md` had to follow them several times (v0.6, v0.7, v0.8). I checked every interface call of the diagrams against the document before v1.0. Two pulls conflicted with other commits on `detailed_design.md` and had to be merged by hand.
 - **Next:** W12: cross-team reviews of the design and the fixes of the findings we receive.
+
+## W12
+- **What I did:** Planned W12 (`plans/task_plan_W12.md`) and wrote the entry document of our design for the other teams (`docs/design/design_specification.md`); brought `architecture_drivers.md` to v1.0. Reviewed Team E (ch. 9, 15–20, 23, appendix B; 7 findings) and, after the correction of the review pairs, Team B (§3.3, §3.6 and §4 of their SAD; 7 findings). Grouped the 24 findings received from Teams E (#70) and F (#71) into 16 problems with one owner each (`reviews/W12/feedback_received.md`), answered mine (E-3, E-10, F-1) and changed `system_interfaces.md` (refund results, `checkRefundStatus` as POST, rental conflicts, holds, resend of a refused Accounting record, maximum age of the local employee list) and `architecture_drivers.md` (QA-09, QA-16) to v1.1. Set `detailed_design.md` and `design_specification.md` to v1.1, filled in the statistics form and prepared the W12 report slides and script.
+- **Hours:** 8
+- **Problems:** I planned the review with the pairs of W08 without checking the statistics form, so we first reviewed Teams E and F; the review of B and C was posted one day late. Several owners changed the same rules (refund states, holds) on the same evening, so names had to be agreed in the group chat before pushing.
+- **Next:** W13: check the revised documents of B and C (statistics form) and start increment 3, implementation.
+
