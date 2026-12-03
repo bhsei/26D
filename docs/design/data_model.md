@@ -3,8 +3,8 @@
 | | |
 | --- | --- |
 | **Maintainer** | Borja Nicolás |
-| **Version** | 1.1 (reviews #70 and #71: allowed updates of the store database user, scope of "completed rows never change", resend of a rejected Accounting record, holds of the register, resolution of a rental conflict, catalog import and item status) |
-| **Last updated** | W12 |
+| **Version** | 1.1 (reviews #70 and #71: allowed updates of the store database user, scope of "completed rows never change", resend of a rejected Accounting record, holds of the register, resolution of a rental conflict, catalog import and item status, maximum age of the local employee list) |
+| **Last updated** | W13 |
 | **Part of** | Increment 2 (Design): data view ([architecture.md](architecture.md) §4.5), decision records AD-05 and AD-06 |
 
 ## 1. Purpose
@@ -39,7 +39,7 @@ _24 of 24 tables shown. Editable source: [`assets/data_model.puml`](../../assets
 | `item` | `Item`: one rentable unit | `serial_number` (PK), `item_id` (FK), `status` (`AVAILABLE`, `RENTED`, `UNDER_MAINTENANCE`), `is_active` | Both. Master: store database | DR-02 |
 | `item_hold` | A rental that is open at a register has a hold on the item (AD-05). `serial_number` is the primary key, so only one register can hold an item. The hold is removed in the store database transaction that stores the completed rental. A store manager can remove an old hold (§4.6). | `serial_number` (PK, FK), `register_id` (FK), `transaction_id` (the open rental), `held_since` | Store database only | BR-11, DC-09 |
 | `stock_difference` | The store database changes the stock level by quantities; when the result would be below zero it sets zero and records the missing quantity here, for a stock check by the store manager (FR-19, FR-68). The ID is made by the store database, so two registers cannot make the same one. The register does not keep this table. | `difference_id` (PK), `item_id` (FK), `register_id` (FK), `transaction_id` (FK), `missing_quantity`, `recorded_at`, `is_checked` | Store database only | FR-19, FR-68 |
-| `settings` | Default tax rate, reorder threshold, currency code, timeouts that a store manager may change. Two more keys, `catalog_file_name` and `catalog_file_date`, hold the `CatalogFileInfo` of the last imported catalog export (IR-17); they are written with the catalog in the same store database transaction and copied to every register, so that no register imports the same file twice. | `setting_key` (PK), `setting_value`, `updated_at` | Both. Master: store database | DR-15, BR-02, BR-04 |
+| `settings` | Default tax rate, reorder threshold, currency code, timeouts that a store manager may change. Two more keys, `catalog_file_name` and `catalog_file_date`, hold the `CatalogFileInfo` of the last imported catalog export (IR-17); they are written with the catalog in the same store database transaction and copied to every register, so that no register imports the same file twice. One more key, `employee_list_max_age_hours` (whole hours, default 24), is the maximum age of the local employee list: when the HR System is not available and `register_state.employee_list_updated_at` is older, the offline login is refused (UC4 6c, Contract 17, review #70 E-6). | `setting_key` (PK), `setting_value`, `updated_at` | Both. Master: store database | DR-15, BR-02, BR-04 |
 
 **Item status and the catalog import (review #71, F-7).** The catalog import (IR-17) never changes the `status` of an item that is `RENTED`. An item that is `UNDER_MAINTENANCE` becomes `AVAILABLE` only if the import marks it as repaired (state diagram of the item status, domain_model.md §7.1).
 
@@ -148,7 +148,7 @@ The [design class diagram](detailed_design.md) (`assets/design_classes_domain.pu
 | `CashierSession.createSale`, `createRental`... | `pos_transaction.session_id` | The session that creates a transaction is the `session_id` of its row |
 | `Register.openSession` | `cashier_session` | One row for each session; `employee_id` is the cashier of `SessionHandler.pendingCashier` at the moment the opening cash is entered |
 | `CashierSession.markReviewed` | `cashier_session.reviewed_by`, `reviewed_at`, `review_reason` | Written in the store database only (AD-05) |
-| `EmployeeList.lastUpdate()` | `register_state.employee_list_updated_at` | |
+| `EmployeeList.lastUpdate()` | `register_state.employee_list_updated_at` | Compared with the `settings` key `employee_list_max_age_hours` (`SettingsRepository.current().employeeListMaxAge()`) for the offline login |
 | `TransactionRepository.nextCustomerID()` | `register_state.customer_counter` | Register ID + counter, like the transaction ID |
 | `TransactionRepository.findOpenRentalsOfCustomer`, `findOpenRentalOfItem` | `rental_line` without a row in `rental_return_line` | Local copy only; the other registers through `StoreDatabaseSync` |
 | `StoreDatabaseSync.putHold`, `removeHold` | `item_hold` | Store database only |
