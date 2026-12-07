@@ -3,12 +3,12 @@
 |                  |                                                                                                     |
 | ---------------- | --------------------------------------------------------------------------------------------------- |
 | **Maintainer**   | Haifa Chkoundali                                                                                    |
-| **Version**      | 1.1                                                                                                 |
-| **Last updated** | W12 (reviews #70 and #71: §4.1 Tax Calculator, §4.4 number of registers, AD-06)                     |
+| **Version**      | 1.2                                                                                                 |
+| **Last updated** | W13 (AD-03: web framework and build tool fixed for increment 3)                                     |
 | **Part of**      | Increment 2 – Design (milestone W11)                                                                |
 | **Structure**    | ISO/IEC/IEEE 42010:2022 – Architecture description                                                  |
 
-> **Status: v1.1 (W12).** Changes after the cross-team reviews #70 and #71 (comment 10): the Tax Calculator row of §4.1, the closed question of the number of registers in §4.4 and the manager view of the queue in AD-06 (FR-76, M-06). v1.0 (W11): This document gives the views of the architecture description (§4), their correspondences (§5) and the decisions with their records (§6.1). The views and the correspondences are checked against the [detailed design](detailed_design.md): the design sequence diagrams of UC1 to UC5, the design class diagram and the state diagrams. All the decisions are accepted: AD-01 to AD-03 by the team in W09, AD-04 to AD-10 in W11. The inputs are the architecture drivers ([architecture_drivers.md](architecture_drivers.md), Alfonso), the domain model ([domain_model.md](domain_model.md), Borja), the data model ([data_model.md](data_model.md), Borja) and the system interfaces ([system_interfaces.md](system_interfaces.md), Alfonso).
+> **Status: v1.2 (W13).** AD-03: the web framework (Javalin) and the build tool (Maven) are fixed for increment 3. v1.1 (W12): Changes after the cross-team reviews #70 and #71 (comment 10): the Tax Calculator row of §4.1, the closed question of the number of registers in §4.4 and the manager view of the queue in AD-06 (FR-76, M-06). v1.0 (W11): This document gives the views of the architecture description (§4), their correspondences (§5) and the decisions with their records (§6.1). The views and the correspondences are checked against the [detailed design](detailed_design.md): the design sequence diagrams of UC1 to UC5, the design class diagram and the state diagrams. All the decisions are accepted: AD-01 to AD-03 by the team in W09, AD-04 to AD-10 in W11. The inputs are the architecture drivers ([architecture_drivers.md](architecture_drivers.md), Alfonso), the domain model ([domain_model.md](domain_model.md), Borja), the data model ([data_model.md](data_model.md), Borja) and the system interfaces ([system_interfaces.md](system_interfaces.md), Alfonso).
 
 ## 1. Introduction
 
@@ -404,6 +404,7 @@ One subsection per decision, with this template. AD-01 to AD-03 were proposed in
   2. Python for the local server (Flask or FastAPI), HTML, CSS and JavaScript for the screens, pytest for the tests.
   3. JavaScript or TypeScript for everything (Node.js server and web screens).
 - Decision (accepted in W09): option 1. The web framework (Spring Boot or Javalin) and the build tool are fixed at the start of increment 3.
+- Decision of W13: Javalin 6 as web framework, Maven as build tool, JUnit 5 for the tests, Java 17. Javalin is a small library: each operation of `ui.api` is one route that calls its handler, with no hidden configuration, so the code stays close to the design sequence diagrams and is easier to learn for the members who don't know Java yet. Spring Boot does more for us (dependency injection, configuration), but it is harder to learn in the three weeks of increment 3. The project and its setup guide are in [`src/README.md`](../../src/README.md).
 - Rationale: Two members know Java, and it fits the class design we already have: the conceptual classes, the adapter interfaces (DC-02) and one class per tender (AD-08) map directly to Java classes and interfaces. The type checks also help when six people work on the same code. Python is known by two members too and is faster to write, but there an adapter interface is only a convention. Option 3 is known by fewer members. In all three options the screens are HTML, CSS and JavaScript (AD-02).
 - Consequences: The databases chosen in AD-05 (SQLite and PostgreSQL) both have a JDBC driver. Members who don't know Java yet need a short setup guide in the repository.
 - Related requirements: DC-01, DC-02, DC-04, DC-07, NFR-09; C-04, C-06, C-08.
@@ -545,3 +546,4 @@ One subsection per decision, with this template. AD-01 to AD-03 were proposed in
 3. Closed in W09: the team accepted AD-01 to AD-03. The web framework and the build tool of AD-03 are fixed at the start of increment 3.
 4. Closed in W10: AD-05 and AD-06 (Borja) and AD-08 (Avni) are written, with the [data model](data_model.md) and the storage interfaces of system_interfaces.md §4.3.
 5. Closed in W11: the team accepted AD-04 to AD-10. The views and the correspondences are checked against the detailed design (v1.0).
+6. Closed in W13: the web framework and the build tool of AD-03 are fixed (Javalin, Maven).
