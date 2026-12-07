@@ -1,8 +1,21 @@
 package com.newera.pos.application;
 
+import com.newera.pos.domain.store.Employee;
+
 /**
- * ApprovalResult: value class used in the signatures of the design classes, not drawn in the diagrams.
- * TODO: fields (see system_interfaces.md and the design sequence diagrams).
+ * ApprovalResult: answer of {@code ManagerApproval.check(managerID, pin)} (DSD confirmSessionReview and the other
+ * approvals, BR-04). OK with the store manager, or REFUSED (not found, not an active store manager, wrong PIN):
+ * the reason is not given. The PIN is never part of the result (NFR-08).
  */
-public final class ApprovalResult {
+public record ApprovalResult(Status status, Employee manager) {
+
+    public enum Status { OK, REFUSED }
+
+    public static ApprovalResult ok(Employee manager) {
+        return new ApprovalResult(Status.OK, manager);
+    }
+
+    public static ApprovalResult refused() {
+        return new ApprovalResult(Status.REFUSED, null);
+    }
 }
