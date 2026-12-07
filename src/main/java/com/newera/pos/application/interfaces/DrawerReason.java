@@ -1,8 +1,9 @@
 package com.newera.pos.application.interfaces;
 
-/**
- * DrawerReason: value class used in the signatures of the design classes, not drawn in the diagrams.
- * TODO: fields (see system_interfaces.md and the design sequence diagrams).
- */
-public final class DrawerReason {
+/** Why the cash drawer is opened (IR-14, system_interfaces.md §5): every opening is logged with its reason. */
+public enum DrawerReason {
+    CASH_PAYMENT,
+    CASH_REFUND,
+    OPENING_COUNT,
+    CLOSING_COUNT
 }

@@ -1,8 +1,7 @@
 package com.newera.pos.application.interfaces;
 
-/**
- * DrawerStatus: value class used in the signatures of the design classes, not drawn in the diagrams.
- * TODO: fields (see system_interfaces.md and the design sequence diagrams).
- */
-public final class DrawerStatus {
+/** Answer of the cash drawer: OPENED, or ERROR (the cashier opens it with the key, logged as manual, IR-14). */
+public enum DrawerStatus {
+    OPENED,
+    ERROR
 }

@@ -1,8 +1,10 @@
 package com.newera.pos.application.interfaces;
 
+import java.time.Instant;
+
 /**
- * CatalogFileInfo: value class used in the signatures of the design classes, not drawn in the diagrams.
- * TODO: fields (see system_interfaces.md and the design sequence diagrams).
+ * CatalogFileInfo: name and date of an imported catalog export file (IR-17). The next start-up imports a file
+ * only when its name and date are not the same as those of the last imported one.
  */
-public final class CatalogFileInfo {
+public record CatalogFileInfo(String name, Instant date) {
 }
