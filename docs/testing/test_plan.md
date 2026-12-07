@@ -101,95 +101,95 @@ Owner: Josué. The unit cases below are written in the tests of the W13 code (on
 
 | ID | Title and expected result | Requirements | Test class | Status |
 |---|---|---|---|---|
-| TC-UC4-01 | Start-up with data available answers OK with the register ID and starts the background jobs | FR-41, FR-42 | `SessionHandlerTest` | Not run |
-| TC-UC4-02 | The product catalog is not available: error, no login, nothing changes | 2a, FR-41 | `SessionHandlerTest` | Not run |
-| TC-UC4-03 | The stored data cannot be read: error, no login (2a, FR-41); the warning has no personal data | – | `SessionHandlerTest` | Not run |
-| TC-UC4-04 | A session left open by a failure is ended as interrupted at the restart, without closing cash | *a, FR-63, FR-48 | `SessionHandlerTest` | Not run |
-| TC-UC4-05 | No open session after a failure: no session is closed | – | `SessionHandlerTest` | Not run |
-| TC-UC4-06 | An open card authorization is voided and removed; one that cannot be voided stays for the next start-up | IR-15 | `SessionHandlerTest` | Not run |
-| TC-UC4-07 | When the Payment Service is not available the authorization is not removed | IR-15, AD-07 | `SessionHandlerTest` | Not run |
-| TC-UC4-08 | The local employee list is replaced after a successful connection to the HR System | FR-46, IR-09 | `SessionHandlerTest` | Not run |
-| TC-UC4-09 | When the HR System is not available the local list is kept as it is | IR-09 | `SessionHandlerTest` | Not run |
-| TC-UC4-10 | A valid new catalog file is written to the store database, without a store manager | IR-17 | `SessionHandlerTest` | Not run |
-| TC-UC4-11 | A valid catalog while the store database is down: warning, the previous catalog is kept | IR-17, AD-05 | `SessionHandlerTest` | Not run |
-| TC-UC4-12 | A rejected file or an unreachable file location: warning with the reason, nothing is written | IR-17 | `SessionHandlerTest` | Not run |
-| TC-UC4-13 | No new file: nothing is written and nothing is logged | IR-17 | `SessionHandlerTest` | Not run |
-| TC-UC4-14 | The import uses the file and the last imported file of the settings | IR-17 | `SessionHandlerTest` | Not run |
-| TC-UC4-15 | A hold of a rental that is not open any more is released locally and in the store database | Contract 16, F-8 | `SessionHandlerTest` | Not run |
-| TC-UC4-16 | A hold of a rental that is still open stays | Contract 16 | `SessionHandlerTest` | Not run |
-| TC-UC4-17 | An open rental of the item with ANOTHER transaction ID does not keep the hold | Contract 16 | `SessionHandlerTest` | Not run |
-| TC-UC4-18 | A background job that fails does not stop the start-up and is logged without data | NFR-02, NFR-08 | `SessionHandlerTest` | Not run |
-| TC-UC4-20 | A valid cashier is accepted; the cashier waits for the opening cash, no session exists yet | FR-40, FR-43, FR-44 | `SessionHandlerTest` | Not run |
-| TC-UC4-21 | Unknown employee, inactive employee and wrong PIN are all refused with the same reason | 6a, 6b | `SessionHandlerTest` | Not run |
-| TC-UC4-22 | A store manager is not a cashier: refused as in 6a | – | `SessionHandlerTest` | Not run |
-| TC-UC4-23 | HR System not available: the local list is used and the warning has the date of its last update | 6c, FR-45 | `SessionHandlerTest` | Not run |
-| TC-UC4-24 | HR System not available and no local list: refused (6c2) | – | `SessionHandlerTest` | Not run |
-| TC-UC4-25 | The local list is older than the maximum age: no offline login, even with the right PIN | Contract 17, E-6 | `SessionHandlerTest` | Not run |
-| TC-UC4-26 | A list that is exactly as old as the maximum age is still accepted (the limit is "older than") | – | `SessionHandlerTest` | Not run |
-| TC-UC4-27 | The maximum age is a setting, not a fixed number | Contract 17 | `SessionHandlerTest` | Not run |
-| TC-UC4-28 | With the local list: employee not in the list, wrong PIN, inactive, or a store manager are refused (6c1, 6c3) | – | `SessionHandlerTest` | Not run |
-| TC-UC4-29 | The store keeps one Employee object for a cashier who logs in twice | – | `SessionHandlerTest` | Not run |
-| TC-UC4-30 | With an accepted login the session opens with cashier, time and opening cash, and is saved locally | FR-47, BR-13, DR-09 | `SessionHandlerTest` | Not run |
-| TC-UC4-31 | An opening cash of 0.00 is valid (the drawer can be empty) | – | `SessionHandlerTest` | Not run |
-| TC-UC4-32 | A negative or empty amount is rejected and nothing changes; the cashier can enter it again | 8a, FR-47 | `SessionHandlerTest` | Not run |
-| TC-UC4-33 | Without an accepted login no session is opened | Contract 18 precondition | `SessionHandlerTest` | Not run |
-| TC-UC4-34 | The login is used once: a second opening cash needs a new login | Contract 18 | `SessionHandlerTest` | Not run |
-| TC-UC4-35 | A register with an open session does not get a second one | DR-09 | `SessionHandlerTest` | Not run |
-| TC-UC4-36 | Closing is refused while a transaction is open; the drawer stays shut | 2a, FR-60 | `SessionHandlerTest` | Not run |
-| TC-UC4-37 | With no open transaction the drawer opens for the closing count with the cashier's ID | FR-61, IR-14 | `SessionHandlerTest` | Not run |
-| TC-UC4-38 | When the drawer reports an error the cashier still counts | opens it with the key, IR-14 | `SessionHandlerTest` | Not run |
-| TC-UC4-39 | Without an open session closeSession does nothing | – | `SessionHandlerTest` | Not run |
-| TC-UC4-40 | Expected cash = opening + cash received - cash refunded; the difference is counted - expected | FR-62 | `SessionHandlerTest` | Not run |
-| TC-UC4-41 | A negative or empty closing cash is rejected and nothing is recorded | 3a, FR-61 | `SessionHandlerTest` | Not run |
-| TC-UC4-42 | Entering the closing cash again replaces the first value | Contract 20 | `SessionHandlerTest` | Not run |
-| TC-UC4-43 | Without an open session the closing cash is refused | – | `SessionHandlerTest` | Not run |
-| TC-UC4-44 | A difference of 5.00 or less closes the session normally, not to review | 4a, BR-17 | `SessionHandlerTest` | Not run |
-| TC-UC4-45 | A difference larger than 5.00 marks the session to review; the cashier gets the warning | 4b, FR-74 | `SessionHandlerTest` | Not run |
-| TC-UC4-46 | The session cannot be closed before the closing cash was entered; it stays open | Contract 21 precondition | `SessionHandlerTest` | Not run |
-| TC-UC4-47 | Without an open session confirmCloseSession does nothing | – | `SessionHandlerTest` | Not run |
-| TC-UC4-48 | After the closing the same register can start a new session (the full cycle of UC4) | – | `SessionHandlerTest` | Not run |
-| TC-UC4-49 | The PIN is never written to the log, whatever happens | NFR-08 | `SessionHandlerTest` | Not run |
-| TC-UC4-50 | A store manager reviews a session that is to review: the review is recorded with who and why | FR-75 | `ManagerHandlerTest` | Not run |
-| TC-UC4-51 | An empty or blank reason is refused before anything else is asked | Contract 29 | `ManagerHandlerTest` | Not run |
-| TC-UC4-52 | A cashier, a wrong PIN or an unknown ID are not approved: the store database is not touched | BR-04, NFR-07 | `ManagerHandlerTest` | Not run |
-| TC-UC4-53 | The store database is not available when the session is looked up: 409, nothing recorded | AD-05 | `ManagerHandlerTest` | Not run |
-| TC-UC4-54 | A session that is not to review (already reviewed, or no difference above the limit): 409 | Contract 29 | `ManagerHandlerTest` | Not run |
-| TC-UC4-55 | A review from another register was faster: the write answers NOT_TO_REVIEW and the answer is 409 (DSD) | – | `ManagerHandlerTest` | Not run |
-| TC-UC4-56 | The store database goes down between the lookup and the write: 409 | AD-05 | `ManagerHandlerTest` | Not run |
-| TC-UC4-57 | The PIN is never given to the store database | NFR-08 | `ManagerHandlerTest` | Not run |
-| TC-UC4-60 | A session with no transaction has no open transaction | – | `CashierSessionTest` | Not run |
-| TC-UC4-61 | A transaction that is not complete is open; when it is completed or removed, the session can close | FR-60 | `CashierSessionTest` | Not run |
-| TC-UC4-62 | Expected cash = opening cash + cash received - cash refunded, over all transactions | FR-62 | `CashierSessionTest` | Not run |
-| TC-UC4-63 | RecordClosingCash stores the amount and gives expected cash and difference | Contract 20 | `CashierSessionTest` | Not run |
-| TC-UC4-64 | A closing cash entered before is replaced | Contract 20 | `CashierSessionTest` | Not run |
-| TC-UC4-65 | A difference of exactly 5.00 (shortage or surplus) is not reviewed; the limit is "larger than" | BR-17 | `CashierSessionTest` | Not run |
-| TC-UC4-66 | A difference larger than 5.00 is to review, a shortage and a surplus alike | BR-17, FR-74 | `CashierSessionTest` | Not run |
-| TC-UC4-67 | Closing without the closing count is refused and the session stays open | Contract 21 | `CashierSessionTest` | Not run |
-| TC-UC4-68 | An interrupted session ends at the restart, is marked interrupted and has no closing cash | FR-63 | `CashierSessionTest` | Not run |
-| TC-UC4-69 | The review clears the flag and records who, when and why | Contract 29 | `CashierSessionTest` | Not run |
-| TC-UC4-70 | A session that is not (or no longer) to review refuses a second review and nothing changes | Contract 29 | `CashierSessionTest` | Not run |
-| TC-UC4-71 | A session that was never to review cannot be reviewed | – | `CashierSessionTest` | Not run |
-| TC-UC4-72 | A store manager with the right PIN is approved and the store knows the manager | BR-04 | `ManagerApprovalTest` | Not run |
-| TC-UC4-73 | The Employee object of an already known manager is reused | – | `ManagerApprovalTest` | Not run |
-| TC-UC4-74 | A cashier is not a store manager, even with the right PIN | NFR-07 | `ManagerApprovalTest` | Not run |
-| TC-UC4-75 | An unknown manager, an inactive one and a wrong PIN are refused | BR-04 | `ManagerApprovalTest` | Not run |
-| TC-UC4-76 | HR System not available: the manager is checked with the salted hash of the local list | UC4 6c4, FR-45 | `ManagerApprovalTest` | Not run |
-| TC-UC4-77 | With the local list a wrong PIN, a cashier, an inactive manager or an unknown ID are refused | FR-45 | `ManagerApprovalTest` | Not run |
-| TC-UC4-78 | The result of a check never contains the PIN | NFR-08 | `ManagerApprovalTest` | Not run |
-| TC-UC4-80 | A new register has no open session | – | `RegisterTest` | Not run |
-| TC-UC4-81 | OpenSession creates an open session with cashier, start time now and the opening cash | Contract 18 | `RegisterTest` | Not run |
-| TC-UC4-82 | A second open session on the same register is refused | DR-09 | `RegisterTest` | Not run |
-| TC-UC4-83 | EndSession leaves the register without a session, and a new one can be opened with a new ID | – | `RegisterTest` | Not run |
-| TC-UC4-90 | An active cashier is a cashier and not a store manager | – | `EmployeeTest` | Not run |
-| TC-UC4-91 | An active store manager is a store manager and not a cashier | – | `EmployeeTest` | Not run |
-| TC-UC4-92 | An employee who is not active is neither | UC4 6a: "not an active cashier" | `EmployeeTest` | Not run |
-| TC-UC4-93 | An unknown employee is not found (the caller gets null) | – | `StoreTest` | Not run |
-| TC-UC4-94 | An employee that was added is found again, and the first one is kept when added twice | – | `StoreTest` | Not run |
-| TC-UC4-95 | The correct PIN matches the salted hash | DR-11 | `EmployeeEntryTest` | Not run |
-| TC-UC4-96 | A wrong, empty or missing PIN does not match | 6b, 6c3 | `EmployeeEntryTest` | Not run |
-| TC-UC4-97 | An entry without hash or salt never matches | – | `EmployeeEntryTest` | Not run |
-| TC-UC4-98 | Only an active cashier is an active cashier, only an active store manager an active store manager | – | `EmployeeEntryTest` | Not run |
-| TC-UC4-99 | The text of an entry never contains the hash | NFR-08 | `EmployeeEntryTest` | Not run |
+| TC-UC4-01 | Start-up with data available answers OK with the register ID and starts the background jobs | FR-41, FR-42 | `SessionHandlerTest` | Pass |
+| TC-UC4-02 | The product catalog is not available: error, no login, nothing changes | 2a, FR-41 | `SessionHandlerTest` | Pass |
+| TC-UC4-03 | The stored data cannot be read: error, no login (2a, FR-41); the warning has no personal data | – | `SessionHandlerTest` | Pass |
+| TC-UC4-04 | A session left open by a failure is ended as interrupted at the restart, without closing cash | *a, FR-63, FR-48 | `SessionHandlerTest` | Pass |
+| TC-UC4-05 | No open session after a failure: no session is closed | – | `SessionHandlerTest` | Pass |
+| TC-UC4-06 | An open card authorization is voided and removed; one that cannot be voided stays for the next start-up | IR-15 | `SessionHandlerTest` | Pass |
+| TC-UC4-07 | When the Payment Service is not available the authorization is not removed | IR-15, AD-07 | `SessionHandlerTest` | Pass |
+| TC-UC4-08 | The local employee list is replaced after a successful connection to the HR System | FR-46, IR-09 | `SessionHandlerTest` | Pass |
+| TC-UC4-09 | When the HR System is not available the local list is kept as it is | IR-09 | `SessionHandlerTest` | Pass |
+| TC-UC4-10 | A valid new catalog file is written to the store database, without a store manager | IR-17 | `SessionHandlerTest` | Pass |
+| TC-UC4-11 | A valid catalog while the store database is down: warning, the previous catalog is kept | IR-17, AD-05 | `SessionHandlerTest` | Pass |
+| TC-UC4-12 | A rejected file or an unreachable file location: warning with the reason, nothing is written | IR-17 | `SessionHandlerTest` | Pass |
+| TC-UC4-13 | No new file: nothing is written and nothing is logged | IR-17 | `SessionHandlerTest` | Pass |
+| TC-UC4-14 | The import uses the file and the last imported file of the settings | IR-17 | `SessionHandlerTest` | Pass |
+| TC-UC4-15 | A hold of a rental that is not open any more is released locally and in the store database | Contract 16, F-8 | `SessionHandlerTest` | Pass |
+| TC-UC4-16 | A hold of a rental that is still open stays | Contract 16 | `SessionHandlerTest` | Pass |
+| TC-UC4-17 | An open rental of the item with ANOTHER transaction ID does not keep the hold | Contract 16 | `SessionHandlerTest` | Pass |
+| TC-UC4-18 | A background job that fails does not stop the start-up and is logged without data | NFR-02, NFR-08 | `SessionHandlerTest` | Pass |
+| TC-UC4-20 | A valid cashier is accepted; the cashier waits for the opening cash, no session exists yet | FR-40, FR-43, FR-44 | `SessionHandlerTest` | Pass |
+| TC-UC4-21 | Unknown employee, inactive employee and wrong PIN are all refused with the same reason | 6a, 6b | `SessionHandlerTest` | Pass |
+| TC-UC4-22 | A store manager is not a cashier: refused as in 6a | – | `SessionHandlerTest` | Pass |
+| TC-UC4-23 | HR System not available: the local list is used and the warning has the date of its last update | 6c, FR-45 | `SessionHandlerTest` | Pass |
+| TC-UC4-24 | HR System not available and no local list: refused (6c2) | – | `SessionHandlerTest` | Pass |
+| TC-UC4-25 | The local list is older than the maximum age: no offline login, even with the right PIN | Contract 17, E-6 | `SessionHandlerTest` | Pass |
+| TC-UC4-26 | A list that is exactly as old as the maximum age is still accepted (the limit is "older than") | – | `SessionHandlerTest` | Pass |
+| TC-UC4-27 | The maximum age is a setting, not a fixed number | Contract 17 | `SessionHandlerTest` | Pass |
+| TC-UC4-28 | With the local list: employee not in the list, wrong PIN, inactive, or a store manager are refused (6c1, 6c3) | – | `SessionHandlerTest` | Pass |
+| TC-UC4-29 | The store keeps one Employee object for a cashier who logs in twice | – | `SessionHandlerTest` | Pass |
+| TC-UC4-30 | With an accepted login the session opens with cashier, time and opening cash, and is saved locally | FR-47, BR-13, DR-09 | `SessionHandlerTest` | Pass |
+| TC-UC4-31 | An opening cash of 0.00 is valid (the drawer can be empty) | – | `SessionHandlerTest` | Pass |
+| TC-UC4-32 | A negative or empty amount is rejected and nothing changes; the cashier can enter it again | 8a, FR-47 | `SessionHandlerTest` | Pass |
+| TC-UC4-33 | Without an accepted login no session is opened | Contract 18 precondition | `SessionHandlerTest` | Pass |
+| TC-UC4-34 | The login is used once: a second opening cash needs a new login | Contract 18 | `SessionHandlerTest` | Pass |
+| TC-UC4-35 | A register with an open session does not get a second one | DR-09 | `SessionHandlerTest` | Pass |
+| TC-UC4-36 | Closing is refused while a transaction is open; the drawer stays shut | 2a, FR-60 | `SessionHandlerTest` | Pass |
+| TC-UC4-37 | With no open transaction the drawer opens for the closing count with the cashier's ID | FR-61, IR-14 | `SessionHandlerTest` | Pass |
+| TC-UC4-38 | When the drawer reports an error the cashier still counts | opens it with the key, IR-14 | `SessionHandlerTest` | Pass |
+| TC-UC4-39 | Without an open session closeSession does nothing | – | `SessionHandlerTest` | Pass |
+| TC-UC4-40 | Expected cash = opening + cash received - cash refunded; the difference is counted - expected | FR-62 | `SessionHandlerTest` | Pass |
+| TC-UC4-41 | A negative or empty closing cash is rejected and nothing is recorded | 3a, FR-61 | `SessionHandlerTest` | Pass |
+| TC-UC4-42 | Entering the closing cash again replaces the first value | Contract 20 | `SessionHandlerTest` | Pass |
+| TC-UC4-43 | Without an open session the closing cash is refused | – | `SessionHandlerTest` | Pass |
+| TC-UC4-44 | A difference of 5.00 or less closes the session normally, not to review | 4a, BR-17 | `SessionHandlerTest` | Pass |
+| TC-UC4-45 | A difference larger than 5.00 marks the session to review; the cashier gets the warning | 4b, FR-74 | `SessionHandlerTest` | Pass |
+| TC-UC4-46 | The session cannot be closed before the closing cash was entered; it stays open | Contract 21 precondition | `SessionHandlerTest` | Pass |
+| TC-UC4-47 | Without an open session confirmCloseSession does nothing | – | `SessionHandlerTest` | Pass |
+| TC-UC4-48 | After the closing the same register can start a new session (the full cycle of UC4) | – | `SessionHandlerTest` | Pass |
+| TC-UC4-49 | The PIN is never written to the log, whatever happens | NFR-08 | `SessionHandlerTest` | Pass |
+| TC-UC4-50 | A store manager reviews a session that is to review: the review is recorded with who and why | FR-75 | `ManagerHandlerTest` | Pass |
+| TC-UC4-51 | An empty or blank reason is refused before anything else is asked | Contract 29 | `ManagerHandlerTest` | Pass |
+| TC-UC4-52 | A cashier, a wrong PIN or an unknown ID are not approved: the store database is not touched | BR-04, NFR-07 | `ManagerHandlerTest` | Pass |
+| TC-UC4-53 | The store database is not available when the session is looked up: 409, nothing recorded | AD-05 | `ManagerHandlerTest` | Pass |
+| TC-UC4-54 | A session that is not to review (already reviewed, or no difference above the limit): 409 | Contract 29 | `ManagerHandlerTest` | Pass |
+| TC-UC4-55 | A review from another register was faster: the write answers NOT_TO_REVIEW and the answer is 409 (DSD) | – | `ManagerHandlerTest` | Pass |
+| TC-UC4-56 | The store database goes down between the lookup and the write: 409 | AD-05 | `ManagerHandlerTest` | Pass |
+| TC-UC4-57 | The PIN is never given to the store database | NFR-08 | `ManagerHandlerTest` | Pass |
+| TC-UC4-60 | A session with no transaction has no open transaction | – | `CashierSessionTest` | Pass |
+| TC-UC4-61 | A transaction that is not complete is open; when it is completed or removed, the session can close | FR-60 | `CashierSessionTest` | Pass |
+| TC-UC4-62 | Expected cash = opening cash + cash received - cash refunded, over all transactions | FR-62 | `CashierSessionTest` | Pass |
+| TC-UC4-63 | RecordClosingCash stores the amount and gives expected cash and difference | Contract 20 | `CashierSessionTest` | Pass |
+| TC-UC4-64 | A closing cash entered before is replaced | Contract 20 | `CashierSessionTest` | Pass |
+| TC-UC4-65 | A difference of exactly 5.00 (shortage or surplus) is not reviewed; the limit is "larger than" | BR-17 | `CashierSessionTest` | Pass |
+| TC-UC4-66 | A difference larger than 5.00 is to review, a shortage and a surplus alike | BR-17, FR-74 | `CashierSessionTest` | Pass |
+| TC-UC4-67 | Closing without the closing count is refused and the session stays open | Contract 21 | `CashierSessionTest` | Pass |
+| TC-UC4-68 | An interrupted session ends at the restart, is marked interrupted and has no closing cash | FR-63 | `CashierSessionTest` | Pass |
+| TC-UC4-69 | The review clears the flag and records who, when and why | Contract 29 | `CashierSessionTest` | Pass |
+| TC-UC4-70 | A session that is not (or no longer) to review refuses a second review and nothing changes | Contract 29 | `CashierSessionTest` | Pass |
+| TC-UC4-71 | A session that was never to review cannot be reviewed | – | `CashierSessionTest` | Pass |
+| TC-UC4-72 | A store manager with the right PIN is approved and the store knows the manager | BR-04 | `ManagerApprovalTest` | Pass |
+| TC-UC4-73 | The Employee object of an already known manager is reused | – | `ManagerApprovalTest` | Pass |
+| TC-UC4-74 | A cashier is not a store manager, even with the right PIN | NFR-07 | `ManagerApprovalTest` | Pass |
+| TC-UC4-75 | An unknown manager, an inactive one and a wrong PIN are refused | BR-04 | `ManagerApprovalTest` | Pass |
+| TC-UC4-76 | HR System not available: the manager is checked with the salted hash of the local list | UC4 6c4, FR-45 | `ManagerApprovalTest` | Pass |
+| TC-UC4-77 | With the local list a wrong PIN, a cashier, an inactive manager or an unknown ID are refused | FR-45 | `ManagerApprovalTest` | Pass |
+| TC-UC4-78 | The result of a check never contains the PIN | NFR-08 | `ManagerApprovalTest` | Pass |
+| TC-UC4-80 | A new register has no open session | – | `RegisterTest` | Pass |
+| TC-UC4-81 | OpenSession creates an open session with cashier, start time now and the opening cash | Contract 18 | `RegisterTest` | Pass |
+| TC-UC4-82 | A second open session on the same register is refused | DR-09 | `RegisterTest` | Pass |
+| TC-UC4-83 | EndSession leaves the register without a session, and a new one can be opened with a new ID | – | `RegisterTest` | Pass |
+| TC-UC4-90 | An active cashier is a cashier and not a store manager | – | `EmployeeTest` | Pass |
+| TC-UC4-91 | An active store manager is a store manager and not a cashier | – | `EmployeeTest` | Pass |
+| TC-UC4-92 | An employee who is not active is neither | UC4 6a: "not an active cashier" | `EmployeeTest` | Pass |
+| TC-UC4-93 | An unknown employee is not found (the caller gets null) | – | `StoreTest` | Pass |
+| TC-UC4-94 | An employee that was added is found again, and the first one is kept when added twice | – | `StoreTest` | Pass |
+| TC-UC4-95 | The correct PIN matches the salted hash | DR-11 | `EmployeeEntryTest` | Pass |
+| TC-UC4-96 | A wrong, empty or missing PIN does not match | 6b, 6c3 | `EmployeeEntryTest` | Pass |
+| TC-UC4-97 | An entry without hash or salt never matches | – | `EmployeeEntryTest` | Pass |
+| TC-UC4-98 | Only an active cashier is an active cashier, only an active store manager an active store manager | – | `EmployeeEntryTest` | Pass |
+| TC-UC4-99 | The text of an entry never contains the hash | NFR-08 | `EmployeeEntryTest` | Pass |
 
 #### 5.1.2 Integration and acceptance cases (planned W13 main scenario, W14 extensions)
 
