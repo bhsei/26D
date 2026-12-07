@@ -64,7 +64,7 @@ else f waits for approval
   else approved
     MA --> H : manager (Employee, role StoreManager)
     H -> F : approve(manager, reason)
-    note right of F : isApproved = true, approvedBy = manager, approvalReason = reason,\ntender = CASH (Contract 9). Information Expert: the Refund changes its own state.
+    note right of F : the approval is recorded in a new refund_status row CASH_PAID with\napproved_by = manager and approval_reason = reason; the Refund row does not change (Contract 9).
     H -> R : originalPayment()
     R --> H : original
     H -> PMS : get(CASH)
