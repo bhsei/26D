@@ -2,8 +2,6 @@
 
 Last update: 2026-12-03 · Owner: Alfonso (project lead)
 
-> ⚠️ **DRAFT – to confirm:** the teacher's W13 instructions have not been published yet. Deadlines marked *(course)* will be updated when they are.
-
 **Goals of the week (start of increment 3)**
 1. Set up the code base in `src/` from the design v1.1 (layers and packages of `architecture.md`, tables of the data model, classes of the DCD).
 2. Implement the main success scenario of each use case of increment 3, following our own design sequence diagrams.
