@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>NewEra POS - Rental</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="screen">
+    <div class="topbar">
+      <span class="logo">NewEra POS</span>
+      <span class="title">Rental</span>
+      <span class="info">Register 03</span>
+      <span class="info" id="cashier"></span>
+      <span class="info" id="clock"></span>
+    </div>
+
+    <div class="main">
+      <div class="left">
+        <div class="panel">
+          <div class="row">
+            <div class="field">
+              <label for="customer">Customer ID</label>
+              <input id="customer" type="text" value="C-105" oninput="checkCustomer()">
+            </div>
+            <div class="field">
+              <label for="days">Rental period</label>
+              <select id="days" onchange="update()">
+                <option value="1">1 day</option>
+                <option value="3" selected>3 days</option>
+                <option value="7">7 days</option>
+              </select>
+            </div>
+          </div>
+          <div id="overdue" class="msg msg-error hidden">
+            This customer has an overdue rental and cannot start a new one.
+          </div>
+          <div id="unknown" class="msg msg-error hidden">
+            Customer ID not found. Check the ID, or register a new customer.
+            <div class="btn-group"><button class="btn btn-primary" onclick="registerCustomer()">Register new customer</button></div>
+          </div>
+          <div id="new-cust" class="msg msg-ok hidden"></div>
+        </div>
+
+        <div class="panel grow">
+          <div class="row">
+            <div class="field">
+              <label for="serial">Serial number (scan or type)</label>
+              <input id="serial" type="text" placeholder="e.g. SN-2001-01">
+            </div>
+            <div class="field" style="flex:0">
+              <button class="btn btn-primary" onclick="enterSerial()">Enter</button>
+            </div>
+            <div class="field" style="flex:0">
+              <button class="btn" onclick="scanSerial()">&#9783; Scan</button>
+            </div>
+          </div>
+          <div id="scan-err" class="msg msg-error hidden" style="margin-bottom:12px"></div>
+          <table id="item-box" class="hidden">
+            <thead>
+              <tr>
+                <th>Serial number</th>
+                <th>Description</th>
+                <th>Status</th>
+                <th class="num">Fee / day</th>
+                <th class="num">Deposit</th>
+              </tr>
+            </thead>
+            <tbody id="items"></tbody>
+          </table>
+          <p style="font-size:13px; color:#52606d; margin-top:12px">Only items with status Available can be rented (BR-11).</p>
+        </div>
+      </div>
+
+      <div class="right">
+        <div id="tax-warn" class="msg msg-warn hidden">
+          The Tax Calculator does not answer. The default tax rate is used and the rental will be corrected later.
+        </div>
+        <div class="panel totals">
+          <div><span>Item</span><span id="sel-name">-</span></div>
+          <div><span>Due date</span><span id="due"></span></div>
+          <div><span>Rental fee</span><span id="fee"></span></div>
+          <div><span>Tax (21%)</span><span id="tax"></span></div>
+          <div><span>Deposit (no tax)</span><span id="deposit"></span></div>
+          <div class="total"><span>Total</span><span id="total"></span></div>
+        </div>
+        <p style="font-size:13px; color:#52606d">The deposit is refunded when the item comes back undamaged, less any late fee (BR-10, BR-16).</p>
+
+        <div style="flex:1"></div>
+
+        <button id="pay" class="btn btn-ok btn-big" onclick="pay()" disabled>Pay</button>
+        <a class="btn btn-big" href="menu.html" onclick="clearTx()">Cancel rental</a>
+      </div>
+    </div>
+
+    <div class="demo">
+      <strong>Prototype:</strong>
+      <span style="white-space:nowrap">C-105 OK · C-200 overdue · other IDs unknown</span>
+      <span id="demo-items" style="flex:1"></span>
+      <span style="white-space:nowrap">Screen S-08</span>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    var CUSTOMERS = { "C-105": "ok", "C-200": "overdue" };
+    var selected = null;
+
+    function badge(status) {
+      var cls = status === "Available" ? "badge-available" :
+                status === "Rented" ? "badge-rented" : "badge-maintenance";
+      return "<span class='badge " + cls + "'>" + status + "</span>";
+    }
+
+    // demo help only: the real POS has no list of all items (FR-32, IR-11)
+    function drawDemoItems() {
+      var groups = {};
+      Object.keys(RENTAL_ITEMS).forEach(function (sn) {
+        var item = RENTAL_ITEMS[sn];
+        var key = item.heldBy ? "On hold at " + item.heldBy : item.status;
+        (groups[key] = groups[key] || []).push(sn);
+      });
+      document.getElementById("demo-items").textContent = Object.keys(groups).map(function (k) {
+        return k + ": " + groups[k].join(", ");
+      }).join(" · ");
+    }
+
+    // the item that was entered, after the checks of pick()
+    function drawItems() {
+      var body = document.getElementById("items");
+      body.innerHTML = "";
+      document.getElementById("item-box").classList.toggle("hidden", !selected);
+      [selected].filter(Boolean).forEach(function (sn) {
+        var item = RENTAL_ITEMS[sn];
+        var p = CATALOG[item.product];
+        var tr = document.createElement("tr");
+        tr.innerHTML =
+          "<td>" + sn + "</td>" +
+          "<td>" + p.name + "</td>" +
+          "<td>" + badge(item.status) + "</td>" +
+          "<td class='num'>" + money(p.fee) + "</td>" +
+          "<td class='num'>" + money(p.deposit) + "</td>";
+        body.appendChild(tr);
+      });
+    }
+
+    function scanSerial() {
+      var codes = Object.keys(RENTAL_ITEMS).map(function (sn) {
+        return { code: sn, label: CATALOG[RENTAL_ITEMS[sn].product].name };
+      });
+      codes.push({ code: "SN-9999-99", label: "Unknown barcode" });
+      openScanner("Scan rental item", codes, function (sn) {
+        document.getElementById("serial").value = sn;
+        pick(sn);
+      });
+    }
+
+    // UC3 step 6: scanner or keyboard, so a damaged label still works (IR-11)
+    function enterSerial() {
+      var sn = document.getElementById("serial").value.trim().toUpperCase();
+      if (sn !== "") pick(sn);
+    }
+
+    // enterRentalItem(serialNumber): FR-32, FR-33, and the hold of AD-05 (UC3 ext. 7b)
+    function pick(sn) {
+      var err = document.getElementById("scan-err");
+      var item = RENTAL_ITEMS[sn];
+      var problem = "";
+      if (!item) problem = "Item " + sn + " not found. Check the serial number.";
+      else if (item.status !== "Available") problem = "This item is " + item.status.toLowerCase() + ". Choose another item.";
+      else if (item.heldBy) problem = "Item " + sn + " is being rented at " + item.heldBy + " right now. Choose another item.";
+      err.textContent = problem;
+      err.classList.toggle("hidden", problem === "");
+      selected = problem ? null : sn;
+      drawItems();
+      update();
+    }
+
+    // FR-31: overdue check and unknown customer
+    function checkCustomer() {
+      var c = document.getElementById("customer").value.trim().toUpperCase();
+      var state = CUSTOMERS[c];
+      document.getElementById("overdue").classList.toggle("hidden", state !== "overdue");
+      document.getElementById("unknown").classList.toggle("hidden", !!state || c === "");
+      if (state !== "new") document.getElementById("new-cust").classList.add("hidden");
+      update();
+      return state === "ok" || state === "new";
+    }
+
+    // registerCustomer(): customer_id is built like transaction_id, register ID and a counter
+    // (data_model.md, AD-05); no personal data (DR-18)
+    function registerCustomer() {
+      var n = parseInt(getSetting("customer_counter", "11"), 10) + 1;
+      setSetting("customer_counter", String(n));
+      var id = REGISTER + "-" + ("000000" + n).slice(-6);
+      CUSTOMERS[id] = "new";
+      document.getElementById("customer").value = id;
+      checkCustomer();
+      var msg = document.getElementById("new-cust");
+      msg.textContent = "New customer " + id + ". Give the customer this ID; it is printed on the rental receipt.";
+      msg.classList.remove("hidden");
+    }
+
+    function dueDate(days) {
+      var d = new Date();
+      d.setDate(d.getDate() + days);
+      return d.toLocaleDateString("en-GB");
+    }
+
+    function buildTx() {
+      var days = parseInt(document.getElementById("days").value, 10);
+      if (!selected) return null;
+      var p = CATALOG[RENTAL_ITEMS[selected].product];
+      return {
+        type: "Rental",
+        lines: [{ id: RENTAL_ITEMS[selected].product, serial: selected, name: p.name + " - rental, " + days + " day(s)", price: p.fee, qty: days }],
+        deposit: p.deposit,
+        dueDate: dueDate(days)
+      };
+    }
+
+    function update() {
+      var days = parseInt(document.getElementById("days").value, 10);
+      var tx = buildTx();
+      var t = tx ? computeTotals(tx) : { subtotal: 0, tax: 0, deposit: 0, total: 0 };
+
+      document.getElementById("sel-name").textContent = selected ? selected : "-";
+      document.getElementById("due").textContent = dueDate(days);
+      document.getElementById("fee").textContent = money(t.subtotal);
+      document.getElementById("tax").textContent = money(t.tax);
+      document.getElementById("deposit").textContent = money(t.deposit);
+      document.getElementById("total").textContent = money(t.total);
+      document.getElementById("tax-warn").classList.toggle("hidden", !taxOffline());
+
+      var c = document.getElementById("customer").value.trim().toUpperCase();
+      var okCustomer = CUSTOMERS[c] === "ok" || CUSTOMERS[c] === "new";
+      document.getElementById("pay").disabled = !tx || !okCustomer;
+    }
+
+    function pay() {
+      if (!checkCustomer()) return;
+      var tx = buildTx();
+      tx.customer = document.getElementById("customer").value.trim().toUpperCase();
+      saveTx(tx);
+      window.location.href = "payment.html";
+    }
+
+    document.getElementById("serial").addEventListener("keydown", function (e) {
+      if (e.key === "Enter") enterSerial();
+    });
+
+    drawDemoItems();
+    drawItems();
+    update();
+  </script>
+</body>
+</html>

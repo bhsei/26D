@@ -2,10 +2,87 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>NewEra POS</title>
+  <title>NewEra POS - Start Up</title>
+  <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <h1>NewEra POS</h1>
-  <p>The screens of the UI prototype v0.5 come here (W13, Haifa).</p>
+  <div class="screen">
+    <div class="topbar">
+      <span class="logo">NewEra POS</span>
+      <span class="title">Start Up</span>
+      <span class="info">Register 03</span>
+      <span class="info" id="clock"></span>
+    </div>
+
+    <div class="center">
+      <div class="panel login-box">
+        <h2>Cashier login</h2>
+
+        <div id="hr-offline" class="msg msg-warn hidden" style="margin-bottom:16px">
+          The HR System does not answer. The list saved on 15/11/2026 at 21:30 is used.
+        </div>
+
+        <div id="login-error" class="msg msg-error hidden" style="margin-bottom:16px">
+          Employee ID not found or not an active cashier.
+        </div>
+
+        <div id="cash-error" class="msg msg-error hidden" style="margin-bottom:16px">
+          The opening cash is not a valid amount. Count the drawer and type the amount again.
+        </div>
+
+        <div class="field">
+          <label for="emp">Employee ID</label>
+          <input id="emp" type="text" value="E-1042" autofocus>
+        </div>
+
+        <div class="field">
+          <label for="pin">PIN</label>
+          <input id="pin" type="password" value="1234">
+        </div>
+
+        <div class="field">
+          <label for="cash">Opening cash in the drawer (€)</label>
+          <input id="cash" type="text" value="150,00">
+        </div>
+
+        <button class="btn btn-primary btn-big" onclick="login()">Start session</button>
+      </div>
+    </div>
+
+    <div class="demo">
+      <strong>Prototype:</strong>
+      <label><input type="checkbox" id="hr-toggle" onchange="toggleHr()"> HR System offline</label>
+      <span>Try employee ID "E-0000" or opening cash "abc" to see the errors.</span>
+      <span>Screen S-01</span>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    // the employees the HR System knows (fake)
+    var EMPLOYEES = { "E-1042": "Li Wei", "E-1055": "Marta Ruiz" };
+
+    function toggleHr() {
+      var off = document.getElementById("hr-toggle").checked;
+      document.getElementById("hr-offline").classList.toggle("hidden", !off);
+    }
+
+    function login() {
+      var id = document.getElementById("emp").value.trim().toUpperCase();
+      var cash = document.getElementById("cash").value.trim();
+      var cashOk = /^\d+([.,]\d{1,2})?$/.test(cash);   // FR-47
+      document.getElementById("login-error").classList.toggle("hidden", !!EMPLOYEES[id]);
+      document.getElementById("cash-error").classList.toggle("hidden", !EMPLOYEES[id] || cashOk);
+      if (!EMPLOYEES[id] || !cashOk) return;
+
+      setSetting("cashier", EMPLOYEES[id]);
+      setSetting("opening_cash", money(parseAmount(cash)).replace(" €", ""));
+      setFlag("hr_offline", document.getElementById("hr-toggle").checked);
+      setSetting("session_cash", "0");    // cash in and out of this session (FR-62)
+      setSetting("session_count", "0");
+      clearTx();
+      window.location.href = "menu.html";
+    }
+  </script>
 </body>
 </html>

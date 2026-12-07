@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>NewEra POS - Payment</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="screen">
+    <div class="topbar">
+      <span class="logo">NewEra POS</span>
+      <span class="title" id="title">Payment</span>
+      <span class="info">Register 03</span>
+      <span class="info" id="cashier"></span>
+      <span class="info" id="clock"></span>
+    </div>
+
+    <div class="main">
+      <div class="left">
+        <div class="panel">
+          <h2>Tender (one per transaction)</h2>
+          <!-- the buttons are the tenders of getAvailableTenders() (AD-08) -->
+          <div class="tenders">
+            <button class="tender selected" id="t-cash" onclick="choose('cash')">Cash</button>
+            <button class="tender" id="t-card" onclick="choose('card')">Credit card</button>
+            <button class="tender" id="t-check" onclick="choose('check')">Check<small>optional (Could)</small></button>
+          </div>
+          <div id="voided" class="msg msg-info hidden">The card request was cancelled, so the customer is not charged twice.</div>
+        </div>
+
+        <!-- cash -->
+        <div class="panel grow" id="p-cash">
+          <h2>Cash payment</h2>
+          <div class="field">
+            <label for="tendered">Amount tendered (€)</label>
+            <input id="tendered" type="text" oninput="updateCash()">
+          </div>
+          <div class="quick">
+            <button class="btn" onclick="setAmount(0)">Exact</button>
+            <button class="btn" onclick="setAmount(20)">20 €</button>
+            <button class="btn" onclick="setAmount(50)">50 €</button>
+            <button class="btn" onclick="setAmount(100)">100 €</button>
+            <button class="btn" onclick="setAmount(200)">200 €</button>
+          </div>
+          <label>Change due</label>
+          <div class="change" id="change">0,00 €</div>
+          <div id="cash-error" class="msg msg-error hidden" style="margin-top:12px">
+            The amount tendered is less than the total.
+          </div>
+        </div>
+
+        <!-- credit card -->
+        <div class="panel grow hidden" id="p-card">
+          <h2>Credit card payment</h2>
+          <div id="card-wait" class="msg msg-info">Ask the customer to insert or tap the card, then press Pay by card.</div>
+          <div id="card-busy" class="msg msg-info hidden">Waiting for the Payment Service… please wait.</div>
+          <div id="card-declined" class="msg msg-error hidden">The card was declined (insufficient funds). Choose another way to pay.</div>
+          <div id="card-down" class="msg msg-error hidden">
+            The Payment Service does not answer. Nothing was charged. Try again, choose another way to pay, or cancel the sale.
+            <div class="btn-group">
+              <button class="btn btn-primary" onclick="authorize('card')">Retry</button>
+              <button class="btn" onclick="otherTender()">Other tender</button>
+              <button class="btn btn-danger" id="cancel-tx" onclick="cancelTx()">Cancel sale</button>
+            </div>
+          </div>
+          <div style="margin-top:20px">
+            <button class="btn btn-ok btn-big" id="card-authorize" onclick="authorize('card')">Pay by card</button>
+          </div>
+        </div>
+
+        <!-- check -->
+        <div class="panel grow hidden" id="p-check">
+          <h2>Check payment</h2>
+          <div class="field">
+            <label for="check-no">Check number</label>
+            <input id="check-no" type="text" oninput="updateCheck()">
+          </div>
+          <div id="check-wait" class="msg msg-info">Enter the check number, then press Pay by check. The Payment Service gets the check number and the amount (FR-12).</div>
+          <div id="check-busy" class="msg msg-info hidden">Waiting for the Payment Service… please wait.</div>
+          <div id="check-declined" class="msg msg-error hidden">Check declined. Ask the customer for another tender.</div>
+          <div id="check-down" class="msg msg-error hidden">Check payment not available. Offer another tender (cash).</div>
+          <div style="margin-top:20px">
+            <button class="btn btn-ok btn-big" id="check-authorize" onclick="authorize('check')" disabled>Pay by check</button>
+          </div>
+          <p style="font-size:13px; color:#52606d; margin-top:8px">Check payments are optional for the first version (FR-12, priority Could).</p>
+        </div>
+      </div>
+
+      <div class="right">
+        <div id="tax-warn" class="msg msg-warn hidden">
+          The Tax Calculator does not answer. The default tax rate is used and the sale will be corrected later.
+        </div>
+
+        <div class="panel totals">
+          <div id="sub-row"><span id="sub-label">Subtotal</span><span id="subtotal"></span></div>
+          <div id="tax-row"><span>Tax (21%)</span><span id="tax"></span></div>
+          <div id="dep-row" class="hidden"><span>Deposit (no tax)</span><span id="deposit"></span></div>
+          <div class="total"><span id="total-label">Total</span><span id="total"></span></div>
+        </div>
+        <p style="font-size:13px; color:#52606d">Check the amount with the customer before you complete the payment.</p>
+        <div id="choose-msg" class="msg msg-info hidden">Choose how the customer pays.</div>
+
+        <div style="flex:1"></div>
+
+        <button id="complete" class="btn btn-ok btn-big" onclick="complete()" disabled>Complete</button>
+        <a class="btn btn-big" id="back" href="sale.html">Back</a>
+      </div>
+    </div>
+
+    <div class="demo">
+      <strong>Prototype:</strong>
+      <span>Payment Service result (card and check):</span>
+      <label><input type="radio" name="cardres" value="ok" checked> approved</label>
+      <label><input type="radio" name="cardres" value="declined"> declined</label>
+      <label><input type="radio" name="cardres" value="down"> no answer (after 10 s)</label>
+      <span>Screen S-05</span>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    var tx = loadTx();
+    if (!tx) {
+      // opened directly: use a small example sale
+      tx = { type: "Sale", lines: [{ id: "1001", name: "Hammer 500 g", price: 12.90, qty: 1 }] };
+    }
+    var totals = computeTotals(tx);
+    var tender = "cash";
+    var authCode = "";
+    var BACK = { "Sale": "sale.html", "Rental": "rental.html", "Rental return": "return-rental.html" };
+
+    document.getElementById("title").textContent = tx.type + " - payment";
+    document.getElementById("back").href = BACK[tx.type] || "sale.html";
+    document.getElementById("cancel-tx").textContent = "Cancel " + tx.type.toLowerCase();
+    document.getElementById("subtotal").textContent = money(totals.subtotal);
+    document.getElementById("tax").textContent = money(totals.tax);
+    document.getElementById("total").textContent = money(totals.total);
+    document.getElementById("tax-warn").classList.toggle("hidden", !taxOffline());
+    if (totals.deposit > 0) {
+      document.getElementById("dep-row").classList.remove("hidden");
+      document.getElementById("deposit").textContent = money(totals.deposit);
+    }
+    if (tx.amountDue) {
+      // UC5 ext. 7b: late fee and tax larger than the deposit (FR-73)
+      document.getElementById("sub-label").textContent = "Late fee and tax not covered by the deposit";
+      document.getElementById("tax-row").classList.add("hidden");
+      document.getElementById("total-label").textContent = "Amount still due";
+    }
+
+    // t = null shows the tenders with none selected (UC1 ext. 9b2b)
+    // Complete is only for cash; card and check finish with Pay by card / Pay by check.
+    function choose(t) {
+      tender = t;
+      ["cash", "card", "check"].forEach(function (x) {
+        document.getElementById("t-" + x).classList.toggle("selected", x === t);
+        document.getElementById("p-" + x).classList.toggle("hidden", x !== t);
+      });
+      document.getElementById("choose-msg").classList.toggle("hidden", t !== null);
+      document.getElementById("complete").classList.toggle("hidden", t !== "cash");
+      if (t !== null) document.getElementById("voided").classList.add("hidden");
+      if (t === "cash") updateCash();
+      if (t === "check") updateCheck();
+    }
+
+    function setAmount(n) {
+      var value = n === 0 ? totals.total : n;
+      document.getElementById("tendered").value = value.toFixed(2).replace(".", ",");
+      updateCash();
+    }
+
+    // BR-06: amount tendered must cover the total, change = tendered - total
+    function updateCash() {
+      var given = parseAmount(document.getElementById("tendered").value);
+      var enough = given >= totals.total - 0.001;
+      var change = enough ? given - totals.total : 0;
+      document.getElementById("change").textContent = money(change);
+      document.getElementById("cash-error").classList.toggle("hidden", enough || given === 0);
+      document.getElementById("complete").disabled = !enough;
+    }
+
+    // FR-12: the check is authorized with the check number and the amount only (DR-18: no ID document)
+    function updateCheck() {
+      var filled = document.getElementById("check-no").value.trim() !== "";
+      document.getElementById("check-authorize").disabled = !filled;
+    }
+
+    // makePayment(amount, tenderType): one request (system_interfaces.md §3.2).
+    // BR-05, FR-10, FR-12: after APPROVED the receipt opens (ui_design.md §5.1).
+    // A retry sends the same transaction ID again (IR-02).
+    function authorize(kind) {
+      document.getElementById("voided").classList.add("hidden");
+      ["wait", "declined", "down"].forEach(function (s) {
+        document.getElementById(kind + "-" + s).classList.add("hidden");
+      });
+      document.getElementById(kind + "-busy").classList.remove("hidden");
+      document.getElementById(kind + "-authorize").disabled = true;
+
+      var result = document.querySelector("input[name=cardres]:checked").value;
+      setTimeout(function () {
+        document.getElementById(kind + "-busy").classList.add("hidden");
+        document.getElementById(kind + "-authorize").disabled = false;
+        if (result === "ok") {
+          authCode = "A" + Math.floor(100000 + Math.random() * 900000);
+          complete();
+        } else {
+          authCode = "";
+          document.getElementById(kind + "-" + result).classList.remove("hidden");
+        }
+      }, 1500);
+    }
+
+    // UC1 ext. 9b2b: the cashier gives up the card; the POS voids the request (IR-15).
+    // The cashier chooses the new tender (cash or check), so none is selected.
+    function otherTender() {
+      document.getElementById("card-down").classList.add("hidden");
+      document.getElementById("card-wait").classList.remove("hidden");
+      choose(null);
+      document.getElementById("voided").classList.remove("hidden");
+    }
+
+    function cancelTx() {
+      clearTx();
+      window.location.href = "menu.html";
+    }
+
+    function complete() {
+      tx.tender = tender;
+      tx.total = totals.total;
+      if (tender === "cash") {
+        tx.paid = parseAmount(document.getElementById("tendered").value);
+        tx.change = tx.paid - totals.total;
+        recordCash(totals.total);
+      } else {
+        recordCash(0);
+      }
+      if (tender === "card") {
+        tx.auth = authCode;
+        tx.last4 = "4821";
+      }
+      if (tender === "check") {
+        tx.checkNo = document.getElementById("check-no").value;
+        tx.auth = authCode;
+      }
+      tx.number = tx.number || nextTxId();
+      tx.date = new Date().toLocaleString("en-GB");
+      tx.taxToCorrect = tx.amountDue ? tx.taxToCorrect : taxOffline();
+      saveTx(tx);
+      window.location.href = "receipt.html";
+    }
+
+    updateCash();
+  </script>
+</body>
+</html>
