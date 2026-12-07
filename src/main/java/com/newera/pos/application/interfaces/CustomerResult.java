@@ -1,8 +1,28 @@
 package com.newera.pos.application.interfaces;
 
+import com.newera.pos.domain.transactions.Customer;
+
 /**
- * CustomerResult: value class used in the signatures of the design classes, not drawn in the diagrams.
- * TODO: fields (see system_interfaces.md and the design sequence diagrams).
+ * Answer about a customer (UC3 step 4). StoreDatabaseSync.findCustomer answers FOUND, NOT_FOUND or NOT_AVAILABLE;
+ * RentalHandler.enterCustomerID answers FOUND (customer accepted), NOT_FOUND (unknown customer, 4a) or OVERDUE (BR-12).
  */
-public final class CustomerResult {
+public record CustomerResult(Status status, Customer customer) {
+
+    public enum Status { FOUND, NOT_FOUND, NOT_AVAILABLE, OVERDUE }
+
+    public static CustomerResult found(Customer customer) {
+        return new CustomerResult(Status.FOUND, customer);
+    }
+
+    public static CustomerResult notFound() {
+        return new CustomerResult(Status.NOT_FOUND, null);
+    }
+
+    public static CustomerResult notAvailable() {
+        return new CustomerResult(Status.NOT_AVAILABLE, null);
+    }
+
+    public static CustomerResult overdue(Customer customer) {
+        return new CustomerResult(Status.OVERDUE, customer);
+    }
 }

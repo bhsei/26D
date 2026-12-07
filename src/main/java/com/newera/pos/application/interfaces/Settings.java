@@ -1,8 +1,11 @@
 package com.newera.pos.application.interfaces;
 
+import java.math.BigDecimal;
+
 /**
- * Settings: value class used in the signatures of the design classes, not drawn in the diagrams.
- * TODO: fields (see system_interfaces.md and the design sequence diagrams).
+ * Settings of the store (data model, table settings), as far as the use cases need them today:
+ * the default tax rate used when the Tax Calculator is not available (IR-05).
+ * TODO (UC4 and others): the other settings, such as the catalog import file.
  */
-public final class Settings {
+public record Settings(BigDecimal defaultTaxRate) {
 }

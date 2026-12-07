@@ -1,0 +1,363 @@
+package com.newera.pos.application;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.newera.pos.application.interfaces.CustomerResult;
+import com.newera.pos.application.interfaces.HoldResult;
+import com.newera.pos.application.interfaces.ItemRepository;
+import com.newera.pos.application.interfaces.RentalsResult;
+import com.newera.pos.application.interfaces.Settings;
+import com.newera.pos.application.interfaces.SettingsRepository;
+import com.newera.pos.application.interfaces.StoreDatabaseSync;
+import com.newera.pos.application.interfaces.TaxCalculator;
+import com.newera.pos.application.interfaces.TaxResult;
+import com.newera.pos.application.interfaces.TransactionRepository;
+import com.newera.pos.domain.catalog.Item;
+import com.newera.pos.domain.catalog.ItemStatus;
+import com.newera.pos.domain.catalog.ProductDescription;
+import com.newera.pos.domain.shared.Money;
+import com.newera.pos.domain.store.CashierSession;
+import com.newera.pos.domain.transactions.Customer;
+import com.newera.pos.domain.transactions.LineTax;
+import com.newera.pos.domain.transactions.Rental;
+import com.newera.pos.domain.transactions.RentalTotals;
+import com.newera.pos.domain.transactions.TaxRequest;
+import java.lang.reflect.Proxy;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.function.Function;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Unit tests of RentalHandler (UC3, contracts 10 to 15 and cancelRental). The storage and the external systems are
+ * fakes (DC-01): a fake answers the methods named in its map and fails on any other call.
+ */
+class RentalHandlerTest {
+
+    static final LocalDate TODAY = LocalDate.of(2026, 12, 8);
+    static final Clock CLOCK = Clock.fixed(TODAY.atStartOfDay().toInstant(ZoneOffset.UTC), ZoneOffset.UTC);
+
+    /** A fake of an interface: the answers by method name; any other method is a test error. */
+    @SuppressWarnings("unchecked")
+    static <T> T fake(Class<T> type, Map<String, Function<Object[], Object>> answers) {
+        return (T) Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] {type}, (proxy, method, args) -> {
+            Function<Object[], Object> answer = answers.get(method.getName());
+            if (answer == null) {
+                throw new UnsupportedOperationException("not expected in this test: " + method.getName());
+            }
+            return answer.apply(args);
+        });
+    }
+
+    /** The session of the tests: it creates the rental of today, as CashierSession.createRental will. */
+    static class FakeSession extends CashierSession {
+        @Override
+        public Rental createRental(String id) {
+            return new Rental(id, TODAY);
+        }
+    }
+
+    static Item drill(String serial, ItemStatus status) {
+        ProductDescription p = new ProductDescription("P-DRILL", "Drill", Money.ofCents(9900), 3, 1, true,
+                Money.ofCents(500), Money.ofCents(2000));
+        return new Item(serial, status, p);
+    }
+
+    /** Everything a handler needs, with the answers of the usual day; a test changes what it needs. */
+    static class Setup {
+        Map<String, Item> itemsBySerial = new HashMap<>();
+        Map<String, Customer> localCustomers = new HashMap<>();
+        Map<String, CustomerResult> remoteCustomers = new HashMap<>();
+        List<Rental> localOpenRentals = new ArrayList<>();
+        HoldResult holdAnswer = HoldResult.HELD;
+        TaxResult taxAnswer;
+        List<String> holds = new ArrayList<>();
+        List<String> removedHolds = new ArrayList<>();
+        List<String> localHolds = new ArrayList<>();
+        List<String> removedLocalHolds = new ArrayList<>();
+        TaxRequest lastTaxRequest;
+
+        RentalHandler handler() {
+            TransactionRepository transactions = fake(TransactionRepository.class, Map.of(
+                    "nextTransactionID", a -> "R01-000001",
+                    "nextCustomerID", a -> "R01-000007",
+                    "findCustomer", a -> Optional.ofNullable(localCustomers.get((String) a[0])),
+                    "findOpenRentalsOfCustomer", a -> localOpenRentals));
+            ItemRepository items = fake(ItemRepository.class, Map.of(
+                    "findItem", a -> Optional.ofNullable(itemsBySerial.get((String) a[0])),
+                    "addLocalHold", a -> { localHolds.add((String) a[0]); return null; },
+                    "removeLocalHold", a -> { removedLocalHolds.add((String) a[0]); return null; }));
+            StoreDatabaseSync sync = fake(StoreDatabaseSync.class, Map.of(
+                    "putHold", a -> { holds.add((String) a[0]); return holdAnswer; },
+                    "removeHold", a -> { removedHolds.add((String) a[0]); return null; },
+                    "findCustomer", a -> remoteCustomers.getOrDefault((String) a[0], CustomerResult.notAvailable()),
+                    "findOpenRentalsOfCustomer", a -> RentalsResult.notAvailable()));
+            TaxCalculator tax = fake(TaxCalculator.class, Map.of(
+                    "calculateTax", a -> { lastTaxRequest = (TaxRequest) a[0]; return taxAnswer; }));
+            SettingsRepository settings = fake(SettingsRepository.class, Map.of(
+                    "current", a -> new Settings(new BigDecimal("0.10"))));
+            return new RentalHandler(new FakeSession(), transactions, items, sync, tax, settings, CLOCK);
+        }
+    }
+
+    @Test
+    void makeNewRentalGivesTheNextTransactionID() {
+        assertEquals("R01-000001", new Setup().handler().makeNewRental());
+    }
+
+    @Test
+    void operationsNeedARentalInProgress() {
+        RentalHandler h = new Setup().handler();
+        assertThrows(IllegalStateException.class, () -> h.enterRentalItem("S1"));
+        assertThrows(IllegalStateException.class, h::endRental);
+    }
+
+    @Test
+    void knownCustomerInTheLocalCopyIsAccepted() {
+        Setup s = new Setup();
+        s.localCustomers.put("C-1", new Customer("C-1"));
+        RentalHandler h = s.handler();
+        h.makeNewRental();
+        CustomerResult r = h.enterCustomerID("C-1");
+        assertEquals(CustomerResult.Status.FOUND, r.status());
+        assertEquals(new Customer("C-1"), r.customer());
+    }
+
+    @Test
+    void customerRegisteredAtAnotherRegisterIsFoundInTheStoreDatabase() {
+        Setup s = new Setup();
+        s.remoteCustomers.put("C-2", CustomerResult.found(new Customer("C-2")));
+        RentalHandler h = s.handler();
+        h.makeNewRental();
+        assertEquals(CustomerResult.Status.FOUND, h.enterCustomerID("C-2").status());
+    }
+
+    @Test
+    void unknownCustomerIsRefusedAlsoWhenTheStoreDatabaseIsNotAvailable() {
+        RentalHandler h = new Setup().handler();
+        h.makeNewRental();
+        assertEquals(CustomerResult.Status.NOT_FOUND, h.enterCustomerID("C-404").status());
+    }
+
+    @Test
+    void customerWithAnOverdueRentalCannotStartANewOne() {
+        Setup s = new Setup();
+        s.localCustomers.put("C-1", new Customer("C-1"));
+        Rental old = new Rental("R01-000000", TODAY.minusDays(5));
+        old.addLine(drill("S0", ItemStatus.RENTED));
+        old.setPeriod(1, 1);
+        s.localOpenRentals.add(old);
+        RentalHandler h = s.handler();
+        h.makeNewRental();
+        assertEquals(CustomerResult.Status.OVERDUE, h.enterCustomerID("C-1").status());
+    }
+
+    @Test
+    void openRentalThatIsNotOverdueIsAccepted() {
+        Setup s = new Setup();
+        s.localCustomers.put("C-1", new Customer("C-1"));
+        Rental open = new Rental("R01-000000", TODAY);
+        open.addLine(drill("S0", ItemStatus.RENTED));
+        open.setPeriod(1, 3);
+        s.localOpenRentals.add(open);
+        RentalHandler h = s.handler();
+        h.makeNewRental();
+        assertEquals(CustomerResult.Status.FOUND, h.enterCustomerID("C-1").status());
+    }
+
+    @Test
+    void registerCustomerGivesTheNextCustomerID() {
+        RentalHandler h = new Setup().handler();
+        h.makeNewRental();
+        assertEquals("R01-000007", h.registerCustomer());
+    }
+
+    @Test
+    void availableItemIsAddedAndHeld() {
+        Setup s = new Setup();
+        s.itemsBySerial.put("S1", drill("S1", ItemStatus.AVAILABLE));
+        RentalHandler h = s.handler();
+        h.makeNewRental();
+        RentalLineResult r = h.enterRentalItem("S1");
+        assertEquals(RentalLineResult.Status.ADDED, r.status());
+        assertEquals(1, r.lineNumber());
+        assertEquals("Drill", r.description());
+        assertEquals(Money.ofCents(500), r.feePerDay());
+        assertEquals(Money.ofCents(2000), r.deposit());
+        assertEquals(List.of("S1"), s.holds);
+    }
+
+    @Test
+    void sameItemTwiceIsRefusedWithoutASecondHold() {
+        Setup s = new Setup();
+        s.itemsBySerial.put("S1", drill("S1", ItemStatus.AVAILABLE));
+        RentalHandler h = s.handler();
+        h.makeNewRental();
+        h.enterRentalItem("S1");
+        assertEquals(RentalLineResult.Status.ALREADY_IN_RENTAL, h.enterRentalItem("S1").status());
+        assertEquals(1, s.holds.size());
+    }
+
+    @Test
+    void unknownSerialNumberIsRefused() {
+        RentalHandler h = new Setup().handler();
+        h.makeNewRental();
+        assertEquals(RentalLineResult.Status.UNKNOWN_ITEM, h.enterRentalItem("nope").status());
+    }
+
+    @Test
+    void itemThatIsRentedOrUnderMaintenanceIsRefusedWithItsStatus() {
+        Setup s = new Setup();
+        s.itemsBySerial.put("S1", drill("S1", ItemStatus.RENTED));
+        s.itemsBySerial.put("S2", drill("S2", ItemStatus.UNDER_MAINTENANCE));
+        RentalHandler h = s.handler();
+        h.makeNewRental();
+        RentalLineResult r1 = h.enterRentalItem("S1");
+        RentalLineResult r2 = h.enterRentalItem("S2");
+        assertEquals(RentalLineResult.Status.ITEM_NOT_AVAILABLE, r1.status());
+        assertEquals(ItemStatus.RENTED, r1.itemStatus());
+        assertEquals(ItemStatus.UNDER_MAINTENANCE, r2.itemStatus());
+        assertTrue(s.holds.isEmpty());
+    }
+
+    @Test
+    void itemHeldAtAnotherRegisterIsRefused() {
+        Setup s = new Setup();
+        s.itemsBySerial.put("S1", drill("S1", ItemStatus.AVAILABLE));
+        s.holdAnswer = HoldResult.HELD_BY_OTHER;
+        RentalHandler h = s.handler();
+        h.makeNewRental();
+        assertEquals(RentalLineResult.Status.ITEM_NOT_AVAILABLE, h.enterRentalItem("S1").status());
+    }
+
+    @Test
+    void storeDatabaseDownRentsFromTheLocalCopyAndKeepsALocalHold() {
+        Setup s = new Setup();
+        s.itemsBySerial.put("S1", drill("S1", ItemStatus.AVAILABLE));
+        s.holdAnswer = HoldResult.NOT_AVAILABLE;
+        RentalHandler h = s.handler();
+        h.makeNewRental();
+        assertTrue(h.enterRentalItem("S1").isOk());
+        assertEquals(List.of("S1"), s.localHolds);
+    }
+
+    @Test
+    void periodOfOneThreeOrSevenDaysGivesFeeDueDateAndDeposit() {
+        Setup s = new Setup();
+        s.itemsBySerial.put("S1", drill("S1", ItemStatus.AVAILABLE));
+        RentalHandler h = s.handler();
+        h.makeNewRental();
+        h.enterRentalItem("S1");
+        RentalLineResult r = h.selectRentalPeriod(1, 3);
+        assertEquals(RentalLineResult.Status.PERIOD_SET, r.status());
+        assertEquals(Money.ofCents(1500), r.rentalFee());
+        assertEquals(TODAY.plusDays(3), r.dueDate());
+        assertEquals(Money.ofCents(2000), r.deposit());
+    }
+
+    @Test
+    void otherPeriodIsRefusedAndAnotherPeriodCanBeChosenAfterwards() {
+        Setup s = new Setup();
+        s.itemsBySerial.put("S1", drill("S1", ItemStatus.AVAILABLE));
+        RentalHandler h = s.handler();
+        h.makeNewRental();
+        h.enterRentalItem("S1");
+        assertEquals(RentalLineResult.Status.INVALID_PERIOD, h.selectRentalPeriod(1, 5).status());
+        assertEquals(RentalLineResult.Status.INVALID_PERIOD, h.selectRentalPeriod(2, 1).status());
+        assertEquals(Money.ofCents(3500), h.selectRentalPeriod(1, 7).rentalFee());
+    }
+
+    @Test
+    void endRentalUsesTheTaxOfTheCalculatorOnTheFeeAndNotOnTheDeposit() {
+        Setup s = new Setup();
+        s.itemsBySerial.put("S1", drill("S1", ItemStatus.AVAILABLE));
+        s.taxAnswer = TaxResult.ok(List.of(new LineTax("P-DRILL", Money.ofCents(150))));
+        RentalHandler h = s.handler();
+        h.makeNewRental();
+        h.enterRentalItem("S1");
+        h.selectRentalPeriod(1, 3);
+        RentalTotals t = h.endRental();
+        assertEquals(Money.ofCents(1500), t.fee());
+        assertEquals(Money.ofCents(150), t.tax());
+        assertEquals(Money.ofCents(2000), t.deposit());
+        assertEquals(Money.ofCents(3650), t.total());
+        assertFalse(t.taxToBeCorrected());
+        assertEquals(TaxRequest.Type.RENTAL, s.lastTaxRequest.type());
+        assertEquals(Money.ofCents(1500), s.lastTaxRequest.lines().get(0).subtotal());
+    }
+
+    @Test
+    void endRentalUsesTheDefaultTaxRateWhenTheCalculatorIsNotAvailable() {
+        Setup s = new Setup();
+        s.itemsBySerial.put("S1", drill("S1", ItemStatus.AVAILABLE));
+        s.taxAnswer = TaxResult.notAvailable();
+        RentalHandler h = s.handler();
+        h.makeNewRental();
+        h.enterRentalItem("S1");
+        h.selectRentalPeriod(1, 3);
+        RentalTotals t = h.endRental();
+        assertEquals(Money.ofCents(150), t.tax());
+        assertEquals(Money.ofCents(3650), t.total());
+        assertTrue(t.taxToBeCorrected());
+    }
+
+    @Test
+    void endRentalNeedsAPeriodForEveryLine() {
+        Setup s = new Setup();
+        s.itemsBySerial.put("S1", drill("S1", ItemStatus.AVAILABLE));
+        s.taxAnswer = TaxResult.ok(List.of());
+        RentalHandler h = s.handler();
+        h.makeNewRental();
+        h.enterRentalItem("S1");
+        assertThrows(IllegalStateException.class, h::endRental);
+    }
+
+    @Test
+    void mainSuccessScenarioOfUC3() {
+        Setup s = new Setup();
+        s.localCustomers.put("C-1", new Customer("C-1"));
+        s.itemsBySerial.put("S1", drill("S1", ItemStatus.AVAILABLE));
+        s.itemsBySerial.put("S2", drill("S2", ItemStatus.AVAILABLE));
+        s.taxAnswer = TaxResult.ok(List.of(new LineTax("P-DRILL", Money.ofCents(50)),
+                new LineTax("P-DRILL", Money.ofCents(150))));
+        RentalHandler h = s.handler();
+
+        assertEquals("R01-000001", h.makeNewRental());
+        assertEquals(CustomerResult.Status.FOUND, h.enterCustomerID("C-1").status());
+        assertTrue(h.enterRentalItem("S1").isOk());
+        assertTrue(h.selectRentalPeriod(1, 1).isOk());
+        assertTrue(h.enterRentalItem("S2").isOk());
+        assertTrue(h.selectRentalPeriod(2, 3).isOk());
+        RentalTotals t = h.endRental();
+
+        assertEquals(Money.ofCents(2000), t.fee());
+        assertEquals(Money.ofCents(200), t.tax());
+        assertEquals(Money.ofCents(4000), t.deposit());
+        assertEquals(Money.ofCents(6200), t.total());
+    }
+
+    @Test
+    void cancelRentalRemovesTheHoldsAndDropsTheRental() {
+        Setup s = new Setup();
+        s.itemsBySerial.put("S1", drill("S1", ItemStatus.AVAILABLE));
+        RentalHandler h = s.handler();
+        h.makeNewRental();
+        h.enterRentalItem("S1");
+        h.cancelRental();
+        assertEquals(List.of("S1"), s.removedHolds);
+        assertEquals(List.of("S1"), s.removedLocalHolds);
+        assertEquals(ItemStatus.AVAILABLE, s.itemsBySerial.get("S1").status());
+        assertThrows(IllegalStateException.class, () -> h.enterRentalItem("S1"));
+    }
+}

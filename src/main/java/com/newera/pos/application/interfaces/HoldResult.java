@@ -1,8 +1,11 @@
 package com.newera.pos.application.interfaces;
 
 /**
- * HoldResult: value class used in the signatures of the design classes, not drawn in the diagrams.
- * TODO: fields (see system_interfaces.md and the design sequence diagrams).
+ * Answer of StoreDatabaseSync.putHold (UC3 step 7): the item is held for this rental, held by another register,
+ * or the store database is not available (the rental goes on from the local copy; a conflict is found later, AD-05).
  */
-public final class HoldResult {
+public enum HoldResult {
+    HELD,
+    HELD_BY_OTHER,
+    NOT_AVAILABLE
 }
