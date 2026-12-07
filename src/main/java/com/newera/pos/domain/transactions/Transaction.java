@@ -20,6 +20,54 @@ public abstract class Transaction {
     private boolean isComplete;
     private boolean taxToBeCorrected;
 
+    public String getReceiptNumber() {
+        return receiptNumber;
+    }
+
+    public Money getSubtotal() {
+        return subtotal;
+    }
+
+    public Money getTax() {
+        return tax;
+    }
+
+    public Money getTotal() {
+        return total;
+    }
+
+    public boolean isComplete() {
+        return isComplete;
+    }
+
+    public boolean isTaxToBeCorrected() {
+        return taxToBeCorrected;
+    }
+
+    protected void setReceiptNumber(String receiptNumber) {
+        this.receiptNumber = receiptNumber;
+    }
+
+    protected void setSubtotal(Money subtotal) {
+        this.subtotal = subtotal;
+    }
+
+    protected void setTax(Money tax) {
+        this.tax = tax;
+    }
+
+    protected void setTotal(Money total) {
+        this.total = total;
+    }
+
+    protected void setComplete(boolean complete) {
+        this.isComplete = complete;
+    }
+
+    protected void setTaxToBeCorrected(boolean taxToBeCorrected) {
+        this.taxToBeCorrected = taxToBeCorrected;
+    }
+
     public PayCheck canBePaid(Money amount, TenderType tender) {
         throw new UnsupportedOperationException("TODO: Transaction.canBePaid");
     }

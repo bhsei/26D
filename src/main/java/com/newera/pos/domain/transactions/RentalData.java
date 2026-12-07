@@ -1,8 +1,7 @@
 package com.newera.pos.domain.transactions;
 
-/**
- * RentalData: value class used in the signatures of the design classes, not drawn in the diagrams.
- * TODO: fields (see system_interfaces.md and the design sequence diagrams).
- */
-public final class RentalData {
+import com.newera.pos.domain.shared.Money;
+
+/** The rental data of a rentable product: name, fee per day and deposit (read by UC3 when an item is entered). */
+public record RentalData(String itemID, String name, Money feePerDay, Money deposit) {
 }

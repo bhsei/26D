@@ -8,16 +8,32 @@ public class Item {
 
     private String serialNumber;
     private ItemStatus status;
+    private ProductDescription description;
+
+    public Item(String serialNumber, ItemStatus status, ProductDescription description) {
+        this.serialNumber = serialNumber;
+        this.status = status;
+        this.description = description;
+    }
+
+    public String getSerialNumber() {
+        return serialNumber;
+    }
 
     public ItemStatus status() {
-        throw new UnsupportedOperationException("TODO: Item.status");
+        return status;
     }
 
     public void markReturned(ItemCondition condition) {
         throw new UnsupportedOperationException("TODO: Item.markReturned");
     }
 
+    /** The item is rented out when the payment of its rental is done (UC3). */
+    public void markRented() {
+        status = ItemStatus.RENTED;
+    }
+
     public ProductDescription description() {
-        throw new UnsupportedOperationException("TODO: Item.description");
+        return description;
     }
 }

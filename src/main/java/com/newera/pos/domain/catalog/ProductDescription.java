@@ -18,6 +18,18 @@ public class ProductDescription {
     private Money rentalFeePerDay;
     private Money deposit;
 
+    public ProductDescription(String itemID, String name, Money price, int stockLevel, int reorderThreshold,
+                              boolean isRentable, Money rentalFeePerDay, Money deposit) {
+        this.itemID = itemID;
+        this.name = name;
+        this.price = price;
+        this.stockLevel = stockLevel;
+        this.reorderThreshold = reorderThreshold;
+        this.isRentable = isRentable;
+        this.rentalFeePerDay = rentalFeePerDay;
+        this.deposit = deposit;
+    }
+
     public Money getPrice() {
         throw new UnsupportedOperationException("TODO: ProductDescription.getPrice");
     }
@@ -35,6 +47,9 @@ public class ProductDescription {
     }
 
     public RentalData rentalData() {
-        throw new UnsupportedOperationException("TODO: ProductDescription.rentalData");
+        if (!isRentable) {
+            throw new IllegalStateException("The product " + itemID + " is not rentable");
+        }
+        return new RentalData(itemID, name, rentalFeePerDay, deposit);
     }
 }

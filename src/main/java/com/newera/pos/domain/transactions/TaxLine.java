@@ -1,8 +1,7 @@
 package com.newera.pos.domain.transactions;
 
-/**
- * TaxLine: value class used in the signatures of the design classes, not drawn in the diagrams.
- * TODO: fields (see system_interfaces.md and the design sequence diagrams).
- */
-public final class TaxLine {
+import com.newera.pos.domain.shared.Money;
+
+/** One line sent to the tax calculator: the product and the rental fee of the line (the deposit is not taxed, BR-10). */
+public record TaxLine(String itemID, Money rentalFee) {
 }

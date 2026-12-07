@@ -1,8 +1,7 @@
 package com.newera.pos.domain.transactions;
 
-/**
- * RentalTotals: value class used in the signatures of the design classes, not drawn in the diagrams.
- * TODO: fields (see system_interfaces.md and the design sequence diagrams).
- */
-public final class RentalTotals {
+import com.newera.pos.domain.shared.Money;
+
+/** Totals of a completed rental: total = fee + tax + deposit (contract 15, BR-10). */
+public record RentalTotals(Money fee, Money tax, Money deposit, Money total, boolean taxToBeCorrected) {
 }

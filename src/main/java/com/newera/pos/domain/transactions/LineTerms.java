@@ -1,8 +1,15 @@
 package com.newera.pos.domain.transactions;
 
+import com.newera.pos.domain.shared.Money;
+import java.time.LocalDate;
+
 /**
- * LineTerms: value class used in the signatures of the design classes, not drawn in the diagrams.
- * TODO: fields (see system_interfaces.md and the design sequence diagrams).
+ * Terms of one rental line after the period is chosen: fee, due date and deposit (contract 14, BR-15).
+ * {@code valid} is false when the period is not one of the allowed ones (1, 3 or 7 days).
  */
-public final class LineTerms {
+public record LineTerms(boolean valid, int days, Money rentalFee, LocalDate dueDate, Money deposit) {
+
+    public static LineTerms invalid() {
+        return new LineTerms(false, 0, Money.ZERO, null, Money.ZERO);
+    }
 }
