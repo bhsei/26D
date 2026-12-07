@@ -1,8 +1,9 @@
 package com.newera.pos.application.interfaces;
 
+import com.newera.pos.domain.shared.Money;
+
 /**
- * RefundRequest: value class used in the signatures of the design classes, not drawn in the diagrams.
- * TODO: fields (see system_interfaces.md and the design sequence diagrams).
+ * RefundRequest: refund request to the Payment Service (system_interfaces.md §4.1, IR-03).
+ * The payment reference is the one of the original payment (DR-19); there is no card number.
  */
-public final class RefundRequest {
-}
+public record RefundRequest(String transactionID, String paymentReference, Money amount) { }
