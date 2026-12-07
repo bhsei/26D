@@ -107,3 +107,15 @@ Team: D · Project: NewEra POS / Role: Quality and Requirements
 **Hours:** 8
 **Problems:** Aligning Contract 9 with Alfonso's new `refund_status` table (moving approval data from the Refund row) while ensuring all state-changing operations had their own contract numbers.
 **Next:** Prepare for the W13 final design milestone freeze and the final presentation.
+
+### W13
+**What I did:** 
+- Configured the local environment with JDK 17 and Maven to compile and run the project.
+- Implemented the UC4 code (Start Up and cashier session) based on the DSDs and Contracts 16-21 and 29. This included domain classes (Employee, CashierSession, Register, Store), handlers (SessionHandler, ManagerHandler, ManagerApproval), and result classes.
+- Wrote 89 unit tests for UC4, achieving full coverage of the main success scenario and business rules.
+- Ran `mvn test` locally, confirming that all 172 tests in the project (including other teammates' code) pass successfully.
+- Updated the Test Plan v0.1.1 with UC4 test cases and marked them as 'Pass'.
+- Raised an Issue regarding a mismatch between Contract 29 (`findSessionToReview`) and the `SessionLookup` enum in the skeleton.
+**Hours:** 9
+**Problems:** Setting up Java and Maven on Windows required fixing environment variables. Also, adapting the code to the existing skeleton required some assumptions (documented in the Issue).
+**Next:** Implement alternative flows and error handling for UC4 in W14, and start integration tests.
