@@ -83,7 +83,7 @@ class RentalTest {
         Rental r = rentalWithTwoLines();
         r.setPeriod(1, 3);
         r.setPeriod(2, 1);
-        r.setTax(List.of(new LineTax("P-DRILL", Money.ofCents(150)), new LineTax("P-DRILL", Money.ofCents(50))));
+        r.setTax(List.of(new LineTax(1, Money.ofCents(150)), new LineTax(2, Money.ofCents(50))));
         RentalTotals t = r.complete();
         assertEquals(Money.ofCents(2000), t.fee());
         assertEquals(Money.ofCents(200), t.tax());

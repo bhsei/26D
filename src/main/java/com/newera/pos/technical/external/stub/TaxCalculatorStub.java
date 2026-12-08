@@ -32,8 +32,9 @@ public class TaxCalculatorStub extends SimulatedSystem implements TaxCalculator 
     public TaxResult calculateTax(TaxRequest request) {
         simulateNetwork();
         List<LineTax> taxPerLine = new ArrayList<>();
-        for (TaxRequest.Line line : request.lines()) {
-            taxPerLine.add(new LineTax(line.itemID(), line.subtotal().times(rate)));
+        List<TaxRequest.Line> lines = request.lines();
+        for (int i = 0; i < lines.size(); i++) {
+            taxPerLine.add(new LineTax(i + 1, lines.get(i).subtotal().times(rate)));
         }
         return TaxResult.ok(taxPerLine);
     }

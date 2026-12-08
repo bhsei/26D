@@ -26,7 +26,7 @@ class TaxCalculatorStubTest {
         TaxResult result = new TaxCalculatorStub().calculateTax(sale);
 
         assertEquals(TaxResult.Status.OK, result.status());
-        assertEquals(List.of(new LineTax("P-1001", Money.ofCents(742)), new LineTax("P-1002", Money.ofCents(285))),
+        assertEquals(List.of(new LineTax(1, Money.ofCents(742)), new LineTax(2, Money.ofCents(285))),
                 result.taxPerLine());
         assertEquals(Money.ofCents(1027), result.totalTax());
     }
@@ -38,6 +38,17 @@ class TaxCalculatorStubTest {
                 List.of(new TaxRequest.Line("KY-0001", 1, Money.ofCents(7500))));
 
         assertEquals(Money.ofCents(619), new TaxCalculatorStub().calculateTax(rental).totalTax());
+    }
+
+    @Test
+    void numbersTheLinesSoTheSameItemOnTwoLinesKeepsTwoTaxes() {
+        TaxRequest sale = new TaxRequest("T1", TaxRequest.Type.SALE, DATE, List.of(
+                new TaxRequest.Line("P-1001", 1, Money.ofCents(8999)),
+                new TaxRequest.Line("P-1001", 1, Money.ofCents(7999))));
+
+        List<LineTax> taxPerLine = new TaxCalculatorStub().calculateTax(sale).taxPerLine();
+
+        assertEquals(List.of(1, 2), taxPerLine.stream().map(LineTax::lineNumber).toList());
     }
 
     @Test

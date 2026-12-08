@@ -282,7 +282,7 @@ class RentalHandlerTest {
     void endRentalUsesTheTaxOfTheCalculatorOnTheFeeAndNotOnTheDeposit() {
         Setup s = new Setup();
         s.itemsBySerial.put("S1", drill("S1", ItemStatus.AVAILABLE));
-        s.taxAnswer = TaxResult.ok(List.of(new LineTax("P-DRILL", Money.ofCents(150))));
+        s.taxAnswer = TaxResult.ok(List.of(new LineTax(1, Money.ofCents(150))));
         RentalHandler h = s.handler();
         h.makeNewRental();
         h.enterRentalItem("S1");
@@ -329,8 +329,8 @@ class RentalHandlerTest {
         s.localCustomers.put("C-1", new Customer("C-1"));
         s.itemsBySerial.put("S1", drill("S1", ItemStatus.AVAILABLE));
         s.itemsBySerial.put("S2", drill("S2", ItemStatus.AVAILABLE));
-        s.taxAnswer = TaxResult.ok(List.of(new LineTax("P-DRILL", Money.ofCents(50)),
-                new LineTax("P-DRILL", Money.ofCents(150))));
+        s.taxAnswer = TaxResult.ok(List.of(new LineTax(1, Money.ofCents(50)),
+                new LineTax(2, Money.ofCents(150))));
         RentalHandler h = s.handler();
 
         assertEquals("R01-000001", h.makeNewRental());
