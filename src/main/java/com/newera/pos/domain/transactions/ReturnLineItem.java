@@ -16,6 +16,7 @@ public class ReturnLineItem {
     private final int quantity;
     private final ItemCondition condition;
     private final Money refundAmount;
+    private int lineNumber;
 
     public ReturnLineItem(SaleLineItem saleLine, int quantity, ItemCondition condition) {
         this.saleLine = Objects.requireNonNull(saleLine, "saleLine");
@@ -25,6 +26,15 @@ public class ReturnLineItem {
         }
         this.quantity = quantity;
         this.refundAmount = saleLine.refundValue(quantity);
+    }
+
+    /** The number of the line in the return, starting at 1; set by the Return that creates the line. */
+    public int getLineNumber() {
+        return lineNumber;
+    }
+
+    void setLineNumber(int lineNumber) {
+        this.lineNumber = lineNumber;
     }
 
     public SaleLineItem getSaleLine() {
