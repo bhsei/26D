@@ -4,7 +4,9 @@ import com.newera.pos.domain.catalog.ItemCondition;
 import com.newera.pos.domain.payments.Payment;
 import com.newera.pos.domain.payments.Refund;
 import com.newera.pos.domain.payments.RefundOutcome;
+import com.newera.pos.domain.payments.RefundState;
 import com.newera.pos.domain.shared.Money;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -46,6 +48,7 @@ public class Return extends Transaction {
     private Sale sale;
     private final List<ReturnLineItem> lines = new ArrayList<>();
     private int lastLineNumber;
+    private Refund refund;
 
     /** A new return of the session, not complete; nothing is saved before it is confirmed (Contract 5). */
     public Return(String transactionID) {
@@ -127,15 +130,74 @@ public class Return extends Transaction {
         }
     }
 
+    /** The refund of this return, or null before confirmReturn. */
     public Refund refund() {
-        throw new UnsupportedOperationException("TODO: Return.refund");
+        return refund;
     }
 
+    /**
+     * Creator: the return records its refund, in the tender of the original payment (Contract 8). A new call replaces
+     * the refund (a confirmation that needed an approval is made again).
+     */
     public Refund addRefund(RefundOutcome outcome) {
-        throw new UnsupportedOperationException("TODO: Return.addRefund");
+        Payment original = originalPayment();
+        if (original == null) {
+            throw new IllegalStateException("the original sale has no payment");
+        }
+        refund = new Refund(original.tender(), refundTotal, outcome.state(), outcome.reference());
+        return refund;
     }
 
+    /** The date and time of the return, set when it is confirmed. */
+    @Override
+    public void setDateTime(Instant dateTime) {
+        super.setDateTime(dateTime);
+    }
+
+    /**
+     * Contract 8: the return is complete. The resellable items go back to stock, the totals are the sums of the
+     * lines (price, tax and refund as in the sale), and the record for the Accounting System is created.
+     */
     public AccountingRecord complete() {
-        throw new UnsupportedOperationException("TODO: Return.complete");
+        if (lines.isEmpty()) {
+            throw new IllegalStateException("a return needs at least one line");
+        }
+        Money price = Money.ZERO;
+        Money tax = Money.ZERO;
+        for (ReturnLineItem l : lines) {
+            l.restock();
+            price = price.plus(l.refundPrice());
+            tax = tax.plus(l.refundTax());
+        }
+        setSubtotal(price);
+        setTax(tax);
+        setTotal(refundTotal);
+        setTaxToBeCorrected(sale.isTaxToBeCorrected());
+        setComplete(true);
+        return createAccountingRecord();
+    }
+
+    /** The record of a return: the tender is the one of the refund (the return has no payment). */
+    @Override
+    public AccountingRecord createAccountingRecord() {
+        return new AccountingRecord(transactionID(), transactionType(), getDateTime(), getSubtotal(), getTax(),
+                getTotal(), isTaxToBeCorrected(), refund == null ? null : refund.getTender(), null);
+    }
+
+    /** The cash given back from the drawer: the refund when it was paid in cash. */
+    @Override
+    public Money cashRefunded() {
+        return refund != null && refund.getState() == RefundState.CASH_PAID ? refund.getAmount() : Money.ZERO;
+    }
+
+    @Override
+    protected List<Receipt.Line> receiptLines() {
+        List<Receipt.Line> result = new ArrayList<>();
+        for (ReturnLineItem l : lines) {
+            SaleLineItem sl = l.getSaleLine();
+            result.add(new Receipt.Line(sl.getProduct().getName(), l.getQuantity(), sl.getUnitPrice(),
+                    l.refundPrice()));
+        }
+        return result;
     }
 }

@@ -2,6 +2,8 @@ package com.newera.pos.domain.transactions;
 
 import com.newera.pos.domain.catalog.ItemCondition;
 import com.newera.pos.domain.shared.Money;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.Objects;
 
 /**
@@ -59,7 +61,22 @@ public class ReturnLineItem {
         return condition == ItemCondition.RESELLABLE || condition == ItemCondition.UNDAMAGED;
     }
 
+    /** The part of the refund that is tax: the tax of the sale line, shared out over its units (FR-27, Q8). */
+    public Money refundTax() {
+        BigDecimal share = BigDecimal.valueOf(quantity).divide(BigDecimal.valueOf(saleLine.getQuantity()), 10,
+                RoundingMode.HALF_UP);
+        return saleLine.getTax().times(share);
+    }
+
+    /** The part of the refund that is the price, before tax. */
+    public Money refundPrice() {
+        return refundAmount.minus(refundTax());
+    }
+
+    /** A resellable item goes back to stock; the stock of a damaged item does not change (FR-23). */
     public void restock() {
-        throw new UnsupportedOperationException("TODO: ReturnLineItem.restock (needs the product of the SaleLineItem)");
+        if (isResellable()) {
+            saleLine.getProduct().increaseStock(quantity);
+        }
     }
 }
