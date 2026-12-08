@@ -1,8 +1,9 @@
 package com.newera.pos.application;
 
+import com.newera.pos.domain.payments.TenderType;
+
 /**
- * TenderStatus: value class used in the signatures of the design classes, not drawn in the diagrams.
- * TODO: fields (see system_interfaces.md and the design sequence diagrams).
+ * TenderStatus: one tender of the configuration and whether it can be used now (getAvailableTenders, AD-08).
+ * A card shown as not available can still be retried by the cashier (system_interfaces.md §3.2).
  */
-public final class TenderStatus {
-}
+public record TenderStatus(TenderType tender, boolean available) { }
