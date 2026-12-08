@@ -119,8 +119,11 @@ public class CashierSession {
         throw new UnsupportedOperationException("TODO: CashierSession.createSale");
     }
 
+    /** Contract 5: a new return linked to this session (UC2). */
     public Return createReturn(String id) {
-        throw new UnsupportedOperationException("TODO: CashierSession.createReturn");
+        Return r = new Return(id);
+        addTransaction(r);
+        return r;
     }
 
     public Rental createRental(String id) {

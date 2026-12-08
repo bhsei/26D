@@ -1,5 +1,6 @@
 package com.newera.pos.application;
 
+import com.newera.pos.application.interfaces.TransactionRepository;
 import com.newera.pos.domain.catalog.ItemCondition;
 import com.newera.pos.domain.payments.RefundOutcome;
 import com.newera.pos.domain.shared.Money;
@@ -12,11 +13,23 @@ import com.newera.pos.domain.transactions.Return;
  */
 public class ReturnHandler {
 
-    private CashierSession session;
+    private final CashierSession session;
+    private final TransactionRepository transactions;
     private Return ret;
 
+    public ReturnHandler(CashierSession session, TransactionRepository transactions) {
+        this.session = session;
+        this.transactions = transactions;
+    }
+
+    /** Contract 5: a new return of this session; nothing is saved before it is confirmed. */
     public String makeNewReturn() {
-        throw new UnsupportedOperationException("TODO: ReturnHandler.makeNewReturn");
+        if (!session.isOpen()) {
+            throw new IllegalStateException("A return can only be made inside an open cashier session (FR-20)");
+        }
+        String id = transactions.nextTransactionID();
+        ret = session.createReturn(id);
+        return id;
     }
 
     public SaleView findSale(String receiptNumber) {
@@ -43,7 +56,15 @@ public class ReturnHandler {
         throw new UnsupportedOperationException("TODO: ReturnHandler.checkRefundStatus");
     }
 
+    /** Contract 36: the return and its lines are discarded; stock, sale and refund are not changed (FR-24). */
     public void cancelReturn() {
-        throw new UnsupportedOperationException("TODO: ReturnHandler.cancelReturn");
+        if (ret == null) {
+            throw new IllegalStateException("No return is active");
+        }
+        if (ret.isComplete()) {
+            throw new IllegalStateException("A confirmed return cannot be cancelled");
+        }
+        session.removeTransaction(ret);
+        ret = null;
     }
 }

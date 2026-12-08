@@ -15,6 +15,16 @@ public class Return extends Transaction {
 
     private Money refundTotal;
     private Map<Integer, Integer> returnedQuantities;
+    private final String transactionID;
+
+    /** A new return of the session; nothing is saved before it is confirmed (Contract 5). */
+    public Return(String transactionID) {
+        this.transactionID = transactionID;
+    }
+
+    public String transactionID() {
+        return transactionID;
+    }
 
     public void setSale(Sale sale, Map<Integer, Integer> returnedQuantities) {
         throw new UnsupportedOperationException("TODO: Return.setSale");
