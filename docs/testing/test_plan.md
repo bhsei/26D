@@ -7,6 +7,7 @@ Team D · Software Engineering · BUAA · Increment 3 (Implementation and test)
 | 0.1 | 2026-12-07 | Yasmine Chkoundali, Josué | First draft: scope, test levels, tools, test case template, traceability of the FR and NFR to the test levels, schedule |
 | 0.1.1 | 2026-12-08 | Josué | Test cases of UC4 (section 5.1) and traceability of UC4 (section 6.4) |
 | 0.1.2 | 2026-12-08 | Alfonso | Unit test cases of UC1 (section 5.2) |
+| 0.1.3 | 2026-12-08 | Yasmine | Unit test cases of UC2 (section 5.3) and traceability of UC2 (section 6.5); the example of section 5 is renumbered TC-UC2-40 |
 
 > **Status: v0.1 (W13).** This is the first version of the plan. The list of test cases per requirement (section 6.2) is completed in v0.2 (W14); the results go into the test report (W15).
 
@@ -85,7 +86,7 @@ Example (UC2, Contract 9):
 
 | Field | Content |
 |---|---|
-| ID | TC-UC2-09 |
+| ID | TC-UC2-40 |
 | Title | The manager approves a cash refund after a declined card refund |
 | Requirements | FR-25, FR-26, NFR-07, NFR-08 |
 | Level | Integration |
@@ -346,6 +347,66 @@ Owner: Alfonso. The unit cases below are in the tests of the W13 code (the case 
 | TC-UC1-22 | A line is removed; a new price needs a store manager with the right PIN | FR-05, FR-06, BR-04 | `SaleHandlerTest` | Pass |
 | TC-UC1-23 | Cancel a sale that is not paid: no stock change, nothing saved | Contract 33, FR-07 | `SaleHandlerTest` | Pass |
 
+### 5.3 Test cases of UC2 Handle Returns (Yasmine)
+
+Owner: Yasmine. The unit cases below are in the tests of the W13 code (the case number is in the comment above the test method). They use fakes for the repositories, the store database, the cash drawer and the printer (DC-01), and the real `Sale` of UC1 for the domain tests. Contracts 5, 6, 7, 8 (cash refund), 36 and 37 and the extensions 4a, 5a and 6a are covered. The card refund and its status check (Contracts 8 and 30, extensions 9b), the approval of a cash refund (Contract 9) and the integration and acceptance cases are planned for W14 (TC-UC2-40 and the following).
+
+#### 5.3.1 Unit cases (level: unit)
+
+| ID | Title and expected result | Requirements | Test class | Status |
+|---|---|---|---|---|
+| TC-UC2-01 | The refund of a return line is the value given by the sale line (price and tax of the sale) | FR-23 | `ReturnLineItemTest` | Pass |
+| TC-UC2-02 | A damaged item is refunded in the same way; only the stock differs | FR-23 | `ReturnLineItemTest` | Pass |
+| TC-UC2-03 | `RESELLABLE` and `UNDAMAGED` are resellable; `DAMAGED` is not | FR-23 | `ReturnLineItemTest` | Pass |
+| TC-UC2-04 | The quantity of a return line must be a whole number larger than 0 | FR-22 | `ReturnLineItemTest` | Pass |
+| TC-UC2-05 | The quantity already returned of a line is known; 0 for a line never returned | FR-21 | `QuantitiesResultTest` | Pass |
+| TC-UC2-06 | The store database does not answer: no quantity is known (NOT_AVAILABLE) | FR-21, review #70 E-2 | `QuantitiesResultTest` | Pass |
+| TC-UC2-07 | `findSale` shows the quantity left to return of each line | FR-21 | `ReturnResultsTest` | Pass |
+| TC-UC2-08 | No sale, sale too old or sale not available: no lines and no tender | FR-21, BR-07 | `ReturnResultsTest` | Pass |
+| TC-UC2-09 | An added return line gives the refund value, the refund total and the tender of the sale | FR-22 | `ReturnResultsTest` | Pass |
+| TC-UC2-10 | 6a: an item not in the sale, or too large a quantity, adds no line | FR-22 | `ReturnResultsTest` | Pass |
+| TC-UC2-11 | Contract 5: a new return has the next transaction ID, belongs to the open session and is not complete | FR-20, Contract 5 | `ReturnHandlerTest` | Pass |
+| TC-UC2-12 | Contract 36: a return that is not confirmed is removed from the session; stock and sale do not change | FR-24, Contract 36 | `ReturnHandlerTest` | Pass |
+| TC-UC2-13 | Nothing to cancel when no return is active | FR-24 | `ReturnHandlerTest` | Pass |
+| TC-UC2-14 | A sale of today and a sale of 30 days ago can be returned | BR-07 | `SaleRefundPeriodTest` | Pass |
+| TC-UC2-15 | 5a: a sale of 31 days ago is older than the refund period | BR-07 | `SaleRefundPeriodTest` | Pass |
+| TC-UC2-16 | A new return is not complete and has a refund total of 0 | Contract 5 | `ReturnTest` | Pass |
+| TC-UC2-17 | A line is refunded at the price and tax of the sale; the refund total is the sum of the lines | FR-22, FR-23 | `ReturnTest` | Pass |
+| TC-UC2-18 | 6a: an item that is not in the sale is refused | FR-22 | `ReturnTest` | Pass |
+| TC-UC2-19 | 6a: the quantity cannot be larger than bought minus already returned minus already entered | FR-22 | `ReturnTest` | Pass |
+| TC-UC2-20 | A sale line that was returned in full cannot be returned again (no refund twice) | FR-22, BR-07 | `ReturnTest` | Pass |
+| TC-UC2-21 | Contract 37: a removed line gives the new refund total and its quantity can be entered again | FR-22, Contract 37 | `ReturnTest` | Pass |
+| TC-UC2-22 | No line can be added before the sale is found | Contract 6 | `ReturnTest` | Pass |
+| TC-UC2-23 | Contract 6: the sale of this register is read locally; the quantity already returned is the larger of this register and the other registers | FR-21, Contract 6 | `ReturnHandlerTest` | Pass |
+| TC-UC2-24 | The sale of another register is asked to the store database | FR-21 | `ReturnHandlerTest` | Pass |
+| TC-UC2-25 | 4a: no sale with this receipt number | FR-21 | `ReturnHandlerTest` | Pass |
+| TC-UC2-26 | The sale is at another register and the store database does not answer: the return is refused (SALE_NOT_AVAILABLE) | FR-21, review #70 E-2 | `ReturnHandlerTest` | Pass |
+| TC-UC2-27 | The quantities returned at the other registers are not known: the return is refused and no line can be entered | FR-21, review #70 E-2 | `ReturnHandlerTest` | Pass |
+| TC-UC2-28 | 5a: a sale older than 30 days is refused | BR-07 | `ReturnHandlerTest` | Pass |
+| TC-UC2-29 | Contract 7: a return line gives its refund value and the refund total | FR-22, FR-23, Contract 7 | `ReturnHandlerTest` | Pass |
+| TC-UC2-30 | 6a: an item not in the sale or too many items add no line; the quantity left is given | FR-22, Contract 7 | `ReturnHandlerTest` | Pass |
+| TC-UC2-31 | Contract 37: removing a line gives the new refund total | FR-22, Contract 37 | `ReturnHandlerTest` | Pass |
+| TC-UC2-32 | A refund keeps its amount, tender, state and reference | FR-25, FR-26 | `RefundTest` | Pass |
+| TC-UC2-33 | The state of a pending card refund changes when the Payment Service answers | FR-77 | `RefundTest` | Pass |
+| TC-UC2-34 | Only a failed card refund or a check needs a store manager; the other outcomes can be saved | FR-25 | `RefundTest` | Pass |
+| TC-UC2-35 | A cash refund opens the drawer for the employee with the reason `CASH_REFUND`; a drawer that does not open does not stop the refund | FR-25, IR-14 | `CashRefundTest` | Pass |
+| TC-UC2-36 | Main success scenario with a cash sale: the refund is paid in cash, the return is saved once with its Accounting record, the stock goes back for the resellable item only, the receipt is printed | FR-20 to FR-29, Contract 8 | `ReturnHandlerTest` | Pass |
+| TC-UC2-37 | A printer that fails does not undo the return | FR-29, IR-13 | `ReturnHandlerTest` | Pass |
+| TC-UC2-38 | A return without a line cannot be confirmed | FR-22, Contract 8 | `ReturnHandlerTest` | Pass |
+| TC-UC2-39 | A refund that needs a store manager pays nothing and saves nothing; the stock does not change | FR-25, Contract 8 | `ReturnHandlerTest` | Pass |
+
+#### 5.3.2 Cases planned for W14 (not written yet)
+
+| ID | Title and expected result | Requirements | Level |
+|---|---|---|---|
+| TC-UC2-40 | The manager approves a cash refund after a declined card refund (example of section 5) | FR-25, Contract 9 | Integration |
+| TC-UC2-41 | Card refund approved: the Payment Service gets the transaction ID and the payment reference, never the card number | FR-26, IR-03, NFR-11 | Unit |
+| TC-UC2-42 | 9b2a: card refund declined (confirmed failure): `NEEDS_APPROVAL`, nothing is paid or saved | FR-25, FR-26 | Unit |
+| TC-UC2-43 | 9b2b: no answer or `PROCESSING`: the return is saved with the refund `PENDING`, nothing is paid | FR-26, FR-77 | Unit |
+| TC-UC2-44 | `checkRefundStatus`: `APPROVED` gives `CARD_REFUNDED`, a confirmed failure gives `NEEDS_APPROVAL`, `PROCESSING` stays `PENDING` | FR-77, Contract 30 | Unit |
+| TC-UC2-45 | 9c: the sale was paid by check: the refund needs a store manager | FR-25 | Unit |
+| TC-UC2-46 | Acceptance: the return of a sale paid in cash and of a sale paid by card, through the API with the simulators | AC of UC2 | Acceptance |
+
 ## 6. Traceability
 
 ### 6.1 Rules
@@ -460,6 +521,24 @@ Every FR of UC4 (FR-40 to FR-49, FR-60 to FR-63, FR-74, FR-75) has at least one 
 | Close session 3a closing cash not valid | TC-UC4-41 |
 | Close session 4a difference up to 5.00 | TC-UC4-44, 65 |
 | Close session 4b difference above 5.00, review | TC-UC4-45, 66, 50 to 57, 106 |
+
+### 6.5 Traceability of UC2 (Yasmine)
+
+Every FR of UC2 (FR-20 to FR-29) has at least one case. FR-26 (card refund) and the approval of FR-25 are covered at unit level only for the types they use (TC-UC2-32 to TC-UC2-34); the cases of the card refund and of Contract 9 are planned for W14 (section 5.3.2). FR-28 (sending to the Accounting System) is covered up to the creation of the record and its saving with the return (TC-UC2-36); the sending is tested with the `AccountingSender`. FR-29 is covered without the receipt number of the original sale: the `Receipt` has no field for it yet (to be decided with Alfonso).
+
+| Requirement | Test cases |
+|---|---|
+| FR-20 | TC-UC2-11, TC-UC2-16 |
+| FR-21 | TC-UC2-05, TC-UC2-06, TC-UC2-07, TC-UC2-08, TC-UC2-23, TC-UC2-24, TC-UC2-25, TC-UC2-26, TC-UC2-27, TC-UC2-28 |
+| FR-22 | TC-UC2-04, TC-UC2-09, TC-UC2-10, TC-UC2-17, TC-UC2-18, TC-UC2-19, TC-UC2-20, TC-UC2-21, TC-UC2-29, TC-UC2-30, TC-UC2-31, TC-UC2-38 |
+| FR-23 | TC-UC2-01, TC-UC2-02, TC-UC2-03, TC-UC2-17, TC-UC2-29, TC-UC2-36 |
+| FR-24 | TC-UC2-12, TC-UC2-13 |
+| FR-25 | TC-UC2-32, TC-UC2-34, TC-UC2-35, TC-UC2-36, TC-UC2-39; TC-UC2-40, TC-UC2-42, TC-UC2-45 (W14) |
+| FR-26 | TC-UC2-32; TC-UC2-41, TC-UC2-42, TC-UC2-43 (W14) |
+| FR-27 | TC-UC2-36 |
+| FR-28 | TC-UC2-36 |
+| FR-29 | TC-UC2-36, TC-UC2-37 |
+| FR-77 (pending refunds) | TC-UC2-33; TC-UC2-43, TC-UC2-44 (W14) |
 
 ## 7. Test data
 
