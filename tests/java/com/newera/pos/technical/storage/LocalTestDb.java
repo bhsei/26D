@@ -6,7 +6,7 @@ final class LocalTestDb {
     private LocalTestDb() {
     }
 
-    /** Schema and the test data of one small store: register R1, three products, one open session, one sale, one rental. */
+    /** Schema and the test data of one small store: register R01, three products, one open session, one sale, one rental. */
     static SqliteDatabase withTestData() {
         SqliteDatabase db = SqliteDatabase.inMemory();
         db.createSchema();
@@ -14,11 +14,11 @@ final class LocalTestDb {
         return db;
     }
 
-    /** Schema only, with the register R1 known. */
+    /** Schema only, with the register R01 known. */
     static SqliteDatabase empty() {
         SqliteDatabase db = SqliteDatabase.inMemory();
         db.createSchema();
-        db.ensureRegister("R1");
+        db.ensureRegister("R01");
         return db;
     }
 

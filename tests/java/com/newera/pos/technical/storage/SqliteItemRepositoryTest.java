@@ -80,10 +80,10 @@ class SqliteItemRepositoryTest {
     @Test
     void keepsTheLocalHoldsAndRemovesThem() {
         assertEquals(1, items.localHolds().size());
-        items.addLocalHold("KY-0002", "R1-T0003");
+        items.addLocalHold("KY-0002", "R01-000003");
         List<LocalHold> holds = items.localHolds();
         assertEquals(2, holds.size());
-        assertTrue(holds.stream().anyMatch(h -> h.serialNumber().equals("KY-0002") && h.transactionID().equals("R1-T0003")
+        assertTrue(holds.stream().anyMatch(h -> h.serialNumber().equals("KY-0002") && h.transactionID().equals("R01-000003")
                 && h.heldSince() != null));
         items.removeLocalHold("KY-0002");
         items.removeLocalHold("KY-0001");
@@ -92,14 +92,14 @@ class SqliteItemRepositoryTest {
 
     @Test
     void aSecondHoldOnTheSameItemReplacesTheFirst() {
-        items.addLocalHold("KY-0001", "R1-T0009");
-        assertEquals("R1-T0009", items.localHolds().get(0).transactionID());
+        items.addLocalHold("KY-0001", "R01-000009");
+        assertEquals("R01-000009", items.localHolds().get(0).transactionID());
         assertEquals(1, items.localHolds().size());
     }
 
     @Test
     void aHoldOnAnUnknownItemIsRefused() {
-        assertThrows(StorageException.class, () -> items.addLocalHold("KY-9999", "R1-T0009"));
+        assertThrows(StorageException.class, () -> items.addLocalHold("KY-9999", "R01-000009"));
         assertFalse(items.localHolds().isEmpty());
     }
 }

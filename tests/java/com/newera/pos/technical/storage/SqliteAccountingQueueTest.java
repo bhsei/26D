@@ -37,14 +37,14 @@ class SqliteAccountingQueueTest {
     private void saveTransaction(String id) {
         db.inTransaction(c -> SqliteDatabase.update(c,
                 "INSERT INTO pos_transaction (transaction_id, type, session_id, created_at, subtotal_cents, tax_cents, total_cents,"
-                        + " is_complete, tax_to_correct) VALUES (?, 'SALE', 'R1-S0001', '2026-12-03T10:00:00Z', 1000, 83, 1083, 1, 1)",
+                        + " is_complete, tax_to_correct) VALUES (?, 'SALE', 'R01-S0001', '2026-12-03T10:00:00Z', 1000, 83, 1083, 1, 1)",
                 id));
     }
 
     @Test
     void theFirstRecordIsTheOneWithTheLowestSequenceNumber() {
         QueuedRecord first = queue.takeFirst().orElseThrow();
-        assertEquals("R1-T0001", first.record().getTransactionID());
+        assertEquals("R01-000001", first.record().getTransactionID());
         assertEquals(Money.ofCents(13476), first.record().getTotal());
         assertEquals(TenderType.CASH, first.record().getTender());
         assertEquals(RecordStatus.WAITING, first.status());
@@ -61,14 +61,14 @@ class SqliteAccountingQueueTest {
 
     @Test
     void addsARecordAfterTheOthersAndKeepsAllItsFields() {
-        saveTransaction("R1-T0003");
-        AccountingRecord added = record("R1-T0003", "AUTH \"42\"\\x");
+        saveTransaction("R01-000003");
+        AccountingRecord added = record("R01-000003", "AUTH \"42\"\\x");
         queue.add(added);
         assertNotNull(added.getQueuedAt());
         queue.delete(queue.takeFirst().orElseThrow().seq());
         queue.delete(queue.takeFirst().orElseThrow().seq());
         AccountingRecord read = queue.takeFirst().orElseThrow().record();
-        assertEquals("R1-T0003", read.getTransactionID());
+        assertEquals("R01-000003", read.getTransactionID());
         assertEquals("SALE", read.getType());
         assertEquals(Instant.parse("2026-12-03T10:00:00Z"), read.getDateTime());
         assertEquals(Money.ofCents(1000), read.getSubtotal());
@@ -81,20 +81,20 @@ class SqliteAccountingQueueTest {
 
     @Test
     void aTransactionHasOnlyOneRecord() {
-        assertThrows(Exception.class, () -> queue.add(record("R1-T0001", null)));
+        assertThrows(Exception.class, () -> queue.add(record("R01-000001", null)));
         assertEquals(2, queue.status().waiting());
     }
 
     @Test
     void aRecordOfAnUnknownTransactionIsRefused() {
-        assertThrows(Exception.class, () -> queue.add(record("R1-T7777", null)));
+        assertThrows(Exception.class, () -> queue.add(record("R01-007777", null)));
     }
 
     @Test
     void deleteRemovesTheRecordAfterRECEIVED() {
         long seq = queue.takeFirst().orElseThrow().seq();
         queue.delete(seq);
-        assertEquals("R1-T0002", queue.takeFirst().orElseThrow().record().getTransactionID());
+        assertEquals("R01-000002", queue.takeFirst().orElseThrow().record().getTransactionID());
     }
 
     @Test
@@ -116,11 +116,11 @@ class SqliteAccountingQueueTest {
         assertEquals(RecordStatus.REJECTED, first.status());
         assertEquals("tax code unknown", first.rejectedReason());
         assertEquals(RecordStatus.REJECTED, first.record().getStatus());
-        assertEquals("R1-T0001", first.record().getTransactionID());
+        assertEquals("R01-000001", first.record().getTransactionID());
         QueueStatus status = queue.status();
         assertTrue(status.firstRejected());
         assertEquals("tax code unknown", status.rejectedReason());
-        assertEquals("R1-T0001", status.firstTransactionID());
+        assertEquals("R01-000001", status.firstTransactionID());
         assertEquals(2, status.waiting());
     }
 
@@ -133,25 +133,25 @@ class SqliteAccountingQueueTest {
     void resendKeepsThePlaceAuditsTheCorrectionAndSetsTheRecordWaitingAgain() {
         long seq = queue.takeFirst().orElseThrow().seq();
         queue.markFailedAttempt(seq, "tax code unknown");
-        queue.resend("R1-T0001", "E-200", "tax code corrected by the accountant");
+        queue.resend("R01-000001", "E-200", "tax code corrected by the accountant");
         QueuedRecord first = queue.takeFirst().orElseThrow();
         assertEquals(seq, first.seq());
         assertEquals(RecordStatus.WAITING, first.status());
         assertEquals(0, first.attempts());
         assertNull(first.rejectedReason());
         assertFalse(queue.status().firstRejected());
-        assertEquals("E-200", LocalTestDb.text(db, "SELECT corrected_by FROM accounting_correction WHERE transaction_id = 'R1-T0001'"));
+        assertEquals("E-200", LocalTestDb.text(db, "SELECT corrected_by FROM accounting_correction WHERE transaction_id = 'R01-000001'"));
         assertEquals("tax code unknown", LocalTestDb.text(db,
-                "SELECT rejected_reason FROM accounting_correction WHERE transaction_id = 'R1-T0001'"));
-        assertTrue(LocalTestDb.text(db, "SELECT old_payload FROM accounting_correction").contains("R1-T0001"));
+                "SELECT rejected_reason FROM accounting_correction WHERE transaction_id = 'R01-000001'"));
+        assertTrue(LocalTestDb.text(db, "SELECT old_payload FROM accounting_correction").contains("R01-000001"));
     }
 
     @Test
     void onlyTheRefusedFirstRecordCanBeSentAgain() {
-        assertThrows(IllegalStateException.class, () -> queue.resend("R1-T0001", "E-200", "not refused"));
+        assertThrows(IllegalStateException.class, () -> queue.resend("R01-000001", "E-200", "not refused"));
         long seq = queue.takeFirst().orElseThrow().seq();
         queue.markFailedAttempt(seq, "refused");
-        assertThrows(IllegalStateException.class, () -> queue.resend("R1-T0002", "E-200", "not the first"));
+        assertThrows(IllegalStateException.class, () -> queue.resend("R01-000002", "E-200", "not the first"));
         assertEquals(0, LocalTestDb.count(db, "SELECT count(*) FROM accounting_correction"));
     }
 
@@ -161,7 +161,7 @@ class SqliteAccountingQueueTest {
         assertEquals(2, status.waiting());
         assertEquals(Instant.parse("2026-12-03T08:15:31Z"), status.oldestQueuedAt());
         assertFalse(status.firstRejected());
-        assertEquals("R1-T0001", status.firstTransactionID());
+        assertEquals("R01-000001", status.firstTransactionID());
     }
 
     @Test

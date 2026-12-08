@@ -21,7 +21,7 @@ class SqliteEmployeeListTest {
     @BeforeEach
     void setUp() {
         db = LocalTestDb.withTestData();
-        list = new SqliteEmployeeList(db, "R1");
+        list = new SqliteEmployeeList(db, "R01");
     }
 
     @Test
@@ -45,7 +45,7 @@ class SqliteEmployeeListTest {
 
     @Test
     void thereIsNoLastUpdateBeforeTheFirstCopy() {
-        assertTrue(new SqliteEmployeeList(LocalTestDb.empty(), "R1").lastUpdate().isEmpty());
+        assertTrue(new SqliteEmployeeList(LocalTestDb.empty(), "R01").lastUpdate().isEmpty());
     }
 
     @Test
