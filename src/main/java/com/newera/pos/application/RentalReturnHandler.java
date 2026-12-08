@@ -84,8 +84,8 @@ public class RentalReturnHandler {
     }
 
     /**
-     * Contract 23: the code is a rental receipt number or the serial number of a rented item. A rental of another
-     * register is asked to the store database, which keeps a read-only copy in the local database (AD-05).
+     * Contract 23: the code is a rental receipt number or the serial number of a rented item. The local database is
+     * asked first; a rental of another register comes from the store database (AD-05).
      */
     public FindRentalResult findRental(String code) {
         requireRentalReturn();
@@ -101,7 +101,7 @@ public class RentalReturnHandler {
                     return FindRentalResult.of(FindRentalResult.Status.RENTAL_NOT_AVAILABLE);
                 }
                 if (remote.status() == TransactionResult.Status.FOUND) {
-                    found = transactions.find(code);
+                    found = Optional.ofNullable(remote.transaction());
                 }
             }
             // a sale or a return has the same answer as 5a
@@ -114,7 +114,7 @@ public class RentalReturnHandler {
                     return FindRentalResult.of(FindRentalResult.Status.RENTAL_NOT_AVAILABLE);
                 }
                 if (remote.status() == RentalResult.Status.FOUND) {
-                    rental = transactions.findOpenRentalOfItem(code);
+                    rental = Optional.ofNullable(remote.rental());
                 }
             }
         }

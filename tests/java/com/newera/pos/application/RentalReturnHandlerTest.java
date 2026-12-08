@@ -101,12 +101,7 @@ class RentalReturnHandlerTest {
                     return null;
                 }));
         StoreDatabaseSync sync = fake(StoreDatabaseSync.class, Map.of(
-                "findOpenRentalOfItem", args -> {
-                    if (storeAnswer.status() == RentalResult.Status.FOUND) {
-                        localRental = Optional.of(storeAnswer.rental()); // the read-only copy (AD-05)
-                    }
-                    return storeAnswer;
-                },
+                "findOpenRentalOfItem", args -> storeAnswer,
                 "findTransaction", args -> storeAnswer.status() == RentalResult.Status.NOT_AVAILABLE
                         ? TransactionResult.notAvailable() : TransactionResult.notFound()));
         TaxCalculator tax = fake(TaxCalculator.class, Map.of("calculateTax", args -> taxAnswer));
