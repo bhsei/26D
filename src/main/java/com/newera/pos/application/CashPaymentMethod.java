@@ -46,7 +46,8 @@ public class CashPaymentMethod implements PaymentMethod {
 
     @Override
     public RefundOutcome refund(Payment original, Money amount, String employeeID) {
-        throw new UnsupportedOperationException("TODO: CashPaymentMethod.refund");
+        DrawerStatus drawerStatus = drawer.open(DrawerReason.CASH_REFUND, employeeID);
+        return RefundOutcome.cashPaid(drawerStatus == DrawerStatus.OPENED);
     }
 
     /** Nothing to undo: a cash payment never waits for an external system. */
