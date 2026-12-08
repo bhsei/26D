@@ -135,10 +135,11 @@ public class CashierSession {
         return rental;
     }
 
+    /** Contract 22 (Creator): a new rental return of this session. */
     public RentalReturn createRentalReturn(String id) {
-        RentalReturn rentalReturn = new RentalReturn(id, Instant.now());
-        addTransaction(rentalReturn);
-        return rentalReturn;
+        RentalReturn rr = new RentalReturn(id, Instant.now());
+        addTransaction(rr);
+        return rr;
     }
 
     /** The session knows the transaction (DCD: CashierSession "1" --> "*" Transaction). */

@@ -1,8 +1,10 @@
 package com.newera.pos.domain.payments;
 
+import com.newera.pos.domain.shared.Money;
+
 /**
- * RefundData: value class used in the signatures of the design classes, not drawn in the diagrams.
- * TODO: fields (see system_interfaces.md and the design sequence diagrams).
+ * RefundData: answer of {@code RentalReturn.calculateRefund()} (Contract 26, dsd_uc5_record_condition): the refund of
+ * the deposit, the amount still due when the late fee and its tax are larger than the deposit (7b), and the amount
+ * of the deposit kept by the store (BR-10).
  */
-public final class RefundData {
-}
+public record RefundData(Money refundTotal, Money amountDue, Money amountKept) { }
