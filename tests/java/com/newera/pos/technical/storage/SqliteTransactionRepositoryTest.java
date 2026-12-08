@@ -423,7 +423,7 @@ class SqliteTransactionRepositoryTest {
 
     @Test
     void aRentalReturnCannotBeSavedBeforeTheClassIsWritten() {
-        Transaction notSupported = new com.newera.pos.domain.transactions.RentalReturn() {
+        Transaction notSupported = new com.newera.pos.domain.transactions.RentalReturn("R01-000099", java.time.Instant.parse("2026-12-08T10:00:00Z")) {
             @Override
             public boolean isComplete() {
                 return true;
