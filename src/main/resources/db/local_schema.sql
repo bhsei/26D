@@ -2,6 +2,7 @@
 -- Generated from assets/data_model.puml (data model v1.1, W13); 21 tables: 'both' and 'local only' (data_model.md §4).
 -- Booleans are INTEGER 0/1, timestamps are ISO-8601 UTC text, money is whole cents (DR-17).
 -- The connection must run: PRAGMA foreign_keys = ON;
+-- Three relations to the original of a return or a rental return are enforced only in the store database: the original can be of another register.
 
 CREATE TABLE register (
     register_id TEXT NOT NULL,
@@ -77,7 +78,6 @@ CREATE TABLE pos_transaction (
     PRIMARY KEY (transaction_id),
     FOREIGN KEY (session_id) REFERENCES cashier_session (session_id),
     FOREIGN KEY (customer_id) REFERENCES customer (customer_id),
-    FOREIGN KEY (original_transaction_id) REFERENCES pos_transaction (transaction_id),
     FOREIGN KEY (corrects_transaction_id) REFERENCES pos_transaction (transaction_id),
     CHECK (type IN ('SALE','RETURN','RENTAL','RENTAL_RETURN'))
 );
@@ -106,8 +106,7 @@ CREATE TABLE return_line (
     refund_cents INTEGER NOT NULL CHECK (refund_cents >= 0),
     refund_tax_cents INTEGER NOT NULL CHECK (refund_tax_cents >= 0),
     PRIMARY KEY (transaction_id, line_no),
-    FOREIGN KEY (transaction_id) REFERENCES pos_transaction (transaction_id),
-    FOREIGN KEY (original_transaction_id, original_line_no) REFERENCES sale_line (transaction_id, line_no)
+    FOREIGN KEY (transaction_id) REFERENCES pos_transaction (transaction_id)
 );
 
 CREATE TABLE rental_line (
@@ -141,7 +140,6 @@ CREATE TABLE rental_return_line (
     confirmed_by TEXT,
     PRIMARY KEY (transaction_id, line_no),
     FOREIGN KEY (transaction_id) REFERENCES pos_transaction (transaction_id),
-    FOREIGN KEY (rental_transaction_id, rental_line_no) REFERENCES rental_line (transaction_id, line_no),
     UNIQUE (rental_transaction_id, rental_line_no)
 );
 
