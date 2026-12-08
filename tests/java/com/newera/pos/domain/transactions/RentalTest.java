@@ -125,11 +125,20 @@ class RentalTest {
     }
 
     @Test
-    void setItemsRentedMarksEveryItemRentedAndTheRentalPaid() {
-        Rental r = rentalWithTwoLines();
+    void rentalHasItsIDAndDateAsReceiptNumberAndDateTime() {
+        Rental r = new Rental("T-1", TODAY);
+        assertEquals("T-1", r.transactionID());
+        assertEquals("T-1", r.getReceiptNumber());
+        assertEquals(TODAY, r.rentalDate());
+        assertEquals(Money.ZERO, r.getSubtotal());
+        assertFalse(r.isComplete());
         assertFalse(r.isPaid());
+    }
+
+    @Test
+    void setItemsRentedMarksEveryItemRented() {
+        Rental r = rentalWithTwoLines();
         r.setItemsRented();
-        assertTrue(r.isPaid());
         for (RentalLineItem l : r.lines()) {
             assertEquals(ItemStatus.RENTED, l.item().status());
         }

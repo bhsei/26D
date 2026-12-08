@@ -3,6 +3,8 @@ package com.newera.pos.application;
 import com.newera.pos.application.interfaces.CustomerResult;
 import com.newera.pos.application.interfaces.HoldResult;
 import com.newera.pos.application.interfaces.ItemRepository;
+import com.newera.pos.application.interfaces.PrinterStatus;
+import com.newera.pos.application.interfaces.ReceiptPrinter;
 import com.newera.pos.application.interfaces.RentalsResult;
 import com.newera.pos.application.interfaces.SettingsRepository;
 import com.newera.pos.application.interfaces.StoreDatabaseSync;
@@ -11,10 +13,13 @@ import com.newera.pos.application.interfaces.TaxResult;
 import com.newera.pos.application.interfaces.TransactionRepository;
 import com.newera.pos.domain.catalog.Item;
 import com.newera.pos.domain.catalog.ItemStatus;
+import com.newera.pos.domain.payments.PayCheck;
 import com.newera.pos.domain.payments.TenderType;
 import com.newera.pos.domain.shared.Money;
 import com.newera.pos.domain.store.CashierSession;
+import com.newera.pos.domain.transactions.AccountingRecord;
 import com.newera.pos.domain.transactions.Customer;
+import com.newera.pos.domain.transactions.Receipt;
 import com.newera.pos.domain.transactions.LineTerms;
 import com.newera.pos.domain.transactions.Rental;
 import com.newera.pos.domain.transactions.RentalData;
@@ -41,18 +46,23 @@ public class RentalHandler {
     private final StoreDatabaseSync sync;
     private final TaxCalculator taxCalculator;
     private final SettingsRepository settings;
+    private final PaymentMethods paymentMethods;
+    private final ReceiptPrinter printer;
     private final Clock clock;
     private Rental rental;
+    private PaymentMethod waitingMethod;
 
     public RentalHandler(CashierSession session, TransactionRepository transactions, ItemRepository items,
                          StoreDatabaseSync sync, TaxCalculator taxCalculator, SettingsRepository settings,
-                         Clock clock) {
+                         PaymentMethods paymentMethods, ReceiptPrinter printer, Clock clock) {
         this.session = session;
         this.transactions = transactions;
         this.items = items;
         this.sync = sync;
         this.taxCalculator = taxCalculator;
         this.settings = settings;
+        this.paymentMethods = paymentMethods;
+        this.printer = printer;
         this.clock = clock;
     }
 
@@ -158,22 +168,60 @@ public class RentalHandler {
         return rental.complete();
     }
 
-    /** Payment of the rental: not written yet, it needs PaymentMethods and Transaction.canBePaid (UC1 and payments). */
+    /**
+     * Contract 4 for a rental (dsd_uc3_pay_rental): the total includes the deposit; one tender per rental (BR-18).
+     * APPROVED: the items become Rented, the rental and its Accounting record are saved in one database transaction
+     * and the receipt is printed. After DECLINED, NOT_AVAILABLE or CARD_NOT_READ nothing is saved and the rental
+     * stays open. When a card got no answer and the cashier chooses another tender, giveUp voids the card first.
+     */
     public PaymentOutcome makePayment(Money amount, TenderType tender) {
-        throw new UnsupportedOperationException("TODO: RentalHandler.makePayment");
+        requireRental();
+        PayCheck check = rental.canBePaid(amount, tender);
+        if (check != PayCheck.OK) {
+            return PaymentOutcome.refused(check);
+        }
+        PaymentMethod method = paymentMethods.get(tender);
+        if (waitingMethod != null && waitingMethod != method) {
+            waitingMethod.giveUp(rental);
+            waitingMethod = null;
+        }
+        PaymentOutcome outcome = method.pay(rental, amount);
+        if (outcome.status() == PaymentOutcome.Status.NOT_AVAILABLE) {
+            waitingMethod = method;
+        }
+        if (!outcome.isApproved()) {
+            return outcome;
+        }
+        waitingMethod = null;
+        rental.setItemsRented();
+        AccountingRecord record = rental.createAccountingRecord();
+        transactions.saveCompleted(rental, record);
+        Receipt receipt = rental.getReceipt();
+        PrinterStatus printed = printer.print(receipt);
+        String receiptNumber = rental.getReceiptNumber();
+        rental = null;
+        return outcome.withReceipt(receiptNumber, printed);
     }
 
     /**
      * Cancels the rental: the holds are removed and the rental is dropped; it was never saved and the item
-     * status does not change (FR-36). The voiding of an unknown card payment (giveUp) comes with the payment.
+     * status does not change (FR-36). A card payment that got no answer is voided first (giveUp, IR-15).
      */
     public void cancelRental() {
         requireRental();
+        if (rental.isPaid()) {
+            throw new IllegalStateException("The rental " + rental.transactionID() + " is already paid");
+        }
+        if (waitingMethod != null) {
+            waitingMethod.giveUp(rental);
+            waitingMethod = null;
+        }
         for (RentalLineItem line : rental.lines()) {
             String serial = line.item().getSerialNumber();
             sync.removeHold(serial, rental.transactionID());
             items.removeLocalHold(serial);
         }
+        session.removeTransaction(rental);
         rental = null;
     }
 

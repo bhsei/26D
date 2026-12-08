@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.newera.pos.application.interfaces.CustomerResult;
+import com.newera.pos.application.interfaces.DrawerStatus;
+import com.newera.pos.application.interfaces.PrinterStatus;
 import com.newera.pos.application.interfaces.HoldResult;
 import com.newera.pos.application.interfaces.ItemRepository;
 import com.newera.pos.application.interfaces.RentalsResult;
@@ -19,7 +21,15 @@ import com.newera.pos.domain.catalog.Item;
 import com.newera.pos.domain.catalog.ItemStatus;
 import com.newera.pos.domain.catalog.ProductDescription;
 import com.newera.pos.domain.shared.Money;
+import com.newera.pos.domain.payments.Payment;
+import com.newera.pos.domain.payments.RefundOutcome;
+import com.newera.pos.domain.payments.TenderType;
 import com.newera.pos.domain.store.CashierSession;
+import com.newera.pos.domain.store.Employee;
+import com.newera.pos.domain.store.EmployeeRole;
+import com.newera.pos.domain.transactions.AccountingRecord;
+import com.newera.pos.domain.transactions.Receipt;
+import com.newera.pos.domain.transactions.Transaction;
 import com.newera.pos.domain.transactions.Customer;
 import com.newera.pos.domain.transactions.LineTax;
 import com.newera.pos.domain.transactions.Rental;
@@ -60,14 +70,6 @@ class RentalHandlerTest {
         });
     }
 
-    /** The session of the tests: it creates the rental of today, as CashierSession.createRental will. */
-    static class FakeSession extends CashierSession {
-        @Override
-        public Rental createRental(String id) {
-            return new Rental(id, TODAY);
-        }
-    }
-
     static Item drill(String serial, ItemStatus status) {
         ProductDescription p = new ProductDescription("P-DRILL", "Drill", Money.ofCents(9900), 3, 1, true,
                 Money.ofCents(500), Money.ofCents(2000));
@@ -87,13 +89,20 @@ class RentalHandlerTest {
         List<String> localHolds = new ArrayList<>();
         List<String> removedLocalHolds = new ArrayList<>();
         TaxRequest lastTaxRequest;
+        List<Transaction> saved = new ArrayList<>();
+        List<AccountingRecord> records = new ArrayList<>();
+        List<Receipt> printed = new ArrayList<>();
+        List<PaymentMethod> extraMethods = new ArrayList<>();
+        CashierSession session = new CashierSession("S1", new Employee("C7", "Carlos", EmployeeRole.CASHIER, true),
+                CLOCK.instant(), Money.ofCents(10000));
 
         RentalHandler handler() {
             TransactionRepository transactions = fake(TransactionRepository.class, Map.of(
                     "nextTransactionID", a -> "R01-000001",
                     "nextCustomerID", a -> "R01-000007",
                     "findCustomer", a -> Optional.ofNullable(localCustomers.get((String) a[0])),
-                    "findOpenRentalsOfCustomer", a -> localOpenRentals));
+                    "findOpenRentalsOfCustomer", a -> localOpenRentals,
+                    "saveCompleted", a -> { saved.add((Transaction) a[0]); records.add((AccountingRecord) a[1]); return null; }));
             ItemRepository items = fake(ItemRepository.class, Map.of(
                     "findItem", a -> Optional.ofNullable(itemsBySerial.get((String) a[0])),
                     "addLocalHold", a -> { localHolds.add((String) a[0]); return null; },
@@ -107,8 +116,126 @@ class RentalHandlerTest {
                     "calculateTax", a -> { lastTaxRequest = (TaxRequest) a[0]; return taxAnswer; }));
             SettingsRepository settings = fake(SettingsRepository.class, Map.of(
                     "current", a -> new Settings(new BigDecimal("0.10"))));
-            return new RentalHandler(new FakeSession(), transactions, items, sync, tax, settings, CLOCK);
+            List<PaymentMethod> methods = new ArrayList<>(List.of(
+                    new CashPaymentMethod((reason, employeeID) -> DrawerStatus.OPENED, () -> "C7", CLOCK)));
+            methods.addAll(extraMethods);
+            return new RentalHandler(session, transactions, items, sync, tax, settings, new PaymentMethods(methods),
+                    receipt -> { printed.add(receipt); return PrinterStatus.READY; }, CLOCK);
         }
+    }
+
+    /** A card method with scripted answers: it records the rentals it was asked to give up. */
+    static class ScriptedCard implements PaymentMethod {
+        PaymentOutcome answer;
+        final List<Transaction> givenUp = new ArrayList<>();
+
+        ScriptedCard(PaymentOutcome answer) {
+            this.answer = answer;
+        }
+
+        @Override
+        public TenderType tenderType() {
+            return TenderType.CREDIT_CARD;
+        }
+
+        @Override
+        public PaymentOutcome pay(Transaction t, Money amount) {
+            return answer;
+        }
+
+        @Override
+        public RefundOutcome refund(Payment original, Money amount, String employeeID) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void giveUp(Transaction t) {
+            givenUp.add(t);
+        }
+    }
+
+    /** A rental of one drill for 3 days that is ended: fee 15.00, tax 1.50, deposit 20.00, total 36.50. */
+    static RentalHandler endedRental(Setup s) {
+        s.itemsBySerial.put("S1", drill("S1", ItemStatus.AVAILABLE));
+        s.taxAnswer = TaxResult.ok(List.of(new LineTax(1, Money.ofCents(150))));
+        RentalHandler h = s.handler();
+        h.makeNewRental();
+        h.enterRentalItem("S1");
+        h.selectRentalPeriod(1, 3);
+        h.endRental();
+        return h;
+    }
+
+    @Test
+    void cashPaymentRentsTheItemsSavesTheRentalAndPrintsTheReceipt() {
+        Setup s = new Setup();
+        RentalHandler h = endedRental(s);
+        PaymentOutcome out = h.makePayment(Money.ofCents(4000), TenderType.CASH);
+        assertTrue(out.isApproved());
+        assertEquals(Money.ofCents(350), out.changeDue());
+        assertEquals("R01-000001", out.receiptNumber());
+        assertEquals(PrinterStatus.READY, out.printerStatus());
+        assertEquals(ItemStatus.RENTED, s.itemsBySerial.get("S1").status());
+        assertEquals(1, s.saved.size());
+        assertEquals("RENTAL", s.records.get(0).getType());
+        assertEquals(Money.ofCents(3650), s.records.get(0).getTotal());
+        Receipt r = s.printed.get(0);
+        assertEquals(Money.ofCents(3650), r.getTotal());
+        assertEquals(2, r.getLines().size());
+        assertTrue(r.getLines().get(0).description().contains("serial S1"));
+        assertEquals(Money.ofCents(2000), r.getLines().get(1).subtotal());
+    }
+
+    @Test
+    void paymentIsRefusedBeforeTheRentalIsEndedAndForAWrongAmount() {
+        Setup s = new Setup();
+        s.itemsBySerial.put("S1", drill("S1", ItemStatus.AVAILABLE));
+        RentalHandler h = s.handler();
+        h.makeNewRental();
+        h.enterRentalItem("S1");
+        h.selectRentalPeriod(1, 1);
+        assertEquals(PaymentOutcome.Status.REFUSED, h.makePayment(Money.ofCents(5000), TenderType.CASH).status());
+        s.taxAnswer = TaxResult.notAvailable();
+        h.endRental();
+        assertEquals(PaymentOutcome.Status.REFUSED, h.makePayment(Money.ofCents(100), TenderType.CASH).status());
+        assertTrue(s.saved.isEmpty());
+        assertEquals(ItemStatus.AVAILABLE, s.itemsBySerial.get("S1").status());
+    }
+
+    @Test
+    void declinedCardKeepsTheRentalOpenAndSavesNothing() {
+        Setup s = new Setup();
+        s.extraMethods.add(new ScriptedCard(PaymentOutcome.declined("insufficient funds")));
+        RentalHandler h = endedRental(s);
+        PaymentOutcome out = h.makePayment(Money.ofCents(3650), TenderType.CREDIT_CARD);
+        assertEquals(PaymentOutcome.Status.DECLINED, out.status());
+        assertTrue(s.saved.isEmpty());
+        assertEquals(ItemStatus.AVAILABLE, s.itemsBySerial.get("S1").status());
+        assertTrue(h.makePayment(Money.ofCents(4000), TenderType.CASH).isApproved());
+    }
+
+    @Test
+    void cardWithoutAnAnswerIsVoidedBeforeAnotherTenderIsUsed() {
+        Setup s = new Setup();
+        ScriptedCard card = new ScriptedCard(PaymentOutcome.notAvailable());
+        s.extraMethods.add(card);
+        RentalHandler h = endedRental(s);
+        assertEquals(PaymentOutcome.Status.NOT_AVAILABLE, h.makePayment(Money.ofCents(3650), TenderType.CREDIT_CARD).status());
+        assertTrue(card.givenUp.isEmpty());
+        assertTrue(h.makePayment(Money.ofCents(3650), TenderType.CASH).isApproved());
+        assertEquals(1, card.givenUp.size());
+    }
+
+    @Test
+    void cancelAfterACardWithoutAnAnswerVoidsTheCard() {
+        Setup s = new Setup();
+        ScriptedCard card = new ScriptedCard(PaymentOutcome.notAvailable());
+        s.extraMethods.add(card);
+        RentalHandler h = endedRental(s);
+        h.makePayment(Money.ofCents(3650), TenderType.CREDIT_CARD);
+        h.cancelRental();
+        assertEquals(1, card.givenUp.size());
+        assertEquals(List.of("S1"), s.removedHolds);
     }
 
     @Test

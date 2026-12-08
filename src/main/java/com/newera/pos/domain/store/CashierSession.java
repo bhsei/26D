@@ -130,7 +130,9 @@ public class CashierSession {
     }
 
     public Rental createRental(String id) {
-        throw new UnsupportedOperationException("TODO: CashierSession.createRental");
+        Rental rental = new Rental(id, Instant.now());
+        addTransaction(rental);
+        return rental;
     }
 
     public RentalReturn createRentalReturn(String id) {

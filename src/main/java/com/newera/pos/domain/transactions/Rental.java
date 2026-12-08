@@ -4,7 +4,9 @@ import com.newera.pos.domain.catalog.Item;
 import com.newera.pos.domain.payments.Payment;
 import java.math.BigDecimal;
 import com.newera.pos.domain.shared.Money;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -15,19 +17,27 @@ import java.util.List;
  */
 public class Rental extends Transaction {
 
-    private final String transactionID;
-    private LocalDate rentalDate;
+    private final LocalDate rentalDate;
     private boolean isPaid;
     private Customer customer;
     private final List<RentalLineItem> lines = new ArrayList<>();
 
-    public Rental(String transactionID, LocalDate rentalDate) {
-        this.transactionID = transactionID;
-        this.rentalDate = rentalDate;
+    /** Contract 10: a new rental that is not complete; the rental date is the day of dateTime (UTC). */
+    public Rental(String id, Instant dateTime) {
+        this(id, LocalDate.ofInstant(dateTime, ZoneOffset.UTC), dateTime);
     }
 
-    public String transactionID() {
-        return transactionID;
+    /** The rental of a day at 00:00 UTC (used by the tests). */
+    public Rental(String id, LocalDate rentalDate) {
+        this(id, rentalDate, rentalDate.atStartOfDay(ZoneOffset.UTC).toInstant());
+    }
+
+    private Rental(String id, LocalDate rentalDate, Instant dateTime) {
+        this.rentalDate = rentalDate;
+        setReceiptNumber(id);
+        setDateTime(dateTime);
+        setSubtotal(Money.ZERO);
+        setComplete(false);
     }
 
     public LocalDate rentalDate() {
@@ -116,12 +126,30 @@ public class Rental extends Transaction {
         return new RentalTotals(fee, getTax(), deposit, getTotal(), isTaxToBeCorrected());
     }
 
-    /** Payment done: the items are rented out and the rental is paid. */
+    /** Payment done: every item is rented out (BR-11), as reduceStock() for a sale. */
     public void setItemsRented() {
         for (RentalLineItem l : lines) {
             l.item().markRented();
         }
+    }
+
+    @Override
+    protected void paid() {
         isPaid = true;
+    }
+
+    /** Receipt lines (FR-39): each item with its serial number, period and due date, then the deposit (not taxed). */
+    @Override
+    protected List<Receipt.Line> receiptLines() {
+        List<Receipt.Line> result = new ArrayList<>();
+        for (RentalLineItem l : lines) {
+            RentalData data = l.item().description().rentalData();
+            result.add(new Receipt.Line(data.name() + " (serial " + l.item().getSerialNumber() + "), "
+                    + l.rentalPeriodDays() + " d, due " + l.dueDate(), 1, l.rentalFee(), l.rentalFee()));
+        }
+        Money deposit = totalDeposit();
+        result.add(new Receipt.Line("Deposit (not taxed)", 1, deposit, deposit));
+        return result;
     }
 
     private Money totalFee() {
