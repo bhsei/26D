@@ -30,20 +30,35 @@ public class ProductDescription {
         this.deposit = deposit;
     }
 
+    public String getItemID() {
+        return itemID;
+    }
+
+    public String getName() {
+        return name;
+    }
+
     public Money getPrice() {
-        throw new UnsupportedOperationException("TODO: ProductDescription.getPrice");
+        return price;
     }
 
     public int getStockLevel() {
-        throw new UnsupportedOperationException("TODO: ProductDescription.getStockLevel");
+        return stockLevel;
     }
 
+    /** UC2: a returned item that can be sold again goes back to the stock. */
     public void increaseStock(int quantity) {
-        throw new UnsupportedOperationException("TODO: ProductDescription.increaseStock");
+        stockLevel += quantity;
     }
 
+    /** UC1 Contract 4: the stock goes down by the quantity sold; it may go below zero (FR-19). */
+    public void reduceStock(int quantity) {
+        stockLevel -= quantity;
+    }
+
+    /** FR-14: the product is flagged for reorder when its stock level is below its reorder threshold. */
     public boolean needsReorder() {
-        throw new UnsupportedOperationException("TODO: ProductDescription.needsReorder");
+        return stockLevel < reorderThreshold;
     }
 
     public RentalData rentalData() {
