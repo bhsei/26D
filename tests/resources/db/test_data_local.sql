@@ -28,8 +28,8 @@ INSERT INTO register_state (register_id, transaction_counter, customer_counter, 
     ('R1', 2, 1, 'R1-T0002', '2026-12-03T08:00:00Z', '2026-12-03T07:00:00Z');
 INSERT INTO local_hold (serial_number, transaction_id, held_since) VALUES ('KY-0001', 'R1-T0002', '2026-12-03T09:00:00Z');
 INSERT INTO accounting_queue (transaction_id, payload, queued_at, attempts, last_attempt_at, status, rejected_reason) VALUES
-    ('R1-T0001', '{"transactionID":"R1-T0001"}', '2026-12-03T08:15:31Z', 0, NULL, 'WAITING', NULL),
-    ('R1-T0002', '{"transactionID":"R1-T0002"}', '2026-12-03T09:00:31Z', 0, NULL, 'WAITING', NULL);
+    ('R1-T0001', '{"transactionID":"R1-T0001","type":"SALE","dateTime":"2026-12-03T08:15:00Z","subtotalCents":12449,"taxCents":1027,"totalCents":13476,"taxToBeCorrected":false,"tender":"CASH","authorizationCode":null}', '2026-12-03T08:15:31Z', 0, NULL, 'WAITING', NULL),
+    ('R1-T0002', '{"transactionID":"R1-T0002","type":"RENTAL","dateTime":"2026-12-03T09:00:00Z","subtotalCents":7500,"taxCents":619,"totalCents":8119,"taxToBeCorrected":false,"tender":"CASH","authorizationCode":null}', '2026-12-03T09:00:31Z', 0, NULL, 'WAITING', NULL);
 INSERT INTO store_sync_list (kind, record_id, queued_at, sent_at) VALUES
     ('SESSION', 'R1-S0001', '2026-12-03T08:00:01Z', '2026-12-03T08:00:02Z'),
     ('TRANSACTION', 'R1-T0001', '2026-12-03T08:15:31Z', NULL),
