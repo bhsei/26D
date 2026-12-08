@@ -42,6 +42,14 @@ public class ProductDescription {
         return price;
     }
 
+    public int getReorderThreshold() {
+        return reorderThreshold;
+    }
+
+    public boolean isRentable() {
+        return isRentable;
+    }
+
     public int getStockLevel() {
         return stockLevel;
     }
