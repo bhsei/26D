@@ -186,7 +186,7 @@ class RentalReturnHandlerTest {
         assertEquals(FindRentalResult.Status.RENTAL_NOT_AVAILABLE, handler.findRental("R09-000001").status());
         localRental = Optional.of(cashRental(RENTED, "KY-0001", "KY-0002"));
         assertEquals(FindRentalResult.Status.SERIAL_NUMBER_NEEDED, handler.findRental("R01-000010").status());
-        assertNull(handler.currentRentalReturn().get().line());
+        assertNull(handler.currentRentalReturn().get().getRentalLine());
     }
 
     // TC-UC5-13: 7a1 Tax Calculator not available: default rate and the mark; 7b amount still due

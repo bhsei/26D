@@ -2,6 +2,7 @@ package com.newera.pos.domain.transactions;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -16,6 +17,7 @@ import com.newera.pos.domain.payments.RefundOutcome;
 import com.newera.pos.domain.payments.RefundState;
 import com.newera.pos.domain.payments.TenderType;
 import com.newera.pos.domain.shared.Money;
+import com.newera.pos.domain.store.CashierSession;
 import com.newera.pos.domain.store.Employee;
 import com.newera.pos.domain.store.EmployeeRole;
 import java.math.BigDecimal;
@@ -99,7 +101,7 @@ class RentalReturnTest {
         Rental rental = paidRental(item("KY-0001"));
         RentalReturn rr = returnOf(rental, rental.lines().get(0));
         assertEquals(Money.ZERO, rr.recordCondition(ItemCondition.UNDAMAGED, null, DUE));
-        assertEquals(0, rr.daysLate());
+        assertEquals(0, rr.getDaysLate());
         RefundData refund = rr.calculateRefund();
         assertEquals(Money.ofCents(5000), refund.refundTotal());
         assertEquals(Money.ZERO, refund.amountDue());
@@ -112,7 +114,7 @@ class RentalReturnTest {
         Rental rental = paidRental(item("KY-0001"));
         RentalReturn rr = returnOf(rental, rental.lines().get(0));
         assertEquals(Money.ofCents(1000), rr.recordCondition(ItemCondition.UNDAMAGED, null, DUE.plusDays(2)));
-        assertEquals(2, rr.daysLate());
+        assertEquals(2, rr.getDaysLate());
         TaxRequest request = rr.toTaxRequest();
         assertEquals(TaxRequest.Type.RENTAL_RETURN, request.type());
         assertEquals(new TaxRequest.Line("P-2001", 2, Money.ofCents(1000)), request.lines().get(0));
@@ -152,9 +154,9 @@ class RentalReturnTest {
         Employee manager = new Employee("M1", "Maria", EmployeeRole.STORE_MANAGER, true);
         rr.confirmDamage(manager);
         assertEquals(Money.ZERO, rr.refundTotal());
-        assertEquals(Money.ofCents(5000), rr.amountKept());
+        assertEquals(Money.ofCents(5000), rr.getAmountKept());
         assertEquals(Money.ZERO, rr.amountDue());
-        assertSame(manager, rr.damageConfirmedBy());
+        assertSame(manager, rr.getConfirmedBy());
         AccountingRecord record = rr.complete();
         assertEquals(ItemStatus.UNDER_MAINTENANCE, rental.lines().get(0).item().status());
         assertEquals("RENTAL_RETURN", record.getType());
@@ -175,7 +177,7 @@ class RentalReturnTest {
         assertTrue(rental.isClosed());
         assertFalse(rental.isRefundPending());
         assertEquals(ItemStatus.AVAILABLE, rental.lines().get(0).item().status());
-        assertEquals(RefundState.CASH_PAID, rr.refund().getState());
+        assertEquals(RefundState.CASH_PAID, rr.getRefund().getState());
         assertEquals(Money.ofCents(5000), rr.cashRefunded());
         assertEquals(Money.ZERO, record.getTotal());
         // receipt: the deposit and the deposit refunded (no late fee)
@@ -202,5 +204,54 @@ class RentalReturnTest {
         assertTrue(rental.isClosed());
         assertTrue(rental.isRefundPending());
         assertEquals(Money.ZERO, second.cashRefunded());
+    }
+
+    // Avni (W13): the parts of RentalReturn that the repository needs
+
+    static final Instant NOW = Instant.parse("2026-12-08T10:00:00Z");
+
+    @Test
+    void newRentalReturnHasItsIDAndDateAndIsNotComplete() {
+        RentalReturn r = new RentalReturn("R01-000050", NOW);
+        assertEquals("R01-000050", r.transactionID());
+        assertEquals(NOW, r.getDateTime());
+        assertEquals(Money.ZERO, r.getSubtotal());
+        assertFalse(r.isComplete());
+        assertNull(r.getRentalLine());
+        assertNull(r.getConfirmedBy());
+        assertNull(r.getRefund());
+        assertEquals("RENTAL_RETURN", r.transactionType());
+    }
+
+    @Test
+    void settingTheRentalLineGivesTheRentalDataAndTheLineNumberForTheRepository() {
+        Rental rental = new Rental("R01-000001", NOW);
+        rental.addLine(RentalLineItemTest.drill("S1"));
+        RentalLineItem second = rental.addLine(RentalLineItemTest.drill("S2"));
+        RentalReturn r = new RentalReturn("R01-000050", NOW);
+        RentalData data = r.setRentalLine(second);
+        assertEquals("Drill", data.name());
+        assertEquals(Money.ofCents(500), data.feePerDay());
+        assertEquals("R01-000001", r.getRentalLine().rentalTransactionID());
+        assertEquals(2, r.getRentalLine().lineNumber());
+    }
+
+    @Test
+    void confirmDamageKeepsTheManager() {
+        Rental rental = paidRental(item("KY-0001"));
+        RentalReturn r = returnOf(rental, rental.lines().get(0));
+        r.recordCondition(ItemCondition.DAMAGED, "broken chuck", DUE);
+        Employee manager = new Employee("M1", "Maria", EmployeeRole.STORE_MANAGER, true);
+        r.confirmDamage(manager);
+        assertEquals(manager, r.getConfirmedBy());
+    }
+
+    @Test
+    void sessionCreatesTheRentalReturnAndKeepsIt() {
+        CashierSession session = new CashierSession("S1", new Employee("C7", "Carlos", EmployeeRole.CASHIER, true),
+                NOW, Money.ofCents(10000));
+        RentalReturn r = session.createRentalReturn("R01-000051");
+        assertEquals("R01-000051", r.transactionID());
+        assertTrue(session.hasOpenTransaction());
     }
 }

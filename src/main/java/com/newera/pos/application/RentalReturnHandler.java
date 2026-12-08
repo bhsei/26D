@@ -89,7 +89,7 @@ public class RentalReturnHandler {
      */
     public FindRentalResult findRental(String code) {
         requireRentalReturn();
-        if (rentalReturn.line() != null) {
+        if (rentalReturn.getRentalLine() != null) {
             throw new IllegalStateException("the rental of this rental return is already found");
         }
         Optional<Rental> rental;
@@ -143,12 +143,12 @@ public class RentalReturnHandler {
      */
     public ConditionResult recordCondition(ItemCondition condition, String damageNote) {
         requireRentalReturn();
-        if (rentalReturn.line() == null) {
+        if (rentalReturn.getRentalLine() == null) {
             throw new IllegalStateException("the rental is not found yet");
         }
         LocalDate today = LocalDate.now(clock);
         Money lateFee = rentalReturn.recordCondition(condition, damageNote, today);
-        if (rentalReturn.daysLate() > 0) {
+        if (rentalReturn.getDaysLate() > 0) {
             TaxResult tax = taxCalculator.calculateTax(rentalReturn.toTaxRequest());
             if (tax.isOk()) {
                 rentalReturn.setLateFeeTax(sumOf(tax), false);
@@ -158,18 +158,18 @@ public class RentalReturnHandler {
         }
         if (condition == ItemCondition.DAMAGED) {
             // 6a.4: the late fee and its tax are only recorded; the refund is set by confirmDamage
-            return new ConditionResult(ConditionResult.Status.DAMAGE_PENDING, rentalReturn.daysLate(), lateFee,
-                    rentalReturn.lateFeeTax(), null, null, rentalReturn.isTaxToBeCorrected());
+            return new ConditionResult(ConditionResult.Status.DAMAGE_PENDING, rentalReturn.getDaysLate(), lateFee,
+                    rentalReturn.getLateFeeTax(), null, null, rentalReturn.isTaxToBeCorrected());
         }
         RefundData refund = rentalReturn.calculateRefund();
-        return new ConditionResult(ConditionResult.Status.CALCULATED, rentalReturn.daysLate(), lateFee,
-                rentalReturn.lateFeeTax(), refund.refundTotal(), refund.amountDue(), rentalReturn.isTaxToBeCorrected());
+        return new ConditionResult(ConditionResult.Status.CALCULATED, rentalReturn.getDaysLate(), lateFee,
+                rentalReturn.getLateFeeTax(), refund.refundTotal(), refund.amountDue(), rentalReturn.isTaxToBeCorrected());
     }
 
     /** Contract 27: a store manager confirms the damage (FR-52); the PIN is not kept (NFR-08). */
     public DamageResult confirmDamage(String managerID, String pin) {
         requireRentalReturn();
-        if (rentalReturn.condition() != ItemCondition.DAMAGED) {
+        if (rentalReturn.getCondition() != ItemCondition.DAMAGED) {
             throw new IllegalStateException("the item is not recorded as damaged");
         }
         ApprovalResult check = approval.check(managerID, pin);
@@ -191,7 +191,7 @@ public class RentalReturnHandler {
      */
     public ConfirmResult confirmRentalReturn() {
         requireRentalReturn();
-        if (rentalReturn.condition() == null) {
+        if (rentalReturn.getCondition() == null) {
             throw new IllegalStateException("the condition of the item is not recorded yet");
         }
         Money amount = rentalReturn.refundTotal();

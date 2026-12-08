@@ -56,43 +56,55 @@ public class RentalReturn extends Transaction {
         return rental;
     }
 
-    public RentalLineItem line() {
+    /** The returned line, or null before the rental is chosen. */
+    public RentalLineItem getRentalLine() {
         return line;
     }
 
-    public ItemCondition condition() {
+    public ItemCondition getCondition() {
         return condition;
     }
 
-    public String damageNote() {
+    public String getDamageNote() {
         return damageNote;
     }
 
-    public LocalDate returnDate() {
+    public LocalDate getReturnDate() {
         return returnDate;
     }
 
-    public int daysLate() {
+    public int getDaysLate() {
         return daysLate;
     }
 
-    public Money lateFee() {
+    public Money getLateFee() {
         return lateFee;
     }
 
-    public Money lateFeeTax() {
+    public Money getLateFeeTax() {
         return lateFeeTax;
     }
 
-    public Money amountKept() {
+    public Money getAmountKept() {
         return amountKept;
     }
 
-    public Employee damageConfirmedBy() {
+    public Money getAmountDue() {
+        return amountDue;
+    }
+
+    /** The refund of the deposit, or null while it is not calculated (for the repository). */
+    public Money getRefundTotal() {
+        return refundTotal;
+    }
+
+    /** The store manager who confirmed the damage, or null when none was needed (rental_return_line.confirmed_by). */
+    public Employee getConfirmedBy() {
         return damageConfirmedBy;
     }
 
-    public Refund refund() {
+    /** The refund of the rental return, or null while there is none. */
+    public Refund getRefund() {
         return refund;
     }
 
@@ -115,6 +127,12 @@ public class RentalReturn extends Transaction {
                 rental.customer() == null ? null : rental.customer().getCustomerID(),
                 line.item().getSerialNumber(), line.item().description().getName(), rental.rentalDate(),
                 line.dueDate(), line.deposit(), payment == null ? null : payment.tender());
+    }
+
+    /** The returned line only, without its rental (used when a saved rental return is read back); answers its rental data. */
+    public RentalData setRentalLine(RentalLineItem line) {
+        this.line = line;
+        return line.item().description().rentalData();
     }
 
     public void setCustomer(Customer customer, List<Rental> openRentals) {
