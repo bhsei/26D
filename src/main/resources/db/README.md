@@ -30,6 +30,19 @@ psql -d store -f src/main/resources/db/store_permissions.sql
 psql -d store -f tests/resources/db/test_data_store.sql
 ```
 
+## Tests of `JdbcStoreDatabaseSync` (PostgreSQL)
+
+The 40 tests of `JdbcStoreDatabaseSyncTest` run against a real PostgreSQL server. Without one they are skipped, so `mvn test` works anyway. To run them, make an empty database whose name has "test" in it (the tests drop and create its tables) and set the owner of the database in the environment:
+
+```
+createdb pos_test
+set POS_TEST_PG_URL=jdbc:postgresql://localhost:5432/pos_test
+set POS_TEST_PG_USER=postgres
+set POS_TEST_PG_PASSWORD=your-password
+mvn test
+```
+On Linux or macOS use `export` instead of `set`. The tests load `store_schema.sql`, `store_permissions.sql` and `test_data_store.sql` and then connect as `pos_register` (password in `POS_TEST_PG_REGISTER_PASSWORD`, none by default), so they also check that the rights of the register are enough for what the class does.
+
 ## Conventions
 
 - Money is a whole number of cents (`..._cents`, DR-17); a column of money or of a quantity is never negative, except `difference_cents`.
