@@ -1,8 +1,17 @@
 package com.newera.pos.application.interfaces;
 
+import com.newera.pos.domain.shared.Money;
+import java.time.Instant;
+
 /**
- * PendingRefund: value class used in the signatures of the design classes, not drawn in the diagrams.
- * TODO: fields (see system_interfaces.md and the design sequence diagrams).
+ * PendingRefund: a card refund of a return or a rental return of this register whose result is not known yet
+ * (the Payment Service did not answer, UC2 ext. 9b2b). {@code checkRefundStatus()} completes it (Contract 30).
+ *
+ * @param transactionID the return or the rental return
+ * @param refundID      the refund
+ * @param amount        the amount to refund
+ * @param reference     the reference of the Payment Service, to ask for the result; null when there is none
+ * @param since         when the refund became pending
  */
-public final class PendingRefund {
+public record PendingRefund(String transactionID, String refundID, Money amount, String reference, Instant since) {
 }

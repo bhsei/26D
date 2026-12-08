@@ -32,9 +32,9 @@ class SqliteDatabaseTest {
     @Test
     void ensureRegisterCreatesTheRegisterAndItsCountersOnlyOnce() {
         SqliteDatabase db = LocalTestDb.empty();
-        db.ensureRegister("R1");
+        db.ensureRegister("R01");
         assertEquals(1, LocalTestDb.count(db, "SELECT count(*) FROM register"));
-        assertEquals(0, LocalTestDb.count(db, "SELECT transaction_counter FROM register_state WHERE register_id = 'R1'"));
+        assertEquals(0, LocalTestDb.count(db, "SELECT transaction_counter FROM register_state WHERE register_id = 'R01'"));
     }
 
     @Test
@@ -48,7 +48,7 @@ class SqliteDatabaseTest {
     void aFailedTransactionSavesNothing() {
         SqliteDatabase db = LocalTestDb.empty();
         assertThrows(IllegalStateException.class, () -> db.inTransaction(c -> {
-            SqliteDatabase.update(c, "INSERT INTO customer (customer_id) VALUES ('R1-C0001')");
+            SqliteDatabase.update(c, "INSERT INTO customer (customer_id) VALUES ('R01-C000001')");
             throw new IllegalStateException("something failed after the insert");
         }));
         assertEquals(0, LocalTestDb.count(db, "SELECT count(*) FROM customer"));
@@ -58,7 +58,7 @@ class SqliteDatabaseTest {
     void aTransactionInsideATransactionJoinsIt() {
         SqliteDatabase db = LocalTestDb.empty();
         assertThrows(IllegalStateException.class, () -> db.inTransaction(c -> {
-            db.inTransaction(c2 -> SqliteDatabase.update(c2, "INSERT INTO customer (customer_id) VALUES ('R1-C0002')"));
+            db.inTransaction(c2 -> SqliteDatabase.update(c2, "INSERT INTO customer (customer_id) VALUES ('R01-C000002')"));
             throw new IllegalStateException("the outer transaction fails");
         }));
         assertEquals(0, LocalTestDb.count(db, "SELECT count(*) FROM customer"));
