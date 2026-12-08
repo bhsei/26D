@@ -6,6 +6,7 @@ Team D · Software Engineering · BUAA · Increment 3 (Implementation and test)
 |---|---|---|---|
 | 0.1 | 2026-12-07 | Yasmine Chkoundali, Josué | First draft: scope, test levels, tools, test case template, traceability of the FR and NFR to the test levels, schedule |
 | 0.1.1 | 2026-12-08 | Josué | Test cases of UC4 (section 5.1) and traceability of UC4 (section 6.4) |
+| 0.1.2 | 2026-12-08 | Alfonso | Unit test cases of UC1 (section 5.2) |
 
 > **Status: v0.1 (W13).** This is the first version of the plan. The list of test cases per requirement (section 6.2) is completed in v0.2 (W14); the results go into the test report (W15).
 
@@ -312,6 +313,38 @@ Owner: Josué. The unit cases below are written in the tests of the W13 code (on
 | Expected result | No PIN, in plain text or reversible, is found; the local list holds only the salted hash and the salt; the PIN appears only as a parameter of the checks |
 | Data | The PINs of the test employees (test code only) |
 | Status | Not run |
+
+### 5.2 Test cases of UC1 Process Sale (Alfonso)
+
+Owner: Alfonso. The unit cases below are in the tests of the W13 code (the case number is in the comment above the test method). They use fakes for the repositories, the external systems and the devices (DC-01). Contracts 1 to 4 and 31 to 33 and the extensions 4a, 6a, 7a, 9b1a, 9b2a, 9b2b and 11c are covered. The integration and acceptance cases (AC-01 to AC-05 of SRS §4.1) are planned for W14 with the simulators.
+
+#### 5.2.1 Unit cases (level: unit)
+
+| ID | Title and expected result | Requirements | Test class | Status |
+|---|---|---|---|---|
+| TC-UC1-01 | A new sale is not complete, has no lines and a subtotal of 0 | Contract 1, FR-01 | `SaleTest` | Pass |
+| TC-UC1-02 | Each line has the price of the product; the running subtotal is the sum of the lines | Contract 2, FR-02, FR-03 | `SaleTest` | Pass |
+| TC-UC1-03 | A removed line is gone and the subtotal is updated; the other lines keep their number | Contract 32, FR-05 | `SaleTest` | Pass |
+| TC-UC1-04 | A price approved by a store manager changes the line and its subtotal, not the product; a negative price is refused | Contract 31, FR-06, BR-04 | `SaleTest` | Pass |
+| TC-UC1-05 | The tax request has one line per sale line, in order, with item ID, quantity and subtotal | IR-04 | `SaleTest` | Pass |
+| TC-UC1-06 | The tax of the Tax Calculator is set per line; total = subtotal + tax; the sale is complete | Contract 3, FR-08 | `SaleTest` | Pass |
+| TC-UC1-07 | 7a: the default tax rate is used per line, rounded half up, and the sale and its Accounting record are marked *tax to be corrected* | IR-05, data model §6 | `SaleTest` | Pass |
+| TC-UC1-08 | A sale can be paid only when complete and not paid; cash at least the total, card and check exactly the total | Contract 4, BR-18 | `SaleTest` | Pass |
+| TC-UC1-09 | After the payment the sale is paid, a second payment is refused, the stock goes down (also below zero) and the receipt and the Accounting record have the data of the sale | FR-13, FR-14, FR-19, FR-71, IR-06 | `SaleTest` | Pass |
+| TC-UC1-10 | Cash: payment of the total, change due, the drawer opens for the cashier; a jammed drawer does not stop the payment | FR-10, IR-14 | `PaymentMethodsTest` | Pass |
+| TC-UC1-11 | Card approved: the token goes only to the Payment Service, the open authorization is kept, only the last 4 digits are kept | FR-11, IR-01, IR-15, DC-06 | `PaymentMethodsTest` | Pass |
+| TC-UC1-12 | 9b1a: the card cannot be read: no call to the Payment Service, no payment, nothing to void | IR-12 | `PaymentMethodsTest` | Pass |
+| TC-UC1-13 | 9b2a: card declined: no payment, nothing to void | FR-11 | `PaymentMethodsTest` | Pass |
+| TC-UC1-14 | 9b2b: no answer: the retry uses the same transaction ID; giving up the card voids the authorization | IR-02, IR-15, AD-07 | `PaymentMethodsTest` | Pass |
+| TC-UC1-15 | Main success scenario with cash: new sale, item, end, payment; the sale is saved with its Accounting record, the receipt is printed and the stock goes down | AC-01, FR-01 to FR-16 | `SaleHandlerTest` | Pass |
+| TC-UC1-16 | Card payment approved: last 4 digits and authorization code on the answer, the receipt and the Accounting record | FR-11, FR-71 | `SaleHandlerTest` | Pass |
+| TC-UC1-17 | 4a: unknown item: nothing is added; a quantity of 0 is refused | FR-03, FR-18 | `SaleHandlerTest` | Pass |
+| TC-UC1-18 | 11c: the stock level falls below zero: warning, the sale goes on | FR-19 | `SaleHandlerTest` | Pass |
+| TC-UC1-19 | 6a: end without lines is refused; 7a: Tax Calculator not available, default rate and the mark | FR-08, IR-05 | `SaleHandlerTest` | Pass |
+| TC-UC1-20 | Payment refused when the sale is not ended or the cash is lower than the total; nothing is saved | BR-18 | `SaleHandlerTest` | Pass |
+| TC-UC1-21 | 9b2b: card not available, then cash: the card authorization is voided before the cash payment | AD-07, IR-15 | `SaleHandlerTest` | Pass |
+| TC-UC1-22 | A line is removed; a new price needs a store manager with the right PIN | FR-05, FR-06, BR-04 | `SaleHandlerTest` | Pass |
+| TC-UC1-23 | Cancel a sale that is not paid: no stock change, nothing saved | Contract 33, FR-07 | `SaleHandlerTest` | Pass |
 
 ## 6. Traceability
 
