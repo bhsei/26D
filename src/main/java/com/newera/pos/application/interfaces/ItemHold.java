@@ -1,8 +1,10 @@
 package com.newera.pos.application.interfaces;
 
+import java.time.Instant;
+
 /**
- * ItemHold: value class used in the signatures of the design classes, not drawn in the diagrams.
- * TODO: fields (see system_interfaces.md and the design sequence diagrams).
+ * ItemHold: the hold of a register on a rentable item for its open rental (table {@code item_hold}, BR-11).
+ * Listed for the store manager, who can remove an old hold (M-01).
  */
-public final class ItemHold {
+public record ItemHold(String serialNumber, String registerID, String transactionID, Instant heldSince) {
 }
