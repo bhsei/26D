@@ -17,100 +17,779 @@ import com.newera.pos.application.interfaces.StoreDatabaseSync;
 import com.newera.pos.application.interfaces.StoreResult;
 import com.newera.pos.application.interfaces.SyncResult;
 import com.newera.pos.application.interfaces.TransactionResult;
+import com.newera.pos.domain.catalog.Item;
+import com.newera.pos.domain.catalog.ProductDescription;
+import com.newera.pos.domain.shared.Money;
+import com.newera.pos.domain.transactions.Customer;
+import com.newera.pos.domain.transactions.Rental;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Properties;
+import java.util.Set;
 
 /**
- * JdbcStoreDatabaseSync: design class diagram, diagram 3b of 3 (assets/design_classes_storage.puml).
- * Generated skeleton (W13): the members are those of the diagram; the bodies are still to be written.
+ * JdbcStoreDatabaseSync: the only class that knows the store database (PostgreSQL, AD-05; design class diagram,
+ * diagram 3b; tables of {@code db/store_schema.sql}).
+ *
+ * <p><b>Connection.</b> Every call opens a short connection and closes it ({@link #connectionTo}), so a broken
+ * connection never lives on. When the store database cannot be reached, the calls answer NOT_AVAILABLE (the
+ * register goes on with its local copy, AD-05). Only the first {@code SQLException} of the connection is a "not
+ * available"; a refused record while sending is a FAILED {@link SyncResult}, which keeps the record in the list.
+ *
+ * <p><b>Down.</b> {@link #copyMasterDataDown} copies products, items, settings and customers, and the reviews of this
+ * register's sessions, into the local database in one local database transaction. The stock level and the status of
+ * the items of records that were not sent yet are corrected with those records, so a copy never undoes a sale or a
+ * rental of the register that the store database does not know yet.
+ *
+ * <p><b>Up.</b> {@link #sendWaitingRecordsUp} sends the rows of {@code store_sync_list} in the order made, each one in
+ * one store database transaction, and marks it as sent after the commit. A record that was committed but not marked
+ * is sent again without harm: the transaction is inserted with {@code ON CONFLICT DO NOTHING}, and stock, items and
+ * holds are changed only when the row was new. The stock level is changed by quantities; when it would go below zero
+ * it becomes zero and the missing quantity is recorded in {@code stock_difference} (FR-19, FR-68). A rental of an
+ * item that has another open rental is stored too, and a {@code sync_conflict} is recorded for the store manager
+ * (BR-11). The {@code record_id} of a {@code HOLD_RELEASE} is {@code serialNumber|transactionID}.
+ *
+ * <p>The store manager functions answer NOT_AVAILABLE when the store database cannot be reached (409).
  */
 public class JdbcStoreDatabaseSync implements StoreDatabaseSync {
 
+    /** Opens a connection to the store database; a new one for every call. */
+    @FunctionalInterface
+    public interface ConnectionSource {
+        Connection open() throws SQLException;
+    }
+
+    /** One piece of work in one store database transaction. */
+    @FunctionalInterface
+    private interface StoreWork<T> {
+        T run(Connection c) throws SQLException;
+    }
+
+    /** A connection to the store database with a short time to connect and to wait for an answer. */
+    public static ConnectionSource connectionTo(String url, String user, String password) {
+        return () -> {
+            Properties p = new Properties();
+            p.setProperty("user", user);
+            if (password != null) {
+                p.setProperty("password", password);
+            }
+            p.setProperty("connectTimeout", "3");
+            p.setProperty("loginTimeout", "3");
+            p.setProperty("socketTimeout", "20");
+            return DriverManager.getConnection(url, p);
+        };
+    }
+
+    // Columns copied from the local database to the store database, with their type: s text, i int, l money or long,
+    // b boolean, t timestamp, d date. The tables and columns are the same in both databases (data model v1.1).
+    private static final String TRANSACTION_COLUMNS = "transaction_id:s,type:s,session_id:s,customer_id:s,created_at:t,subtotal_cents:l,"
+            + "tax_cents:l,total_cents:l,is_complete:b,tax_to_correct:b,original_transaction_id:s,corrects_transaction_id:s";
+    private static final String SALE_LINE_COLUMNS = "transaction_id:s,line_no:i,item_id:s,quantity:i,unit_price_cents:l,tax_cents:l,"
+            + "price_overridden_by:s";
+    private static final String RETURN_LINE_COLUMNS = "transaction_id:s,line_no:i,original_transaction_id:s,original_line_no:i,"
+            + "quantity:i,condition:s,price_paid_cents:l,refund_cents:l,refund_tax_cents:l";
+    private static final String RENTAL_LINE_COLUMNS = "transaction_id:s,line_no:i,serial_number:s,rental_period_days:i,"
+            + "rental_fee_cents:l,fee_tax_cents:l,due_date:d,deposit_cents:l";
+    private static final String PAYMENT_COLUMNS = "payment_id:s,transaction_id:s,tender:s,amount_cents:l,paid_at:t,cash_tendered_cents:l,"
+            + "change_due_cents:l,card_last4:s,authorization_code:s,payment_service_transaction_id:s,payment_reference:s";
+    private static final String REFUND_COLUMNS = "refund_id:s,transaction_id:s,amount_cents:l,tender:s";
+    private static final String REFUND_STATUS_COLUMNS = "refund_id:s,status_no:i,status:s,reference:s,changed_at:t,approved_by:s,"
+            + "approval_reason:s";
+    private static final String SESSION_COLUMNS = "session_id:s,register_id:s,employee_id:s,start_time:t,end_time:t,opening_cash_cents:l,"
+            + "closing_cash_cents:l,difference_cents:l,to_review:b,is_interrupted:b,reviewed_by:s,reviewed_at:t,review_reason:s";
+
+    private static final String PENDING_TRANSACTIONS =
+            "(SELECT record_id FROM store_sync_list WHERE kind = 'TRANSACTION' AND sent_at IS NULL)";
+
+    private final ConnectionSource store;
+    private final SqliteDatabase local;
+    private final String registerID;
+    private final Object sendLock = new Object();
+    private final Object copyLock = new Object();
+
+    /**
+     * @param store      how to connect to the store database
+     * @param local      the local database of this register (the list of waiting records, the copy of the master data)
+     * @param registerID the ID of this register, for example {@code R01}
+     */
+    public JdbcStoreDatabaseSync(ConnectionSource store, SqliteDatabase local, String registerID) {
+        this.store = store;
+        this.local = local;
+        this.registerID = registerID;
+    }
+
+    // ------------------------------------------------------------------------------------------------------------
+    // master data down
+    // ------------------------------------------------------------------------------------------------------------
+
     @Override
     public SyncResult copyMasterDataDown() {
-        throw new UnsupportedOperationException("TODO: JdbcStoreDatabaseSync.copyMasterDataDown");
+        synchronized (copyLock) {
+            MasterData data;
+            try {
+                data = inStore(this::readMasterData);
+            } catch (SQLException e) {
+                return SyncResult.notAvailable(e.getMessage());
+            }
+            int copied = local.inTransaction(c -> applyMasterData(c, data));
+            return SyncResult.ok(copied);
+        }
     }
+
+    private record MasterData(List<Object[]> products, List<Object[]> items, List<Object[]> settings, List<String> customers,
+                              List<Object[]> reviews) {
+    }
+
+    private MasterData readMasterData(Connection c) throws SQLException {
+        return new MasterData(
+                query(c, "SELECT item_id, name, price_cents, stock_level, reorder_threshold, is_rentable, rental_fee_per_day_cents,"
+                        + " deposit_cents, is_active FROM product ORDER BY item_id",
+                        r -> new Object[] {r.getString(1), r.getString(2), r.getLong(3), r.getInt(4), r.getInt(5), r.getBoolean(6),
+                                nullableLong(r, 7), nullableLong(r, 8), r.getBoolean(9)}),
+                query(c, "SELECT serial_number, item_id, status, is_active FROM item ORDER BY serial_number",
+                        r -> new Object[] {r.getString(1), r.getString(2), r.getString(3), r.getBoolean(4)}),
+                query(c, "SELECT setting_key, setting_value, updated_at FROM settings ORDER BY setting_key",
+                        r -> new Object[] {r.getString(1), r.getString(2), SqliteDatabase.instant(r, "updated_at")}),
+                query(c, "SELECT customer_id FROM customer ORDER BY customer_id", r -> r.getString(1)),
+                query(c, "SELECT session_id, reviewed_by, reviewed_at, review_reason FROM cashier_session"
+                        + " WHERE register_id = ? AND reviewed_at IS NOT NULL",
+                        r -> new Object[] {r.getString(1), r.getString(2), SqliteDatabase.instant(r, "reviewed_at"), r.getString(4)},
+                        registerID));
+    }
+
+    private int applyMasterData(Connection c, MasterData data) throws SQLException {
+        // What the register did and the store database does not know yet: the stock level and the item status are corrected with it.
+        Map<String, Integer> sold = new HashMap<>();
+        SqliteDatabase.query(c, "SELECT item_id, SUM(quantity) FROM sale_line WHERE transaction_id IN " + PENDING_TRANSACTIONS
+                + " GROUP BY item_id", r -> sold.put(r.getString(1), r.getInt(2)));
+        Map<String, Integer> restocked = new HashMap<>();
+        SqliteDatabase.query(c, "SELECT s.item_id, SUM(l.quantity) FROM return_line l JOIN sale_line s"
+                + " ON s.transaction_id = l.original_transaction_id AND s.line_no = l.original_line_no WHERE l.transaction_id IN "
+                + PENDING_TRANSACTIONS + " AND l.condition IN ('RESELLABLE','UNDAMAGED') GROUP BY s.item_id",
+                r -> restocked.put(r.getString(1), r.getInt(2)));
+        Set<String> rentedHere = new HashSet<>(SqliteDatabase.query(c, "SELECT serial_number FROM rental_line WHERE transaction_id IN "
+                + PENDING_TRANSACTIONS, r -> r.getString(1)));
+
+        int rows = 0;
+        for (Object[] p : data.products()) {
+            String itemID = (String) p[0];
+            int stock = Math.max((Integer) p[3] - sold.getOrDefault(itemID, 0) + restocked.getOrDefault(itemID, 0), 0);
+            SqliteDatabase.update(c,
+                    "INSERT INTO product (item_id, name, price_cents, stock_level, reorder_threshold, is_rentable, rental_fee_per_day_cents,"
+                            + " deposit_cents, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (item_id) DO UPDATE SET"
+                            + " name = excluded.name, price_cents = excluded.price_cents, stock_level = excluded.stock_level,"
+                            + " reorder_threshold = excluded.reorder_threshold, is_rentable = excluded.is_rentable,"
+                            + " rental_fee_per_day_cents = excluded.rental_fee_per_day_cents, deposit_cents = excluded.deposit_cents,"
+                            + " is_active = excluded.is_active",
+                    itemID, p[1], p[2], stock, p[4], p[5], p[6], p[7], p[8]);
+            rows++;
+        }
+        for (Object[] i : data.items()) {
+            String status = rentedHere.contains((String) i[0]) ? "RENTED" : (String) i[2];
+            SqliteDatabase.update(c,
+                    "INSERT INTO item (serial_number, item_id, status, is_active) VALUES (?, ?, ?, ?) ON CONFLICT (serial_number)"
+                            + " DO UPDATE SET item_id = excluded.item_id, status = excluded.status, is_active = excluded.is_active",
+                    i[0], i[1], status, i[3]);
+            rows++;
+        }
+        for (Object[] s : data.settings()) {
+            SqliteDatabase.update(c,
+                    "INSERT INTO settings (setting_key, setting_value, updated_at) VALUES (?, ?, ?) ON CONFLICT (setting_key)"
+                            + " DO UPDATE SET setting_value = excluded.setting_value, updated_at = excluded.updated_at",
+                    s[0], s[1], s[2]);
+            rows++;
+        }
+        for (String customerID : data.customers()) {
+            rows += SqliteDatabase.update(c, "INSERT OR IGNORE INTO customer (customer_id) VALUES (?)", customerID);
+        }
+        for (Object[] review : data.reviews()) {
+            rows += SqliteDatabase.update(c,
+                    "UPDATE cashier_session SET to_review = 0, reviewed_by = ?, reviewed_at = ?, review_reason = ?"
+                            + " WHERE session_id = ? AND reviewed_at IS NULL",
+                    review[1], review[2], review[3], review[0]);
+        }
+        SqliteDatabase.update(c, "UPDATE register_state SET last_synced_at = ? WHERE register_id = ?", Instant.now(), registerID);
+        return rows;
+    }
+
+    // ------------------------------------------------------------------------------------------------------------
+    // records up
+    // ------------------------------------------------------------------------------------------------------------
 
     @Override
     public SyncResult sendWaitingRecordsUp() {
-        throw new UnsupportedOperationException("TODO: JdbcStoreDatabaseSync.sendWaitingRecordsUp");
+        synchronized (sendLock) {
+            int sent = 0;
+            while (true) {
+                Object[] next = local.inTransaction(c -> SqliteDatabase.query(c,
+                        "SELECT seq, kind, record_id FROM store_sync_list WHERE sent_at IS NULL ORDER BY seq LIMIT 1",
+                        r -> new Object[] {r.getLong(1), r.getString(2), r.getString(3)}).stream().findFirst().orElse(null));
+                if (next == null) {
+                    return SyncResult.ok(sent);
+                }
+                long seq = (Long) next[0];
+                String kind = (String) next[1];
+                String recordID = (String) next[2];
+                try {
+                    send(kind, recordID);
+                } catch (SQLException e) {
+                    if (isConnectionProblem(e)) {
+                        return new SyncResult(SyncResult.Status.NOT_AVAILABLE, sent, e.getMessage());
+                    }
+                    return SyncResult.failed(sent, kind + " " + recordID + ": " + e.getMessage());
+                } catch (IllegalStateException e) {
+                    return SyncResult.failed(sent, kind + " " + recordID + ": " + e.getMessage());
+                }
+                local.inTransaction(c -> SqliteDatabase.update(c, "UPDATE store_sync_list SET sent_at = ? WHERE seq = ?", Instant.now(), seq));
+                sent++;
+            }
+        }
     }
 
+    private void send(String kind, String recordID) throws SQLException {
+        switch (kind) {
+            case "TRANSACTION" -> sendTransaction(recordID);
+            case "SESSION" -> sendSession(recordID);
+            case "REFUND_STATUS" -> sendRefundStatus(recordID);
+            case "HOLD_RELEASE" -> {
+                String[] parts = recordID.split("\\|", 2);
+                inStore(c -> update(c, "DELETE FROM item_hold WHERE serial_number = ? AND transaction_id = ?", parts[0],
+                        parts.length > 1 ? parts[1] : ""));
+            }
+            default -> throw new IllegalStateException("Unknown kind of record: " + kind);
+        }
+    }
+
+    /** The rows of one table of the local database, as objects of the types of {@code columns}. */
+    private List<Object[]> localRows(String table, String columns, String whereColumn, String value) {
+        String[] spec = columns.split(",");
+        StringBuilder names = new StringBuilder();
+        for (String s : spec) {
+            names.append(names.length() == 0 ? "" : ", ").append(s.split(":")[0]);
+        }
+        return local.inTransaction(c -> SqliteDatabase.query(c, "SELECT " + names + " FROM " + table + " WHERE " + whereColumn
+                + " = ? ORDER BY " + (table.endsWith("_line") ? "line_no" : table.equals("refund_status") ? "status_no" : "1"),
+                r -> {
+                    Object[] row = new Object[spec.length];
+                    for (int i = 0; i < spec.length; i++) {
+                        row[i] = switch (spec[i].split(":")[1]) {
+                            case "i" -> r.getObject(i + 1) == null ? null : r.getInt(i + 1);
+                            case "l" -> nullableLong(r, i + 1);
+                            case "b" -> r.getBoolean(i + 1);
+                            case "t" -> SqliteDatabase.instant(r, spec[i].split(":")[0]);
+                            case "d" -> r.getString(i + 1) == null ? null : LocalDate.parse(r.getString(i + 1));
+                            default -> r.getString(i + 1);
+                        };
+                    }
+                    return row;
+                }, value));
+    }
+
+    /** Inserts rows read by {@link #localRows}; {@code onConflict} is the end of the statement. */
+    private static int insertRows(Connection c, String table, String columns, List<Object[]> rows, String onConflict) throws SQLException {
+        String[] spec = columns.split(",");
+        StringBuilder names = new StringBuilder();
+        StringBuilder marks = new StringBuilder();
+        for (String s : spec) {
+            names.append(names.length() == 0 ? "" : ", ").append(s.split(":")[0]);
+            marks.append(marks.length() == 0 ? "?" : ", ?");
+        }
+        int inserted = 0;
+        for (Object[] row : rows) {
+            inserted += update(c, "INSERT INTO " + table + " (" + names + ") VALUES (" + marks + ") " + onConflict, row);
+        }
+        return inserted;
+    }
+
+    private void sendTransaction(String id) throws SQLException {
+        List<Object[]> head = localRows("pos_transaction", TRANSACTION_COLUMNS, "transaction_id", id);
+        if (head.isEmpty()) {
+            throw new IllegalStateException("The transaction is not in the local database");
+        }
+        String type = (String) head.get(0)[1];
+        List<Object[]> saleLines = List.of();
+        List<Object[]> returnLines = List.of();
+        List<Object[]> rentalLines = List.of();
+        switch (type) {
+            case "SALE" -> saleLines = localRows("sale_line", SALE_LINE_COLUMNS, "transaction_id", id);
+            case "RETURN" -> returnLines = localRows("return_line", RETURN_LINE_COLUMNS, "transaction_id", id);
+            case "RENTAL" -> rentalLines = localRows("rental_line", RENTAL_LINE_COLUMNS, "transaction_id", id);
+            default -> throw new IllegalStateException("A " + type + " is not sent yet");
+        }
+        List<Object[]> payments = localRows("payment", PAYMENT_COLUMNS, "transaction_id", id);
+        List<Object[]> refunds = localRows("refund", REFUND_COLUMNS, "transaction_id", id);
+        List<Object[]> refundStatuses = refunds.isEmpty() ? List.of()
+                : localRows("refund_status", REFUND_STATUS_COLUMNS, "refund_id", (String) refunds.get(0)[0]);
+        String customerID = (String) head.get(0)[3];
+        List<Object[]> sales = saleLines;
+        List<Object[]> returns = returnLines;
+        List<Object[]> rentals = rentalLines;
+        inStore(c -> {
+            if (customerID != null) {
+                update(c, "INSERT INTO customer (customer_id) VALUES (?) ON CONFLICT DO NOTHING", customerID);
+            }
+            if (insertRows(c, "pos_transaction", TRANSACTION_COLUMNS, head, "ON CONFLICT (transaction_id) DO NOTHING") == 0) {
+                return null;                                      // already sent: nothing is changed twice
+            }
+            insertRows(c, "sale_line", SALE_LINE_COLUMNS, sales, "");
+            insertRows(c, "return_line", RETURN_LINE_COLUMNS, returns, "");
+            for (Object[] l : sales) {
+                reduceStock(c, (String) l[2], (Integer) l[3], id);
+            }
+            for (Object[] l : returns) {
+                if ("RESELLABLE".equals(l[5]) || "UNDAMAGED".equals(l[5])) {
+                    update(c, "UPDATE product SET stock_level = stock_level + ? WHERE item_id = (SELECT item_id FROM sale_line"
+                            + " WHERE transaction_id = ? AND line_no = ?)", l[4], l[2], l[3]);
+                }
+            }
+            for (Object[] l : rentals) {
+                rentItem(c, id, (Integer) l[1], (String) l[2], (Instant) head.get(0)[4]);
+            }
+            insertRows(c, "rental_line", RENTAL_LINE_COLUMNS, rentals, "");
+            insertRows(c, "payment", PAYMENT_COLUMNS, payments, "");
+            insertRows(c, "refund", REFUND_COLUMNS, refunds, "");
+            insertRows(c, "refund_status", REFUND_STATUS_COLUMNS, refundStatuses, "");
+            return null;
+        });
+    }
+
+    /** Stock level down by the quantity; below zero it becomes zero and the missing quantity is recorded (FR-19, FR-68). */
+    private void reduceStock(Connection c, String itemID, int quantity, String transactionID) throws SQLException {
+        List<Integer> level = query(c, "SELECT stock_level FROM product WHERE item_id = ? FOR UPDATE", r -> r.getInt(1), itemID);
+        if (level.isEmpty()) {
+            throw new IllegalStateException("The product " + itemID + " is not in the store database");
+        }
+        int missing = Math.max(quantity - level.get(0), 0);
+        update(c, "UPDATE product SET stock_level = ? WHERE item_id = ?", Math.max(level.get(0) - quantity, 0), itemID);
+        if (missing > 0) {
+            update(c, "INSERT INTO stock_difference (item_id, register_id, transaction_id, missing_quantity, recorded_at, is_checked)"
+                    + " VALUES (?, ?, ?, ?, ?, FALSE)", itemID, registerID, transactionID, missing, Instant.now());
+        }
+    }
+
+    /** The item is rented; the hold of the rental goes; a second open rental of the item is recorded as a conflict (BR-11). */
+    private void rentItem(Connection c, String transactionID, int lineNo, String serialNumber, Instant created) throws SQLException {
+        List<String> other = query(c,
+                "SELECT l.transaction_id FROM rental_line l JOIN pos_transaction t ON t.transaction_id = l.transaction_id"
+                        + " WHERE l.serial_number = ? AND l.transaction_id <> ? AND NOT EXISTS (SELECT 1 FROM rental_return_line rr"
+                        + " WHERE rr.rental_transaction_id = l.transaction_id AND rr.rental_line_no = l.line_no)"
+                        + " ORDER BY t.created_at, t.transaction_id LIMIT 1",
+                r -> r.getString(1), serialNumber, transactionID);
+        if (!other.isEmpty()) {
+            update(c, "INSERT INTO sync_conflict (conflict_id, kind, serial_number, transaction_id, other_transaction_id, found_at,"
+                    + " is_resolved) VALUES (?, 'DOUBLE_RENTAL', ?, ?, ?, ?, FALSE) ON CONFLICT DO NOTHING",
+                    "C-" + transactionID + "-" + lineNo, serialNumber, transactionID, other.get(0), Instant.now());
+        }
+        update(c, "UPDATE item SET status = 'RENTED' WHERE serial_number = ?", serialNumber);
+        update(c, "DELETE FROM item_hold WHERE serial_number = ? AND transaction_id = ?", serialNumber, transactionID);
+    }
+
+    private void sendSession(String sessionID) throws SQLException {
+        List<Object[]> rows = localRows("cashier_session", SESSION_COLUMNS, "session_id", sessionID);
+        if (rows.isEmpty()) {
+            throw new IllegalStateException("The session is not in the local database");
+        }
+        // the review is written in the store database only: a session that was reviewed there is never changed again
+        inStore(c -> insertRows(c, "cashier_session", SESSION_COLUMNS, rows,
+                "ON CONFLICT (session_id) DO UPDATE SET end_time = EXCLUDED.end_time, closing_cash_cents = EXCLUDED.closing_cash_cents,"
+                        + " difference_cents = EXCLUDED.difference_cents, to_review = EXCLUDED.to_review,"
+                        + " is_interrupted = EXCLUDED.is_interrupted WHERE cashier_session.reviewed_at IS NULL"));
+    }
+
+    private void sendRefundStatus(String refundID) throws SQLException {
+        List<Object[]> rows = localRows("refund_status", REFUND_STATUS_COLUMNS, "refund_id", refundID);
+        inStore(c -> insertRows(c, "refund_status", REFUND_STATUS_COLUMNS, rows, "ON CONFLICT (refund_id, status_no) DO NOTHING"));
+    }
+
+    // ------------------------------------------------------------------------------------------------------------
+    // holds (UC3 step 7)
+    // ------------------------------------------------------------------------------------------------------------
+
+    /**
+     * HELD: the hold is made (or it was made before for the same rental). HELD_BY_OTHER: the item cannot be held,
+     * because another register holds it, or it is rented, under maintenance, not active or not in the store database.
+     * NOT_AVAILABLE: the store database does not answer.
+     */
     @Override
     public HoldResult putHold(String serialNumber, String transactionID) {
-        throw new UnsupportedOperationException("TODO: JdbcStoreDatabaseSync.putHold");
+        try {
+            return inStore(c -> {
+                int made = update(c, "INSERT INTO item_hold (serial_number, register_id, transaction_id, held_since)"
+                        + " SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM item WHERE serial_number = ? AND status = 'AVAILABLE'"
+                        + " AND is_active) ON CONFLICT (serial_number) DO NOTHING",
+                        serialNumber, registerID, transactionID, Instant.now(), serialNumber);
+                if (made == 1) {
+                    return HoldResult.HELD;
+                }
+                List<String[]> hold = query(c, "SELECT register_id, transaction_id FROM item_hold WHERE serial_number = ?",
+                        r -> new String[] {r.getString(1), r.getString(2)}, serialNumber);
+                boolean mine = !hold.isEmpty() && hold.get(0)[0].equals(registerID) && hold.get(0)[1].equals(transactionID);
+                return mine ? HoldResult.HELD : HoldResult.HELD_BY_OTHER;
+            });
+        } catch (SQLException e) {
+            return HoldResult.NOT_AVAILABLE;
+        }
     }
 
+    /** Removes the hold of the rental; when the store database is not available the removal waits in the list (it is sent later). */
     @Override
     public void removeHold(String serialNumber, String transactionID) {
-        throw new UnsupportedOperationException("TODO: JdbcStoreDatabaseSync.removeHold");
+        try {
+            inStore(c -> update(c, "DELETE FROM item_hold WHERE serial_number = ? AND transaction_id = ?", serialNumber, transactionID));
+        } catch (SQLException e) {
+            local.inTransaction(c -> SqliteDatabase.update(c,
+                    "INSERT INTO store_sync_list (kind, record_id, queued_at) VALUES ('HOLD_RELEASE', ?, ?)",
+                    serialNumber + "|" + transactionID, Instant.now()));
+        }
     }
 
     @Override
     public Page<ItemHold> listHolds(int limit, int offset) {
-        throw new UnsupportedOperationException("TODO: JdbcStoreDatabaseSync.listHolds");
+        return page("SELECT serial_number, register_id, transaction_id, held_since FROM item_hold ORDER BY held_since, serial_number",
+                r -> new ItemHold(r.getString(1), r.getString(2), r.getString(3), SqliteDatabase.instant(r, "held_since")), limit, offset);
     }
+
+    // ------------------------------------------------------------------------------------------------------------
+    // transactions and customers of the other registers
+    // ------------------------------------------------------------------------------------------------------------
 
     @Override
     public TransactionResult findTransaction(String transactionID) {
-        throw new UnsupportedOperationException("TODO: JdbcStoreDatabaseSync.findTransaction");
+        try {
+            return inStore(c -> TransactionReader.find(c, transactionID).map(TransactionResult::found)
+                    .orElseGet(TransactionResult::notFound));
+        } catch (SQLException e) {
+            return TransactionResult.notAvailable();
+        }
     }
 
     @Override
     public CustomerResult findCustomer(String customerID) {
-        throw new UnsupportedOperationException("TODO: JdbcStoreDatabaseSync.findCustomer");
+        try {
+            return inStore(c -> query(c, "SELECT customer_id FROM customer WHERE customer_id = ?", r -> new Customer(r.getString(1)),
+                    customerID).stream().findFirst().map(CustomerResult::found).orElseGet(CustomerResult::notFound));
+        } catch (SQLException e) {
+            return CustomerResult.notAvailable();
+        }
     }
 
+    /** The quantities returned at the other registers; the returns of this register are in the local database. */
     @Override
     public QuantitiesResult returnedQuantities(String receiptNumber) {
-        throw new UnsupportedOperationException("TODO: JdbcStoreDatabaseSync.returnedQuantities");
+        try {
+            return QuantitiesResult.found(inStore(c -> TransactionReader.returnedQuantities(c, receiptNumber, registerID)));
+        } catch (SQLException e) {
+            return QuantitiesResult.notAvailable();
+        }
     }
 
     @Override
     public RentalsResult findOpenRentalsOfCustomer(String customerID) {
-        throw new UnsupportedOperationException("TODO: JdbcStoreDatabaseSync.findOpenRentalsOfCustomer");
+        try {
+            return RentalsResult.found(inStore(c -> TransactionReader.openRentalsOfCustomer(c, customerID, registerID)));
+        } catch (SQLException e) {
+            return RentalsResult.notAvailable();
+        }
     }
 
     @Override
     public RentalResult findOpenRentalOfItem(String serialNumber) {
-        throw new UnsupportedOperationException("TODO: JdbcStoreDatabaseSync.findOpenRentalOfItem");
+        try {
+            Optional<Rental> rental = inStore(c -> TransactionReader.openRentalOfItem(c, serialNumber, registerID));
+            return rental.map(RentalResult::found).orElseGet(RentalResult::notFound);
+        } catch (SQLException e) {
+            return RentalResult.notAvailable();
+        }
     }
+
+    // ------------------------------------------------------------------------------------------------------------
+    // store manager functions
+    // ------------------------------------------------------------------------------------------------------------
 
     @Override
     public SessionLookup findSessionToReview(String sessionID) {
-        throw new UnsupportedOperationException("TODO: JdbcStoreDatabaseSync.findSessionToReview");
+        try {
+            return inStore(c -> {
+                List<Boolean> toReview = query(c, "SELECT to_review FROM cashier_session WHERE session_id = ?", r -> r.getBoolean(1),
+                        sessionID);
+                if (toReview.isEmpty()) {
+                    return SessionLookup.NOT_FOUND;
+                }
+                return toReview.get(0) ? SessionLookup.TO_REVIEW : SessionLookup.NOT_TO_REVIEW;
+            });
+        } catch (SQLException e) {
+            return SessionLookup.NOT_AVAILABLE;
+        }
     }
 
+    /** The products to check: differences that no store manager has checked yet, oldest first. */
     @Override
     public Page<StockDifference> listStockDifferences(int limit, int offset) {
-        throw new UnsupportedOperationException("TODO: JdbcStoreDatabaseSync.listStockDifferences");
+        return page("SELECT d.difference_id, d.item_id, p.name, d.register_id, d.transaction_id, d.missing_quantity, d.recorded_at"
+                + " FROM stock_difference d JOIN product p ON p.item_id = d.item_id WHERE NOT d.is_checked"
+                + " ORDER BY d.recorded_at, d.difference_id",
+                r -> new StockDifference(r.getLong(1), r.getString(2), r.getString(3), r.getString(4), r.getString(5), r.getInt(6),
+                        SqliteDatabase.instant(r, "recorded_at")), limit, offset);
     }
 
     @Override
     public Page<SessionToReview> listSessionsToReview(int limit, int offset) {
-        throw new UnsupportedOperationException("TODO: JdbcStoreDatabaseSync.listSessionsToReview");
+        return page("SELECT session_id, register_id, employee_id, start_time, end_time, difference_cents, is_interrupted"
+                + " FROM cashier_session WHERE to_review ORDER BY start_time, session_id",
+                r -> new SessionToReview(r.getString(1), r.getString(2), r.getString(3), SqliteDatabase.instant(r, "start_time"),
+                        SqliteDatabase.instant(r, "end_time"), SqliteDatabase.money(r, "difference_cents"), r.getBoolean(7)),
+                limit, offset);
     }
 
+    /** The review is written only while the session is still to review, so two store managers cannot both write it (Contract 29). */
     @Override
     public StoreResult recordSessionReview(String sessionID, String managerID, String reason) {
-        throw new UnsupportedOperationException("TODO: JdbcStoreDatabaseSync.recordSessionReview");
+        try {
+            return inStore(c -> update(c, "UPDATE cashier_session SET to_review = FALSE, reviewed_by = ?, reviewed_at = ?,"
+                    + " review_reason = ? WHERE session_id = ? AND to_review", managerID, Instant.now(), reason, sessionID) == 1
+                            ? StoreResult.OK : StoreResult.NOT_TO_REVIEW);
+        } catch (SQLException e) {
+            return StoreResult.NOT_AVAILABLE;
+        }
     }
 
     @Override
     public Page<RentalConflict> listRentalConflicts(int limit, int offset) {
-        throw new UnsupportedOperationException("TODO: JdbcStoreDatabaseSync.listRentalConflicts");
+        return page("SELECT conflict_id, serial_number, transaction_id, other_transaction_id, found_at FROM sync_conflict"
+                + " WHERE NOT is_resolved ORDER BY found_at, conflict_id",
+                r -> new RentalConflict(r.getString(1), r.getString(2), r.getString(3), r.getString(4),
+                        SqliteDatabase.instant(r, "found_at")), limit, offset);
     }
 
+    /**
+     * The rental that was already in the store database ({@code other_transaction_id}) keeps the item. The rental that was
+     * found at the synchronisation ({@code transaction_id}) is closed with new rows (DR-04): a rental return of every line
+     * (condition CONFLICT, no late fee) and a refund of its fee, its tax and its deposit in full. The refund of a cash
+     * rental is CASH_PAID, approved by the store manager; the refund of a card rental stays PENDING. The two original
+     * transactions are not changed. NOT_TO_REVIEW: there is no conflict to resolve with this ID (not found or resolved).
+     */
     @Override
     public StoreResult resolveRentalConflict(String conflictID, String managerID, String reason) {
-        throw new UnsupportedOperationException("TODO: JdbcStoreDatabaseSync.resolveRentalConflict");
+        try {
+            return inStore(c -> {
+                List<String[]> conflict = query(c, "SELECT transaction_id, other_transaction_id FROM sync_conflict"
+                        + " WHERE conflict_id = ? AND NOT is_resolved FOR UPDATE",
+                        r -> new String[] {r.getString(1), r.getString(2)}, conflictID);
+                if (conflict.isEmpty()) {
+                    return StoreResult.NOT_TO_REVIEW;
+                }
+                closeRental(c, conflict.get(0)[0], managerID, reason);
+                update(c, "UPDATE sync_conflict SET is_resolved = TRUE, kept_transaction_id = ?, resolved_by = ?, resolved_at = ?,"
+                        + " resolution_reason = ? WHERE conflict_id = ?", conflict.get(0)[1], managerID, Instant.now(), reason, conflictID);
+                return StoreResult.OK;
+            });
+        } catch (SQLException e) {
+            return StoreResult.NOT_AVAILABLE;
+        }
+    }
+
+    private void closeRental(Connection c, String rentalID, String managerID, String reason) throws SQLException {
+        List<Object[]> head = query(c, "SELECT session_id, customer_id FROM pos_transaction WHERE transaction_id = ?",
+                r -> new Object[] {r.getString(1), r.getString(2)}, rentalID);
+        List<Object[]> lines = query(c, "SELECT line_no, rental_fee_cents, fee_tax_cents, deposit_cents FROM rental_line"
+                + " WHERE transaction_id = ? ORDER BY line_no",
+                r -> new Object[] {r.getInt(1), r.getLong(2), r.getLong(3), r.getLong(4)}, rentalID);
+        String tender = query(c, "SELECT tender FROM payment WHERE transaction_id = ? ORDER BY payment_id LIMIT 1", r -> r.getString(1),
+                rentalID).stream().findFirst().orElse("CASH");
+        String closingID = rentalID + "-X";
+        Instant now = Instant.now();
+        long fees = 0;
+        long taxes = 0;
+        long refund = 0;
+        for (Object[] l : lines) {
+            fees += (Long) l[1];
+            taxes += (Long) l[2];
+            refund += (Long) l[1] + (Long) l[2] + (Long) l[3];
+        }
+        update(c, "INSERT INTO pos_transaction (transaction_id, type, session_id, customer_id, created_at, subtotal_cents, tax_cents,"
+                + " total_cents, is_complete, tax_to_correct) VALUES (?, 'RENTAL_RETURN', ?, ?, ?, ?, ?, ?, TRUE, FALSE)",
+                closingID, head.get(0)[0], head.get(0)[1], now, fees, taxes, refund);
+        for (Object[] l : lines) {
+            update(c, "INSERT INTO rental_return_line (transaction_id, line_no, rental_transaction_id, rental_line_no, returned_at,"
+                    + " condition, days_late, late_fee_cents, late_fee_tax_cents, amount_kept_cents, amount_due_cents,"
+                    + " refund_total_cents, confirmed_by) VALUES (?, ?, ?, ?, ?, 'CONFLICT', 0, 0, 0, 0, 0, ?, ?)",
+                    closingID, l[0], rentalID, l[0], now, (Long) l[1] + (Long) l[2] + (Long) l[3], managerID);
+        }
+        String refundID = closingID + "-R";
+        update(c, "INSERT INTO refund (refund_id, transaction_id, amount_cents, tender) VALUES (?, ?, ?, ?)", refundID, closingID, refund,
+                tender);
+        boolean cash = "CASH".equals(tender);
+        update(c, "INSERT INTO refund_status (refund_id, status_no, status, reference, changed_at, approved_by, approval_reason)"
+                + " VALUES (?, 1, ?, NULL, ?, ?, ?)", refundID, cash ? "CASH_PAID" : "PENDING", now, cash ? managerID : null,
+                cash ? reason : null);
     }
 
     @Override
     public StoreResult changeSetting(String key, String value, String managerID) {
-        throw new UnsupportedOperationException("TODO: JdbcStoreDatabaseSync.changeSetting");
+        try {
+            inStore(c -> update(c, "INSERT INTO settings (setting_key, setting_value, updated_at) VALUES (?, ?, ?)"
+                    + " ON CONFLICT (setting_key) DO UPDATE SET setting_value = EXCLUDED.setting_value, updated_at = EXCLUDED.updated_at",
+                    key, value, Instant.now()));
+            return StoreResult.OK;
+        } catch (SQLException e) {
+            return StoreResult.NOT_AVAILABLE;
+        }
     }
 
+    /**
+     * IR-17: one store database transaction, so the old catalog is kept when anything fails. A product that is new gets the
+     * stock level of the file; the stock level of a product that is there is not changed (it changes by quantities only).
+     * An item that is RENTED keeps its status; any other item gets the status of the file (an item under maintenance becomes
+     * AVAILABLE only when the file says so, data_model.md §4.1); the product of an item is never changed. A product or an item that is not in the file is marked as not
+     * active (DR-16), unless the file has no products at all. The name and date of the file are written in the same transaction.
+     */
     @Override
     public StoreResult writeCatalog(Catalog catalog, CatalogFileInfo file, String managerID) {
-        throw new UnsupportedOperationException("TODO: JdbcStoreDatabaseSync.writeCatalog");
+        try {
+            inStore(c -> {
+                List<String> productIDs = new ArrayList<>();
+                for (ProductDescription p : catalog.products()) {
+                    productIDs.add(p.getItemID());
+                    Long fee = null;
+                    Long deposit = null;
+                    if (p.isRentable()) {
+                        fee = p.rentalData().feePerDay().cents();
+                        deposit = p.rentalData().deposit().cents();
+                    }
+                    update(c, "INSERT INTO product (item_id, name, price_cents, stock_level, reorder_threshold, is_rentable,"
+                            + " rental_fee_per_day_cents, deposit_cents, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, TRUE)"
+                            + " ON CONFLICT (item_id) DO UPDATE SET name = EXCLUDED.name, price_cents = EXCLUDED.price_cents,"
+                            + " reorder_threshold = EXCLUDED.reorder_threshold, is_rentable = EXCLUDED.is_rentable,"
+                            + " rental_fee_per_day_cents = EXCLUDED.rental_fee_per_day_cents, deposit_cents = EXCLUDED.deposit_cents,"
+                            + " is_active = TRUE", p.getItemID(), p.getName(), p.getPrice(), p.getStockLevel(), p.getReorderThreshold(),
+                            p.isRentable(), fee, deposit);
+                }
+                List<String> serials = new ArrayList<>();
+                for (Item i : catalog.items()) {
+                    serials.add(i.getSerialNumber());
+                    update(c, "INSERT INTO item (serial_number, item_id, status, is_active) VALUES (?, ?, ?, TRUE)"
+                            + " ON CONFLICT (serial_number) DO UPDATE SET is_active = TRUE,"
+                            + " status = CASE WHEN item.status = 'RENTED' THEN item.status ELSE EXCLUDED.status END",
+                            i.getSerialNumber(), i.description().getItemID(), i.status().name());
+                }
+                if (!productIDs.isEmpty()) {
+                    try (PreparedStatement ps = c.prepareStatement("UPDATE product SET is_active = FALSE WHERE NOT (item_id = ANY (?))")) {
+                        ps.setArray(1, c.createArrayOf("text", productIDs.toArray()));
+                        ps.executeUpdate();
+                    }
+                    try (PreparedStatement ps = c.prepareStatement("UPDATE item SET is_active = FALSE WHERE NOT (serial_number = ANY (?))")) {
+                        ps.setArray(1, c.createArrayOf("text", serials.toArray()));
+                        ps.executeUpdate();
+                    }
+                }
+                Instant now = Instant.now();
+                String upsert = "INSERT INTO settings (setting_key, setting_value, updated_at) VALUES (?, ?, ?) ON CONFLICT (setting_key)"
+                        + " DO UPDATE SET setting_value = EXCLUDED.setting_value, updated_at = EXCLUDED.updated_at";
+                update(c, upsert, "catalog_file_name", file.name(), now);
+                update(c, upsert, "catalog_file_date", file.date().toString(), now);
+                return null;
+            });
+            return StoreResult.OK;
+        } catch (SQLException e) {
+            return StoreResult.NOT_AVAILABLE;
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------------------
+    // helpers
+    // ------------------------------------------------------------------------------------------------------------
+
+    /** Runs the work in one store database transaction on a new connection: commit when it ends, rollback when it fails. */
+    private <T> T inStore(StoreWork<T> work) throws SQLException {
+        try (Connection c = store.open()) {
+            c.setAutoCommit(false);
+            try {
+                T result = work.run(c);
+                c.commit();
+                return result;
+            } catch (SQLException | RuntimeException e) {
+                try {
+                    c.rollback();
+                } catch (SQLException rollbackFailed) {
+                    e.addSuppressed(rollbackFailed);
+                }
+                throw e;
+            }
+        }
+    }
+
+    private <T> Page<T> page(String sql, SqliteDatabase.RowMapper<T> mapper, int limit, int offset) {
+        if (limit < 1 || offset < 0) {
+            throw new IllegalArgumentException("limit must be at least 1 and offset 0 or more");
+        }
+        try {
+            List<T> rows = inStore(c -> query(c, sql + " LIMIT ? OFFSET ?", mapper, limit + 1, offset));
+            boolean more = rows.size() > limit;
+            return Page.of(more ? rows.subList(0, limit) : rows, more);
+        } catch (SQLException e) {
+            return Page.notAvailable();
+        }
+    }
+
+    /** "08xxx" is the class of the connection errors of PostgreSQL: the store database cannot be reached. */
+    private static boolean isConnectionProblem(SQLException e) {
+        String state = e.getSQLState();
+        return state == null || state.startsWith("08") || e.getCause() instanceof java.io.IOException;
+    }
+
+    private static Long nullableLong(java.sql.ResultSet r, int column) throws SQLException {
+        long value = r.getLong(column);
+        return r.wasNull() ? null : value;
+    }
+
+    private static <T> List<T> query(Connection c, String sql, SqliteDatabase.RowMapper<T> mapper, Object... params) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
+            bind(ps, params);
+            try (java.sql.ResultSet rs = ps.executeQuery()) {
+                List<T> rows = new ArrayList<>();
+                while (rs.next()) {
+                    rows.add(mapper.map(rs));
+                }
+                return rows;
+            }
+        }
+    }
+
+    private static int update(Connection c, String sql, Object... params) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
+            bind(ps, params);
+            return ps.executeUpdate();
+        }
+    }
+
+    /** Binds with the types of PostgreSQL: boolean, timestamptz, date and bigint (the local database keeps them as 0/1 and text). */
+    private static void bind(PreparedStatement ps, Object[] params) throws SQLException {
+        for (int i = 0; i < params.length; i++) {
+            Object p = params[i];
+            int n = i + 1;
+            if (p instanceof Instant t) {
+                ps.setObject(n, OffsetDateTime.ofInstant(t, ZoneOffset.UTC));
+            } else if (p instanceof Money m) {
+                ps.setLong(n, m.cents());
+            } else if (p instanceof LocalDate d) {
+                ps.setObject(n, d);
+            } else if (p == null) {
+                ps.setObject(n, null);
+            } else {
+                ps.setObject(n, p);
+            }
+        }
     }
 }
