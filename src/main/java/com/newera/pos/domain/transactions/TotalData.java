@@ -1,8 +1,9 @@
 package com.newera.pos.domain.transactions;
 
+import com.newera.pos.domain.shared.Money;
+
 /**
- * TotalData: value class used in the signatures of the design classes, not drawn in the diagrams.
- * TODO: fields (see system_interfaces.md and the design sequence diagrams).
+ * TotalData: answer of {@code Sale.complete()} (dsd_uc1_endSale, Contract 3): subtotal, tax and total, and the mark
+ * "tax to be corrected" when the default tax rate was used (IR-05).
  */
-public final class TotalData {
-}
+public record TotalData(Money subtotal, Money tax, Money total, boolean taxToBeCorrected) { }

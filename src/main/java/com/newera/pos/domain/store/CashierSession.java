@@ -115,8 +115,11 @@ public class CashierSession {
 
     // ---- transactions of the session (the create methods are written by the owners of UC1, UC2, UC3, UC5) ----
 
+    /** Contract 1 (Creator): a new sale of this session; the session knows it until it is cancelled. */
     public Sale createSale(String id) {
-        throw new UnsupportedOperationException("TODO: CashierSession.createSale");
+        Sale sale = new Sale(id, Instant.now());
+        addTransaction(sale);
+        return sale;
     }
 
     /** Contract 5: a new return linked to this session (UC2). */
