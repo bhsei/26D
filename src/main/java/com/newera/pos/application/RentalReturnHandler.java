@@ -1,53 +1,217 @@
 package com.newera.pos.application;
 
+import com.newera.pos.application.interfaces.DrawerStatus;
+import com.newera.pos.application.interfaces.PrinterStatus;
+import com.newera.pos.application.interfaces.ReceiptPrinter;
+import com.newera.pos.application.interfaces.RentalResult;
+import com.newera.pos.application.interfaces.SettingsRepository;
+import com.newera.pos.application.interfaces.StoreDatabaseSync;
+import com.newera.pos.application.interfaces.TaxCalculator;
+import com.newera.pos.application.interfaces.TaxResult;
+import com.newera.pos.application.interfaces.TransactionRepository;
+import com.newera.pos.application.interfaces.TransactionResult;
 import com.newera.pos.domain.catalog.ItemCondition;
+import com.newera.pos.domain.payments.Payment;
+import com.newera.pos.domain.payments.RefundData;
 import com.newera.pos.domain.payments.RefundOutcome;
 import com.newera.pos.domain.payments.TenderType;
 import com.newera.pos.domain.shared.Money;
 import com.newera.pos.domain.store.CashierSession;
-import com.newera.pos.domain.transactions.RentalData;
+import com.newera.pos.domain.transactions.AccountingRecord;
+import com.newera.pos.domain.transactions.OpenLineResult;
+import com.newera.pos.domain.transactions.Rental;
 import com.newera.pos.domain.transactions.RentalReturn;
+import com.newera.pos.domain.transactions.Transaction;
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
+import java.util.regex.Pattern;
 
 /**
  * RentalReturnHandler: design class diagram, diagram 1 of 3 (assets/design_classes_application.puml).
- * Generated skeleton (W13): the members are those of the diagram; the bodies are still to be written.
+ * Use-case controller of UC5 Return Rental (dsd_uc5_*.puml): contracts 22, 23, 26, 27, 28 and 35 in W13; the
+ * extensions 5b (findRentalsOfCustomer, selectRental), 7b (makePayment), 9b2a/9c (approveCashRefund) and 9b2b
+ * (checkRefundStatus) follow in W14. A request that is not allowed in the current state throws
+ * IllegalStateException (409); a wrong value throws IllegalArgumentException (400).
  */
 public class RentalReturnHandler {
 
+    /** A receipt number is the register ID and a counter of 6 digits (R01-000123); any other code is a serial number. */
+    private static final Pattern RECEIPT_NUMBER = Pattern.compile("^[A-Za-z0-9]+-\\d{6}$");
+
     private CashierSession session;
     private RentalReturn rentalReturn;
+    private final TransactionRepository transactions;
+    private final StoreDatabaseSync sync;
+    private final TaxCalculator taxCalculator;
+    private final SettingsRepository settings;
+    private final PaymentMethods paymentMethods;
+    private final ReceiptPrinter printer;
+    private final ManagerApproval approval;
+    private final Clock clock;
 
-    public String makeNewRentalReturn() {
-        throw new UnsupportedOperationException("TODO: RentalReturnHandler.makeNewRentalReturn");
+    public RentalReturnHandler(CashierSession session, TransactionRepository transactions, StoreDatabaseSync sync,
+                               TaxCalculator taxCalculator, SettingsRepository settings, PaymentMethods paymentMethods,
+                               ReceiptPrinter printer, ManagerApproval approval, Clock clock) {
+        this.session = session;
+        this.transactions = transactions;
+        this.sync = sync;
+        this.taxCalculator = taxCalculator;
+        this.settings = settings;
+        this.paymentMethods = paymentMethods;
+        this.printer = printer;
+        this.approval = approval;
+        this.clock = clock;
     }
 
-    public RentalData findRental(String code) {
-        throw new UnsupportedOperationException("TODO: RentalReturnHandler.findRental");
+    /** The rental return in progress, if there is one (for the controller and the tests). */
+    public Optional<RentalReturn> currentRentalReturn() {
+        return Optional.ofNullable(rentalReturn);
+    }
+
+    /** Contract 22: a new rental return of the open session; nothing is saved before it is confirmed. */
+    public String makeNewRentalReturn() {
+        if (!session.isOpen()) {
+            throw new IllegalStateException("a rental return can only be made inside an open cashier session");
+        }
+        if (rentalReturn != null) {
+            throw new IllegalStateException("the rental return " + rentalReturn.transactionID() + " is still open");
+        }
+        String id = transactions.nextTransactionID();
+        rentalReturn = session.createRentalReturn(id);
+        return id;
+    }
+
+    /**
+     * Contract 23: the code is a rental receipt number or the serial number of a rented item. A rental of another
+     * register is asked to the store database, which keeps a read-only copy in the local database (AD-05).
+     */
+    public FindRentalResult findRental(String code) {
+        requireRentalReturn();
+        if (rentalReturn.line() != null) {
+            throw new IllegalStateException("the rental of this rental return is already found");
+        }
+        Optional<Rental> rental;
+        if (RECEIPT_NUMBER.matcher(code).matches()) {
+            Optional<Transaction> found = transactions.find(code);
+            if (found.isEmpty()) {
+                TransactionResult remote = sync.findTransaction(code);
+                if (remote.status() == TransactionResult.Status.NOT_AVAILABLE) {
+                    return FindRentalResult.of(FindRentalResult.Status.RENTAL_NOT_AVAILABLE);
+                }
+                if (remote.status() == TransactionResult.Status.FOUND) {
+                    found = transactions.find(code);
+                }
+            }
+            // a sale or a return has the same answer as 5a
+            rental = found.filter(Rental.class::isInstance).map(Rental.class::cast);
+        } else {
+            rental = transactions.findOpenRentalOfItem(code);
+            if (rental.isEmpty()) {
+                RentalResult remote = sync.findOpenRentalOfItem(code);
+                if (remote.status() == RentalResult.Status.NOT_AVAILABLE) {
+                    return FindRentalResult.of(FindRentalResult.Status.RENTAL_NOT_AVAILABLE);
+                }
+                if (remote.status() == RentalResult.Status.FOUND) {
+                    rental = transactions.findOpenRentalOfItem(code);
+                }
+            }
+        }
+        if (rental.isEmpty()) {
+            return FindRentalResult.of(FindRentalResult.Status.NO_OPEN_RENTAL);
+        }
+        OpenLineResult open = rental.get().openLineFor(code);
+        return switch (open.kind()) {
+            case NONE -> FindRentalResult.of(FindRentalResult.Status.NO_OPEN_RENTAL);
+            case SEVERAL -> FindRentalResult.of(FindRentalResult.Status.SERIAL_NUMBER_NEEDED);
+            case LINE -> FindRentalResult.found(rentalReturn.setRentalLine(rental.get(), open.line()));
+        };
     }
 
     public List<OpenRental> findRentalsOfCustomer(String customerID) {
         throw new UnsupportedOperationException("TODO: RentalReturnHandler.findRentalsOfCustomer");
     }
 
-    public RentalData selectRental(String rentalID) {
+    public FindRentalResult selectRental(String rentalID) {
         throw new UnsupportedOperationException("TODO: RentalReturnHandler.selectRental");
     }
 
+    /**
+     * Contract 26: days late, late fee and its tax (Tax Calculator, or the default rate when it is not available,
+     * 7a1); for an undamaged item the refund of the deposit or the amount still due (7b).
+     */
     public ConditionResult recordCondition(ItemCondition condition, String damageNote) {
-        throw new UnsupportedOperationException("TODO: RentalReturnHandler.recordCondition");
+        requireRentalReturn();
+        if (rentalReturn.line() == null) {
+            throw new IllegalStateException("the rental is not found yet");
+        }
+        LocalDate today = LocalDate.now(clock);
+        Money lateFee = rentalReturn.recordCondition(condition, damageNote, today);
+        if (rentalReturn.daysLate() > 0) {
+            TaxResult tax = taxCalculator.calculateTax(rentalReturn.toTaxRequest());
+            if (tax.isOk()) {
+                rentalReturn.setLateFeeTax(sumOf(tax), false);
+            } else {
+                rentalReturn.applyDefaultTaxRate(settings.current().defaultTaxRate());
+            }
+        }
+        if (condition == ItemCondition.DAMAGED) {
+            // 6a.4: the late fee and its tax are only recorded; the refund is set by confirmDamage
+            return new ConditionResult(ConditionResult.Status.DAMAGE_PENDING, rentalReturn.daysLate(), lateFee,
+                    rentalReturn.lateFeeTax(), null, null, rentalReturn.isTaxToBeCorrected());
+        }
+        RefundData refund = rentalReturn.calculateRefund();
+        return new ConditionResult(ConditionResult.Status.CALCULATED, rentalReturn.daysLate(), lateFee,
+                rentalReturn.lateFeeTax(), refund.refundTotal(), refund.amountDue(), rentalReturn.isTaxToBeCorrected());
     }
 
+    /** Contract 27: a store manager confirms the damage (FR-52); the PIN is not kept (NFR-08). */
     public DamageResult confirmDamage(String managerID, String pin) {
-        throw new UnsupportedOperationException("TODO: RentalReturnHandler.confirmDamage");
+        requireRentalReturn();
+        if (rentalReturn.condition() != ItemCondition.DAMAGED) {
+            throw new IllegalStateException("the item is not recorded as damaged");
+        }
+        ApprovalResult check = approval.check(managerID, pin);
+        if (check.status() != ApprovalResult.Status.OK) {
+            return new DamageResult(DamageResult.Status.NOT_APPROVED, null);
+        }
+        rentalReturn.confirmDamage(check.manager());
+        return new DamageResult(DamageResult.Status.CONFIRMED, rentalReturn.refundTotal());
     }
 
     public PaymentOutcome makePayment(Money amount, TenderType tender) {
         throw new UnsupportedOperationException("TODO: RentalReturnHandler.makePayment");
     }
 
+    /**
+     * Contract 28: the deposit is refunded with the tender of the rental (AD-08: the handler never checks the tender),
+     * then the rental return is completed and saved with its Accounting record in one database transaction, and the
+     * receipt is printed. NEEDS_APPROVAL (card declined, or check): nothing is paid and nothing is saved yet.
+     */
     public ConfirmResult confirmRentalReturn() {
-        throw new UnsupportedOperationException("TODO: RentalReturnHandler.confirmRentalReturn");
+        requireRentalReturn();
+        if (rentalReturn.condition() == null) {
+            throw new IllegalStateException("the condition of the item is not recorded yet");
+        }
+        Money amount = rentalReturn.refundTotal();
+        RefundOutcome outcome = null;
+        if (!amount.equals(Money.ZERO)) {
+            Payment original = rentalReturn.rentalPayment();
+            PaymentMethod method = paymentMethods.get(original.tender());
+            outcome = method.refund(original, amount, session.getCashier().getEmployeeID());
+            rentalReturn.addRefund(outcome);
+            if (!outcome.canBeSaved()) {
+                return ConfirmResult.needsApproval(outcome.reason());
+            }
+        }
+        AccountingRecord record = rentalReturn.complete();
+        transactions.saveCompleted(rentalReturn, record);
+        PrinterStatus printed = printer.print(rentalReturn.getReceipt());
+        String receiptNumber = rentalReturn.getReceiptNumber();
+        rentalReturn = null;
+        return ConfirmResult.saved(outcome == null ? null : outcome.state(), receiptNumber, printed,
+                drawerStatusOf(outcome));
     }
 
     public RefundOutcome approveCashRefund(String managerID, String pin, String reason) {
@@ -58,7 +222,34 @@ public class RentalReturnHandler {
         throw new UnsupportedOperationException("TODO: RentalReturnHandler.checkRefundStatus");
     }
 
+    /** Contract 35: a rental return that is not confirmed is discarded; the rental and the item do not change. */
     public void cancelRentalReturn() {
-        throw new UnsupportedOperationException("TODO: RentalReturnHandler.cancelRentalReturn");
+        requireRentalReturn();
+        if (rentalReturn.getPayment() != null) {
+            throw new IllegalStateException("the amount due of this rental return is already paid");
+        }
+        session.removeTransaction(rentalReturn);
+        rentalReturn = null;
+    }
+
+    private void requireRentalReturn() {
+        if (rentalReturn == null) {
+            throw new IllegalStateException("there is no rental return in progress");
+        }
+    }
+
+    private static Money sumOf(TaxResult tax) {
+        Money sum = Money.ZERO;
+        for (var line : tax.taxPerLine()) {
+            sum = sum.plus(line.tax());
+        }
+        return sum;
+    }
+
+    private static DrawerStatus drawerStatusOf(RefundOutcome outcome) {
+        if (outcome == null || outcome.drawerOpened() == null) {
+            return null;
+        }
+        return outcome.drawerOpened() ? DrawerStatus.OPENED : DrawerStatus.ERROR;
     }
 }
