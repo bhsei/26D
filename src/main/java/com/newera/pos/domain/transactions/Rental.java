@@ -58,7 +58,7 @@ public class Rental extends Transaction {
 
     /** Adds a line for the item; the period is chosen afterwards with setPeriod. */
     public RentalLineItem addLine(Item item) {
-        RentalLineItem line = new RentalLineItem(item, rentalDate);
+        RentalLineItem line = new RentalLineItem(item, rentalDate, transactionID(), lines.size() + 1);
         lines.add(line);
         return line;
     }

@@ -35,6 +35,14 @@ class RentalTest {
     }
 
     @Test
+    void linesKnowTheirRentalAndTheirNumberFromOne() {
+        Rental r = rentalWithTwoLines();
+        assertEquals("T-1", r.lines().get(0).rentalTransactionID());
+        assertEquals(1, r.lines().get(0).lineNumber());
+        assertEquals(2, r.lines().get(1).lineNumber());
+    }
+
+    @Test
     void setPeriodWorksPerLineNumberStartingAtOne() {
         Rental r = rentalWithTwoLines();
         assertEquals(Money.ofCents(500), r.setPeriod(1, 1).rentalFee());

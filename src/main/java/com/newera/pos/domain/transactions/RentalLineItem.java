@@ -23,8 +23,17 @@ public class RentalLineItem {
     private LocalDate dueDate;
     private final Money deposit;
     private boolean closed;
+    private final String rentalTransactionID;
+    private final int lineNumber;
 
     public RentalLineItem(Item item, LocalDate rentalDate) {
+        this(item, rentalDate, null, 0);
+    }
+
+    /** A line of a rental: the rental creates it with its transaction ID and the number of the line (from 1). */
+    public RentalLineItem(Item item, LocalDate rentalDate, String rentalTransactionID, int lineNumber) {
+        this.rentalTransactionID = rentalTransactionID;
+        this.lineNumber = lineNumber;
         this.item = item;
         this.rentalDate = rentalDate;
         RentalData data = item.description().rentalData();
@@ -74,6 +83,16 @@ public class RentalLineItem {
 
     public Item item() {
         return item;
+    }
+
+    /** The transaction ID of the rental this line belongs to (rental_return_line.rental_transaction_id). */
+    public String rentalTransactionID() {
+        return rentalTransactionID;
+    }
+
+    /** The number of the line in its rental, from 1 (rental_return_line.rental_line_no). */
+    public int lineNumber() {
+        return lineNumber;
     }
 
     public boolean isClosed() {

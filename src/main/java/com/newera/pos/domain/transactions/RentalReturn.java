@@ -8,6 +8,7 @@ import com.newera.pos.domain.payments.RefundOutcome;
 import com.newera.pos.domain.shared.Money;
 import com.newera.pos.domain.store.Employee;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -27,9 +28,73 @@ public class RentalReturn extends Transaction {
     private Money amountKept;
     private Money amountDue;
     private Money refundTotal;
+    private RentalLineItem rentalLine;
+    private Employee confirmedBy;
+    private Refund refund;
 
+    /** Contract 22: a new rental return that is not complete. */
+    public RentalReturn(String id, Instant dateTime) {
+        setReceiptNumber(id);
+        setDateTime(dateTime);
+        setSubtotal(Money.ZERO);
+        setComplete(false);
+    }
+
+    /** The rental line that is returned; answers its rental data (UC5 step 4). */
     public RentalData setRentalLine(RentalLineItem line) {
-        throw new UnsupportedOperationException("TODO: RentalReturn.setRentalLine");
+        this.rentalLine = line;
+        return line.item().description().rentalData();
+    }
+
+    /** The returned line, or null before the rental is chosen. */
+    public RentalLineItem getRentalLine() {
+        return rentalLine;
+    }
+
+    public LocalDate getReturnDate() {
+        return returnDate;
+    }
+
+    public ItemCondition getCondition() {
+        return condition;
+    }
+
+    public String getDamageNote() {
+        return damageNote;
+    }
+
+    public int getDaysLate() {
+        return daysLate;
+    }
+
+    public Money getLateFee() {
+        return lateFee;
+    }
+
+    public Money getLateFeeTax() {
+        return lateFeeTax;
+    }
+
+    public Money getAmountKept() {
+        return amountKept;
+    }
+
+    public Money getAmountDue() {
+        return amountDue;
+    }
+
+    public Money getRefundTotal() {
+        return refundTotal;
+    }
+
+    /** The store manager who confirmed the damage, or null when none was needed (rental_return_line.confirmed_by). */
+    public Employee getConfirmedBy() {
+        return confirmedBy;
+    }
+
+    /** The refund of the rental return, or null while there is none. */
+    public Refund getRefund() {
+        return refund;
     }
 
     public void setCustomer(Customer customer, List<Rental> openRentals) {
@@ -61,11 +126,11 @@ public class RentalReturn extends Transaction {
     }
 
     public void confirmDamage(Employee manager) {
-        throw new UnsupportedOperationException("TODO: RentalReturn.confirmDamage");
+        this.confirmedBy = manager;
     }
 
     public Money refundTotal() {
-        throw new UnsupportedOperationException("TODO: RentalReturn.refundTotal");
+        return refundTotal;
     }
 
     public Payment rentalPayment() {

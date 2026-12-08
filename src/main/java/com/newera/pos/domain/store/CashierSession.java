@@ -136,7 +136,9 @@ public class CashierSession {
     }
 
     public RentalReturn createRentalReturn(String id) {
-        throw new UnsupportedOperationException("TODO: CashierSession.createRentalReturn");
+        RentalReturn rentalReturn = new RentalReturn(id, Instant.now());
+        addTransaction(rentalReturn);
+        return rentalReturn;
     }
 
     /** The session knows the transaction (DCD: CashierSession "1" --> "*" Transaction). */
