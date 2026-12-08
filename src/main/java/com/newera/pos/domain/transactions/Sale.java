@@ -6,6 +6,7 @@ import com.newera.pos.domain.store.Employee;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -85,8 +86,13 @@ public class Sale extends Transaction {
         return lines.stream().filter(l -> l.getProduct().getItemID().equals(itemID)).findFirst().orElse(null);
     }
 
+    /** The refund period of BR-07, in days. A sale made exactly this many days ago can still be returned. */
+    public static final int REFUND_PERIOD_DAYS = 30;
+
+    /** UC2 (5a): the sale knows its date; it can be returned for 30 days (BR-07). */
     public boolean isWithinRefundPeriod(LocalDate today) {
-        throw new UnsupportedOperationException("TODO: Sale.isWithinRefundPeriod");
+        LocalDate saleDate = getDateTime().atZone(ZoneId.systemDefault()).toLocalDate();
+        return !saleDate.plusDays(REFUND_PERIOD_DAYS).isBefore(today);
     }
 
     public boolean hasLines() {
