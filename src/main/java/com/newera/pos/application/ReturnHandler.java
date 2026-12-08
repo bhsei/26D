@@ -1,6 +1,9 @@
 package com.newera.pos.application;
 
+import com.newera.pos.application.interfaces.DrawerStatus;
+import com.newera.pos.application.interfaces.PrinterStatus;
 import com.newera.pos.application.interfaces.QuantitiesResult;
+import com.newera.pos.application.interfaces.ReceiptPrinter;
 import com.newera.pos.application.interfaces.StoreDatabaseSync;
 import com.newera.pos.application.interfaces.TransactionRepository;
 import com.newera.pos.application.interfaces.TransactionResult;
@@ -10,6 +13,7 @@ import com.newera.pos.domain.payments.RefundOutcome;
 import com.newera.pos.domain.payments.TenderType;
 import com.newera.pos.domain.shared.Money;
 import com.newera.pos.domain.store.CashierSession;
+import com.newera.pos.domain.transactions.AccountingRecord;
 import com.newera.pos.domain.transactions.Return;
 import com.newera.pos.domain.transactions.ReturnLineItem;
 import com.newera.pos.domain.transactions.Sale;
@@ -33,14 +37,18 @@ public class ReturnHandler {
     private final TransactionRepository transactions;
     private final StoreDatabaseSync sync;
     private final Clock clock;
+    private final PaymentMethods paymentMethods;
+    private final ReceiptPrinter printer;
     private Return ret;
 
     public ReturnHandler(CashierSession session, TransactionRepository transactions, StoreDatabaseSync sync,
-                         Clock clock) {
+                         Clock clock, PaymentMethods paymentMethods, ReceiptPrinter printer) {
         this.session = session;
         this.transactions = transactions;
         this.sync = sync;
         this.clock = clock;
+        this.paymentMethods = paymentMethods;
+        this.printer = printer;
     }
 
     /** Contract 5: a new return of this session; nothing is saved before it is confirmed. */
@@ -115,8 +123,35 @@ public class ReturnHandler {
         return ret.removeLineItem(lineNumber);
     }
 
+    /**
+     * Contract 8: the refund is paid by the payment method of the original tender (AD-08, BR-08): the handler never
+     * tests the tender. A refund that needs a store manager (a card refund confirmed as failed, a check) pays nothing
+     * and saves nothing. Otherwise the return is completed, saved in one database transaction with its Accounting
+     * record, and the receipt is printed; a printer that fails does not undo the return (IR-13).
+     */
     public ConfirmResult confirmReturn() {
-        throw new UnsupportedOperationException("TODO: ReturnHandler.confirmReturn");
+        requireReturn();
+        if (ret.lines().isEmpty()) {
+            return ConfirmResult.noLines();
+        }
+        Money amount = ret.refundTotal();
+        Payment original = ret.originalPayment();
+        if (original == null) {
+            throw new IllegalStateException("the original sale has no payment");
+        }
+        PaymentMethod method = paymentMethods.get(original.tender());
+        RefundOutcome outcome = method.refund(original, amount, session.getCashier().getEmployeeID());
+        ret.addRefund(outcome);
+        if (!outcome.canBeSaved()) {
+            return ConfirmResult.needsApproval(outcome.reason());
+        }
+        ret.setDateTime(clock.instant());
+        AccountingRecord record = ret.complete();
+        transactions.saveCompleted(ret, record);
+        PrinterStatus printed = printer.print(ret.getReceipt());
+        String receiptNumber = ret.getReceiptNumber();
+        ret = null;
+        return ConfirmResult.saved(outcome.state(), receiptNumber, printed, drawerStatusOf(outcome));
     }
 
     public RefundOutcome approveCashRefund(String managerID, String pin, String reason) {
@@ -141,6 +176,13 @@ public class ReturnHandler {
         if (ret == null) {
             throw new IllegalStateException("No return is active");
         }
+    }
+
+    private static DrawerStatus drawerStatusOf(RefundOutcome outcome) {
+        if (outcome.drawerOpened() == null) {
+            return null;
+        }
+        return outcome.drawerOpened() ? DrawerStatus.OPENED : DrawerStatus.ERROR;
     }
 
     /** The tender of the original payment, or null when the sale has no payment. */

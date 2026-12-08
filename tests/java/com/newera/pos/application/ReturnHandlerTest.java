@@ -5,21 +5,38 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.newera.pos.application.interfaces.CashDrawer;
+import com.newera.pos.application.interfaces.DrawerStatus;
+import com.newera.pos.application.interfaces.PrinterStatus;
 import com.newera.pos.application.interfaces.QuantitiesResult;
+import com.newera.pos.application.interfaces.ReceiptPrinter;
 import com.newera.pos.application.interfaces.StoreDatabaseSync;
 import com.newera.pos.application.interfaces.TransactionRepository;
 import com.newera.pos.application.interfaces.TransactionResult;
 import com.newera.pos.domain.catalog.ItemCondition;
 import com.newera.pos.domain.catalog.ProductDescription;
+import com.newera.pos.domain.payments.CashPayment;
+import com.newera.pos.domain.payments.Payment;
+import com.newera.pos.domain.payments.RefundOutcome;
+import com.newera.pos.domain.payments.RefundState;
+import com.newera.pos.domain.payments.TenderType;
 import com.newera.pos.domain.shared.Money;
 import com.newera.pos.domain.store.CashierSession;
+import com.newera.pos.domain.store.Employee;
+import com.newera.pos.domain.store.EmployeeRole;
+import com.newera.pos.domain.transactions.AccountingRecord;
+import com.newera.pos.domain.transactions.Receipt;
 import com.newera.pos.domain.transactions.Return;
 import com.newera.pos.domain.transactions.Sale;
+import com.newera.pos.domain.transactions.Transaction;
 import java.lang.reflect.Proxy;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.Instant;
 import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -33,8 +50,12 @@ class ReturnHandlerTest {
     static final LocalDate TODAY = LocalDate.of(2026, 12, 8);
     static final Clock CLOCK = Clock.fixed(TODAY.atTime(10, 0).atZone(ZONE).toInstant(), ZONE);
 
-    /** An open session: the constructor for fakes leaves the end time empty. */
+    /** An open session of the cashier C7: the end time is empty. */
     static class OpenSession extends CashierSession {
+        OpenSession() {
+            super("S1", new Employee("C7", "Carlos", EmployeeRole.CASHIER, true), Instant.parse("2026-12-08T01:00:00Z"),
+                    Money.ofCents(10000));
+        }
     }
 
     /** 3 notebooks at 10.00 and 2 pens at 5.00 with a tax of 10 %: a notebook is refunded 11.00, a pen 5.50. */
@@ -45,6 +66,8 @@ class ReturnHandlerTest {
         sale.addLineItem(new ProductDescription("1002", "Pen", Money.ofCents(500), 40, 5, false, Money.ZERO,
                 Money.ZERO), 2);
         sale.applyDefaultTaxRate(new BigDecimal("0.10"));
+        sale.complete();
+        sale.setPayment(new CashPayment(sale.getTotal(), sale.getDateTime(), sale.getTotal()));
         return sale;
     }
 
@@ -55,16 +78,38 @@ class ReturnHandlerTest {
         Map<Integer, Integer> localReturned = new HashMap<>();
         QuantitiesResult remoteReturned = QuantitiesResult.found(Map.of());
         final CashierSession session = new OpenSession();
+        DrawerStatus drawerAnswer = DrawerStatus.OPENED;
+        PrinterStatus printerAnswer = PrinterStatus.READY;
+        PaymentMethod methodOfTheSale;
+        List<String> drawerOpenings = new ArrayList<>();
+        List<Receipt> printed = new ArrayList<>();
+        List<Transaction> saved = new ArrayList<>();
+        List<AccountingRecord> records = new ArrayList<>();
 
         ReturnHandler handler() {
             TransactionRepository transactions = fake(TransactionRepository.class, Map.of(
                     "nextTransactionID", a -> "R01-000007",
                     "find", a -> Optional.ofNullable(localSale),
-                    "returnedQuantities", a -> localReturned));
+                    "returnedQuantities", a -> localReturned,
+                    "saveCompleted", a -> {
+                        saved.add((Transaction) a[0]);
+                        records.add((AccountingRecord) a[1]);
+                        return null;
+                    }));
             StoreDatabaseSync sync = fake(StoreDatabaseSync.class, Map.of(
                     "findTransaction", a -> remoteTransaction,
                     "returnedQuantities", a -> remoteReturned));
-            return new ReturnHandler(session, transactions, sync, CLOCK);
+            CashDrawer drawer = (reason, employeeID) -> {
+                drawerOpenings.add(reason + ":" + employeeID);
+                return drawerAnswer;
+            };
+            PaymentMethod cash = methodOfTheSale != null ? methodOfTheSale
+                    : new CashPaymentMethod(drawer, () -> "C7", CLOCK);
+            ReceiptPrinter printer = receipt -> {
+                printed.add(receipt);
+                return printerAnswer;
+            };
+            return new ReturnHandler(session, transactions, sync, CLOCK, new PaymentMethods(List.of(cash)), printer);
         }
     }
 
@@ -241,6 +286,114 @@ class ReturnHandlerTest {
         ReturnHandler handler = new Setup().handler();
         assertThrows(IllegalStateException.class, () -> handler.findSale("R01-000042"));
         assertThrows(IllegalStateException.class, () -> handler.removeReturnItem(1));
+    }
+
+    // TC-UC2-36: main scenario: a sale paid in cash is refunded in cash: the drawer opens for the cashier, the return is
+    // saved once with its Accounting record, the stock is back for the resellable item only, the receipt is printed
+    @Test
+    void confirmReturnRefundsInCash() {
+        Setup s = new Setup();
+        ReturnHandler handler = foundSale(s);
+        handler.enterReturnItem("1001", 2, ItemCondition.RESELLABLE);
+        handler.enterReturnItem("1002", 1, ItemCondition.NOT_RESELLABLE);
+
+        ConfirmResult result = handler.confirmReturn();
+
+        assertTrue(result.isSaved());
+        assertEquals(RefundState.CASH_PAID, result.refund());
+        assertEquals("R01-000007", result.receiptNumber());
+        assertEquals(PrinterStatus.READY, result.printerStatus());
+        assertEquals(DrawerStatus.OPENED, result.drawerStatus());
+        assertEquals(List.of("CASH_REFUND:C7"), s.drawerOpenings);
+
+        assertEquals(1, s.saved.size());
+        Return saved = (Return) s.saved.get(0);
+        assertTrue(saved.isComplete());
+        assertEquals(Money.ofCents(2750), saved.getTotal());
+        assertEquals(Money.ofCents(250), saved.getTax());
+        assertEquals(Money.ofCents(2500), saved.getSubtotal());
+        assertEquals(Money.ofCents(2750), saved.cashRefunded());
+        assertEquals(1, s.records.size());
+        assertEquals("RETURN", s.records.get(0).getType());
+        // 25 in stock + 2 returned notebooks; the damaged pen is not put back (40)
+        assertEquals(27, s.localSale.findLine("1001").getProduct().getStockLevel());
+        assertEquals(40, s.localSale.findLine("1002").getProduct().getStockLevel());
+        assertEquals(1, s.printed.size());
+    }
+
+    // TC-UC2-37: a printer that fails does not undo the return, IR-13
+    @Test
+    void printerErrorDoesNotUndoTheReturn() {
+        Setup s = new Setup();
+        s.printerAnswer = PrinterStatus.NO_PAPER;
+        ReturnHandler handler = foundSale(s);
+        handler.enterReturnItem("1001", 1, ItemCondition.RESELLABLE);
+
+        ConfirmResult result = handler.confirmReturn();
+
+        assertTrue(result.isSaved());
+        assertEquals(PrinterStatus.NO_PAPER, result.printerStatus());
+        assertEquals(1, s.saved.size());
+    }
+
+    // IR-14: a drawer that does not open is reported, the return is saved
+    @Test
+    void drawerErrorIsReported() {
+        Setup s = new Setup();
+        s.drawerAnswer = DrawerStatus.ERROR;
+        ReturnHandler handler = foundSale(s);
+        handler.enterReturnItem("1001", 1, ItemCondition.RESELLABLE);
+
+        ConfirmResult result = handler.confirmReturn();
+
+        assertEquals(DrawerStatus.ERROR, result.drawerStatus());
+        assertEquals(1, s.saved.size());
+    }
+
+    // TC-UC2-38: a return without a line cannot be confirmed (409 "Enter an item")
+    @Test
+    void confirmWithoutLines() {
+        Setup s = new Setup();
+        ReturnHandler handler = foundSale(s);
+
+        assertEquals(ConfirmResult.Status.NO_LINES, handler.confirmReturn().status());
+        assertTrue(s.saved.isEmpty());
+    }
+
+    // TC-UC2-39: a refund that needs a store manager pays nothing and saves nothing, the return stays open, FR-25
+    @Test
+    void refundThatNeedsApprovalSavesNothing() {
+        Setup s = new Setup();
+        s.methodOfTheSale = new PaymentMethod() {
+            @Override
+            public TenderType tenderType() {
+                return TenderType.CASH;
+            }
+
+            @Override
+            public PaymentOutcome pay(Transaction t, Money amount) {
+                throw new AssertionError("not used");
+            }
+
+            @Override
+            public RefundOutcome refund(Payment original, Money amount, String employeeID) {
+                return RefundOutcome.needsApproval("DECLINED");
+            }
+
+            @Override
+            public void giveUp(Transaction t) {
+            }
+        };
+        ReturnHandler handler = foundSale(s);
+        handler.enterReturnItem("1001", 1, ItemCondition.RESELLABLE);
+
+        ConfirmResult result = handler.confirmReturn();
+
+        assertEquals(ConfirmResult.Status.NEEDS_APPROVAL, result.status());
+        assertEquals("DECLINED", result.reason());
+        assertTrue(s.saved.isEmpty());
+        assertTrue(s.printed.isEmpty());
+        assertEquals(25, s.localSale.findLine("1001").getProduct().getStockLevel());
     }
 
     private static ReturnHandler foundSale(Setup s) {

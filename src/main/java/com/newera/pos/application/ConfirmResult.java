@@ -1,8 +1,34 @@
 package com.newera.pos.application;
 
+import com.newera.pos.application.interfaces.DrawerStatus;
+import com.newera.pos.application.interfaces.PrinterStatus;
+import com.newera.pos.domain.payments.RefundState;
+
 /**
- * ConfirmResult: value class used in the signatures of the design classes, not drawn in the diagrams.
- * TODO: fields (see system_interfaces.md and the design sequence diagrams).
+ * Answer of confirmReturn (Contract 8, system_interfaces.md §3.3).
+ * SAVED: the return is saved with its refund state (CASH_PAID, CARD_REFUNDED or PENDING), the receipt number and the
+ * result of the printing; drawerStatus only for a cash refund. NEEDS_APPROVAL: a card refund confirmed as failed, or a
+ * check: nothing is paid or saved, the return stays open for approveCashRefund. NO_LINES: the return has no line (409).
  */
-public final class ConfirmResult {
+public record ConfirmResult(Status status, RefundState refund, String reason, String receiptNumber,
+                            PrinterStatus printerStatus, DrawerStatus drawerStatus) {
+
+    public enum Status { SAVED, NEEDS_APPROVAL, NO_LINES }
+
+    public static ConfirmResult saved(RefundState refund, String receiptNumber, PrinterStatus printerStatus,
+                                      DrawerStatus drawerStatus) {
+        return new ConfirmResult(Status.SAVED, refund, null, receiptNumber, printerStatus, drawerStatus);
+    }
+
+    public static ConfirmResult needsApproval(String reason) {
+        return new ConfirmResult(Status.NEEDS_APPROVAL, RefundState.NEEDS_APPROVAL, reason, null, null, null);
+    }
+
+    public static ConfirmResult noLines() {
+        return new ConfirmResult(Status.NO_LINES, null, null, null, null, null);
+    }
+
+    public boolean isSaved() {
+        return status == Status.SAVED;
+    }
 }
