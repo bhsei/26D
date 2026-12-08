@@ -1,8 +1,11 @@
 package com.newera.pos.application.interfaces;
 
 /**
- * PrinterStatus: value class used in the signatures of the design classes, not drawn in the diagrams.
- * TODO: fields (see system_interfaces.md and the design sequence diagrams).
+ * Answer of the receipt printer (system_interfaces.md §4.2, IR-13): READY (printed), NO_PAPER or ERROR.
+ * After NO_PAPER or ERROR the transaction is already saved and the receipt can be reprinted (FR-17).
  */
-public final class PrinterStatus {
+public enum PrinterStatus {
+    READY,
+    NO_PAPER,
+    ERROR
 }
