@@ -8,6 +8,7 @@ Team D · Software Engineering · BUAA · Increment 3 (Implementation and test)
 | 0.1.1 | 2026-12-08 | Josué | Test cases of UC4 (section 5.1) and traceability of UC4 (section 6.4) |
 | 0.1.2 | 2026-12-08 | Alfonso | Unit test cases of UC1 (section 5.2) |
 | 0.1.3 | 2026-12-08 | Yasmine | Unit test cases of UC2 (section 5.3) and traceability of UC2 (section 6.5); the example of section 5 is renumbered TC-UC2-40 |
+| 0.1.4 | 2026-12-08 | Alfonso | Unit test cases of UC5 (section 5.4) |
 
 > **Status: v0.1 (W13).** This is the first version of the plan. The list of test cases per requirement (section 6.2) is completed in v0.2 (W14); the results go into the test report (W15).
 
@@ -407,6 +408,30 @@ Owner: Yasmine. The unit cases below are in the tests of the W13 code (the case 
 | TC-UC2-44 | `checkRefundStatus`: `APPROVED` gives `CARD_REFUNDED`, a confirmed failure gives `NEEDS_APPROVAL`, `PROCESSING` stays `PENDING` | FR-77, Contract 30 | Unit |
 | TC-UC2-45 | 9c: the sale was paid by check: the refund needs a store manager | FR-25 | Unit |
 | TC-UC2-46 | Acceptance: the return of a sale paid in cash and of a sale paid by card, through the API with the simulators | AC of UC2 | Acceptance |
+
+### 5.4 Test cases of UC5 Return Rental (Alfonso)
+
+Owner: Alfonso (UC5 was designed by Haifa, who reviews the code in W14). The unit cases below are in the tests of the W13 code (the case number is in the comment above the test method), with fakes for the repositories, the external systems and the devices (DC-01). The main success scenario (contracts 22, 23, 26, 28) and the extensions 5a, 6a (contract 27), 7a1 and the cancel (contract 35) are covered. Planned for W14: 5b (contracts 24 and 25), 7b payment (contract 4), the card refund and 9b2a, 9b2b, 9c (contracts 9 and 30), and the save of a rental return in the local database.
+
+#### 5.4.1 Unit cases (level: unit)
+
+| ID | Title and expected result | Requirements | Test class | Status |
+|---|---|---|---|---|
+| TC-UC5-01 | A new rental return is not complete | Contract 22 | `RentalReturnTest` | Pass |
+| TC-UC5-02 | The rental line found shows the rental, customer, item, rental date, due date, deposit and tender; a second line is refused | Contract 23, FR-51 | `RentalReturnTest` | Pass |
+| TC-UC5-03 | The open line of a rental by serial number or receipt number; SEVERAL when more items are out, NONE when the line is closed | Contract 23, FR-51, 5a | `RentalReturnTest` | Pass |
+| TC-UC5-04 | Returned on time: no late fee, the whole deposit is refunded | Contract 26, FR-54, BR-10 | `RentalReturnTest` | Pass |
+| TC-UC5-05 | Returned 2 days late: late fee = days x fee per day, its tax from the Tax Calculator, both kept from the deposit | BR-16, BR-10, FR-53 | `RentalReturnTest` | Pass |
+| TC-UC5-06 | Late fee and tax above the deposit: no refund, the difference is still due (7b); default tax rate and the mark (7a1); no completion before it is paid | 7a1, 7b, IR-05 | `RentalReturnTest` | Pass |
+| TC-UC5-07 | A damaged item needs a note; after the store manager confirms it the whole deposit is kept and the item goes to maintenance | 6a, FR-52, BR-10 | `RentalReturnTest` | Pass |
+| TC-UC5-08 | Completion: the line and the rental are closed, the item is available, the cash refund is counted for the drawer | Contract 28, FR-55, FR-57 | `RentalReturnTest` | Pass |
+| TC-UC5-09 | A rental with another item still out stays open; a PENDING card refund closes it as *Closed, refund pending* | Contract 28, FR-77 | `RentalReturnTest` | Pass |
+| TC-UC5-10 | Main success scenario: rental found by serial number, 2 days late, cash refund of the rest of the deposit, saved with its Accounting record, receipt printed, item available, rental closed, expected cash of the session reduced | UC5 steps 1-11, FR-50 to FR-59, IR-06, IR-14 | `RentalReturnHandlerTest` | Pass |
+| TC-UC5-11 | A rental of another register is found through the store database; a rental is also found by its receipt number | FR-51, AD-05, Contract 23 | `RentalReturnHandlerTest` | Pass |
+| TC-UC5-12 | 5a no open rental for the code; store database not available (409); several items out (scan the item) | 5a, AD-05 | `RentalReturnHandlerTest` | Pass |
+| TC-UC5-13 | 7a1 Tax Calculator not available: default rate and the mark; 7b amount still due blocks the confirmation until it is paid | 7a1, 7b, IR-05 | `RentalReturnHandlerTest` | Pass |
+| TC-UC5-14 | 6a damaged item: pending until a store manager with the right PIN confirms it; then no refund and the item under maintenance | 6a, FR-52, BR-04 | `RentalReturnHandlerTest` | Pass |
+| TC-UC5-15 | Cancel a rental return that is not confirmed: the rental, its line and the item do not change; nothing is saved | Contract 35, FR-56 | `RentalReturnHandlerTest` | Pass |
 
 ## 6. Traceability
 
