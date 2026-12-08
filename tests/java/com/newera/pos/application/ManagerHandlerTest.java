@@ -90,6 +90,15 @@ class ManagerHandlerTest {
         assertTrue(recorded.isEmpty());
     }
 
+    // TC-UC4-58: no session with this ID in the store database: 404, nothing is recorded (Contract 29 precondition)
+    @Test
+    void TC_UC4_58_unknown_session_is_not_found() {
+        lookup = SessionLookup.NOT_FOUND;
+
+        assertEquals(ReviewResult.NOT_FOUND, handler.confirmSessionReview("S-X", "E-200", "9999", "reason"));
+        assertTrue(recorded.isEmpty());
+    }
+
     // TC-UC4-55: a review from another register was faster: the write answers NOT_TO_REVIEW and the answer is 409 (DSD)
     @Test
     void TC_UC4_55_other_register_was_faster() {
