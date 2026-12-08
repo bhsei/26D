@@ -1,8 +1,8 @@
 package com.newera.pos.application.interfaces;
 
 /**
- * FlaggedProduct: value class used in the signatures of the design classes, not drawn in the diagrams.
- * TODO: fields (see system_interfaces.md and the design sequence diagrams).
+ * FlaggedProduct: a product below its reorder threshold (FR-68, {@code listFlaggedProducts}). The stock level is the
+ * estimate of the local copy until the next synchronisation.
  */
-public final class FlaggedProduct {
+public record FlaggedProduct(String itemID, String name, int stockLevel, int reorderThreshold) {
 }
