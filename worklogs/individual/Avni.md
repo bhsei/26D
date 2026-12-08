@@ -139,10 +139,13 @@
   - Wrote UC3 Process Rental (contracts 10 to 15) following my DSDs: the domain classes `Rental`, `RentalLineItem`, `Customer` and the value classes `LineTerms`, `RentalData`, `TaxLine` and `RentalTotals`, and `RentalHandler` with `makeNewRental`, `enterCustomerID`, `registerCustomer`, `enterRentalItem`, `selectRentalPeriod`, `endRental` and `cancelRental` (commits of Mon 7 Dec).
   - Rules in the code: rental periods of 1, 3 or 7 days (BR-15), fee = fee per day x days, due date = rental date + days, deposit not taxed (BR-10), customer with an overdue rental refused (BR-12), item hold with the store database and rent from the local copy when it is not available, default tax rate when the Tax Calculator is not available (IR-05).
   - Wrote the unit tests of every class of UC3 in `tests/java` (domain classes, Item and ProductDescription additions, and `RentalHandler` with fakes of the repositories, the store database sync, the Tax Calculator and the settings).
+  - Wrote `makePayment` of `RentalHandler` with the `PaymentMethods` of UC1 (`pay`, and `giveUp` before another tender when a card got no answer): the items become Rented, the rental and its Accounting record are saved, and the receipt with the serial number of every item and the deposit apart is printed. `cancelRental` voids a card that got no answer. Added the unit tests of the cash payment, wrong amount, declined card and card without an answer.
+  - Found and fixed an error of my own code: `Rental` kept its transaction ID twice, so the receipt number and the date were empty; it now sets them as `Sale` does. `CashierSession.createRental` creates the rental and adds it to the session, as `createSale`.
   - Added the small changes UC3 needs in shared classes: getters and setters of `Transaction`, constructors and `markRented()` of `Item`, constructor and `rentalData()` of `ProductDescription`.
 - **Hours:** 8 h
 - **Problems:**
   - `Transaction`, `Item`, `ProductDescription` and `CashierSession.createRental` are shared with other use cases and were still empty, so my changes may touch the same lines as theirs.
-  - `makePayment` is not written, because `PaymentMethods` and `Transaction.canBePaid` are not there yet.
+  - The payment was blocked until Alfonso pushed `PaymentMethods` and `canBePaid` (Tue 8 Dec, afternoon), so `makePayment` was written later than the rest of UC3.
+  - A new customer of UC3 and the saved rental are not stored yet: `saveCompleted` needs the SQLite repositories.
   - `Item.markRented()` is not in the design class diagram; it has to be added to the design.
-- **Next:** Write `makePayment` when the payment classes are pushed, tell the owners of the shared classes about my changes, and prepare the final presentation.
+- **Next:** Check UC3 with the SQLite repositories when Borja pushes them, write the alternative flows of UC3 (extensions) and their tests, and prepare the final presentation.
