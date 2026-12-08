@@ -132,3 +132,17 @@
   - The plan named Teams E and F until Tue 1 Dec 12:07, so the review of Team B had to be written in a few hours before the deadline of 18:00.
   - Alfonso's groups of findings gave the answers of #70 and #71 to the owners of each document, so my part was only the UC3 check, and I had to wait for Haifa's reply before changing the text.
 - **Next:** In W13, check that UC3 follows the design v1.1 (Contract 14, the SSD of UC3 and the UI classes use `selectRentalPeriod(lineNumber, days)`), and prepare the final design milestone and the final presentation.
+
+## W13
+- **What I did:**
+  - Installed JDK 17 and Maven and checked that `mvn test` passes (setup guide `src/README.md`).
+  - Wrote UC3 Process Rental (contracts 10 to 15) following my DSDs: the domain classes `Rental`, `RentalLineItem`, `Customer` and the value classes `LineTerms`, `RentalData`, `TaxLine` and `RentalTotals`, and `RentalHandler` with `makeNewRental`, `enterCustomerID`, `registerCustomer`, `enterRentalItem`, `selectRentalPeriod`, `endRental` and `cancelRental` (commits of Mon 7 Dec).
+  - Rules in the code: rental periods of 1, 3 or 7 days (BR-15), fee = fee per day x days, due date = rental date + days, deposit not taxed (BR-10), customer with an overdue rental refused (BR-12), item hold with the store database and rent from the local copy when it is not available, default tax rate when the Tax Calculator is not available (IR-05).
+  - Wrote the unit tests of every class of UC3 in `tests/java` (domain classes, Item and ProductDescription additions, and `RentalHandler` with fakes of the repositories, the store database sync, the Tax Calculator and the settings).
+  - Added the small changes UC3 needs in shared classes: getters and setters of `Transaction`, constructors and `markRented()` of `Item`, constructor and `rentalData()` of `ProductDescription`.
+- **Hours:** 8 h
+- **Problems:**
+  - `Transaction`, `Item`, `ProductDescription` and `CashierSession.createRental` are shared with other use cases and were still empty, so my changes may touch the same lines as theirs.
+  - `makePayment` is not written, because `PaymentMethods` and `Transaction.canBePaid` are not there yet.
+  - `Item.markRented()` is not in the design class diagram; it has to be added to the design.
+- **Next:** Write `makePayment` when the payment classes are pushed, tell the owners of the shared classes about my changes, and prepare the final presentation.
