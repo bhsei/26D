@@ -24,8 +24,9 @@ public class Item {
         return status;
     }
 
+    /** Contract 28: the item is back; it can be rented again, or it goes to maintenance when damaged. */
     public void markReturned(ItemCondition condition) {
-        throw new UnsupportedOperationException("TODO: Item.markReturned");
+        status = condition == ItemCondition.DAMAGED ? ItemStatus.UNDER_MAINTENANCE : ItemStatus.AVAILABLE;
     }
 
     /** The item is rented out when the payment of its rental is done (UC3). */

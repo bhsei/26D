@@ -21,6 +21,8 @@ public class Rental extends Transaction {
     private boolean isPaid;
     private Customer customer;
     private final List<RentalLineItem> lines = new ArrayList<>();
+    private boolean closed;
+    private boolean refundPending;
 
     /** Contract 10: a new rental that is not complete; the rental date is the day of dateTime (UTC). */
     public Rental(String id, Instant dateTime) {
@@ -168,23 +170,48 @@ public class Rental extends Transaction {
         return sum;
     }
 
+    /** UC5 5b: the open line of the rental; SEVERAL when more than one item is still out. */
     public OpenLineResult openLine() {
-        throw new UnsupportedOperationException("TODO: Rental.openLine");
+        List<RentalLineItem> open = lines.stream().filter(l -> !l.isClosed()).toList();
+        if (closed || open.isEmpty()) {
+            return OpenLineResult.none();
+        }
+        return open.size() == 1 ? OpenLineResult.line(open.get(0)) : OpenLineResult.several();
     }
 
+    /** UC5 Contract 23: the code is the receipt number of this rental or the serial number of one of its items. */
     public OpenLineResult openLineFor(String code) {
-        throw new UnsupportedOperationException("TODO: Rental.openLineFor");
+        if (code.equals(transactionID())) {
+            return openLine();
+        }
+        return lines.stream()
+                .filter(l -> !l.isClosed() && l.item().getSerialNumber().equals(code))
+                .findFirst()
+                .map(OpenLineResult::line)
+                .orElse(OpenLineResult.none());
     }
 
     public boolean hasOpenLine() {
-        throw new UnsupportedOperationException("TODO: Rental.hasOpenLine");
+        return lines.stream().anyMatch(l -> !l.isClosed());
     }
 
+    /** The payment of the rental: a refund of the deposit uses its tender (BR-08). */
     public Payment payment() {
-        throw new UnsupportedOperationException("TODO: Rental.payment");
+        return getPayment();
     }
 
+    public boolean isClosed() {
+        return closed;
+    }
+
+    /** Closed, refund pending: a card refund of the deposit has no confirmed result yet (FR-77, Contract 30). */
+    public boolean isRefundPending() {
+        return refundPending;
+    }
+
+    /** Contract 28: the last open line was returned; "Closed" or "Closed, refund pending" (state diagram 7.2). */
     public void close(boolean refundPending) {
-        throw new UnsupportedOperationException("TODO: Rental.close");
+        this.closed = true;
+        this.refundPending = refundPending;
     }
 }
