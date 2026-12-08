@@ -200,10 +200,22 @@ public final class SqliteDatabase implements AutoCloseable {
         }
     }
 
-    /** Reads a timestamp column; null when the column is empty. */
+    /**
+     * Reads a timestamp column; null when the column is empty. SQLite keeps ISO-8601 text; PostgreSQL gives a
+     * {@code timestamptz}, so the same code reads the local and the store database.
+     */
     public static Instant instant(ResultSet r, String column) throws SQLException {
-        String text = r.getString(column);
-        return text == null ? null : Instant.parse(text);
+        Object value = r.getObject(column);
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof java.sql.Timestamp t) {
+            return t.toInstant();
+        }
+        if (value instanceof java.time.OffsetDateTime t) {
+            return t.toInstant();
+        }
+        return Instant.parse(value.toString());
     }
 
     /** Reads a money column; null when the column is empty. */
