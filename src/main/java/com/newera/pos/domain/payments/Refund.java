@@ -2,20 +2,47 @@ package com.newera.pos.domain.payments;
 
 import com.newera.pos.domain.shared.Money;
 import com.newera.pos.domain.store.Employee;
+import java.util.Objects;
 
 /**
  * Refund: design class diagram, diagram 2 of 3 (assets/design_classes_domain.puml).
- * Generated skeleton (W13): the members are those of the diagram; the bodies are still to be written.
+ * The refund of a return: the amount, the tender of the original payment, the state and the reference of the
+ * Payment Service for a card refund. The row of the refund is written once: a later change of state (status check,
+ * approval of a cash refund) is a new row of refund_status, not a change of the refund (Contract 9, review #71 F-1).
  */
 public class Refund {
 
-    private Money amount;
-    private TenderType tender;
+    private final Money amount;
+    private final TenderType tender;
     private String reference;
     private RefundState state;
 
+    public Refund(TenderType tender, Money amount, RefundState state, String reference) {
+        this.tender = Objects.requireNonNull(tender, "tender");
+        this.amount = Objects.requireNonNull(amount, "amount");
+        this.state = Objects.requireNonNull(state, "state");
+        this.reference = reference;
+    }
+
+    public Money getAmount() {
+        return amount;
+    }
+
+    public TenderType getTender() {
+        return tender;
+    }
+
+    public String getReference() {
+        return reference;
+    }
+
+    public RefundState getState() {
+        return state;
+    }
+
     public void setState(RefundState state, String reference) {
-        throw new UnsupportedOperationException("TODO: Refund.setState");
+        this.state = Objects.requireNonNull(state, "state");
+        this.reference = reference;
     }
 
     public void approve(Employee manager, String reason) {
