@@ -159,6 +159,7 @@ Owner: Josué. The unit cases below are written in the tests of the W13 code (on
 | TC-UC4-55 | A review from another register was faster: the write answers NOT_TO_REVIEW and the answer is 409 (DSD) | – | `ManagerHandlerTest` | Pass |
 | TC-UC4-56 | The store database goes down between the lookup and the write: 409 | AD-05 | `ManagerHandlerTest` | Pass |
 | TC-UC4-57 | The PIN is never given to the store database | NFR-08 | `ManagerHandlerTest` | Pass |
+| TC-UC4-58 | No session with this ID in the store database: 404, nothing is recorded | Contract 29 | `ManagerHandlerTest` | Pass |
 | TC-UC4-60 | A session with no transaction has no open transaction | – | `CashierSessionTest` | Pass |
 | TC-UC4-61 | A transaction that is not complete is open; when it is completed or removed, the session can close | FR-60 | `CashierSessionTest` | Pass |
 | TC-UC4-62 | Expected cash = opening cash + cash received - cash refunded, over all transactions | FR-62 | `CashierSessionTest` | Pass |
@@ -474,6 +475,7 @@ Every FR of UC4 (FR-40 to FR-49, FR-60 to FR-63, FR-74, FR-75) has at least one 
 | FR-63 | TC-UC4-04, TC-UC4-68, TC-UC4-101 |
 | FR-74 | TC-UC4-45, TC-UC4-66, TC-UC4-106 |
 | FR-75 | TC-UC4-50, TC-UC4-69, TC-UC4-106 |
+| FR-75 | TC-UC4-50, TC-UC4-69, TC-UC4-106, TC-UC4-58 |
 | IR-07 | TC-UC4-102, TC-UC4-103 |
 | IR-08 | TC-UC4-20, TC-UC4-21, TC-UC4-22 |
 | IR-09 | TC-UC4-08, TC-UC4-09, TC-UC4-23, TC-UC4-25, TC-UC4-104 |
@@ -503,7 +505,7 @@ Every FR of UC4 (FR-40 to FR-49, FR-60 to FR-63, FR-74, FR-75) has at least one 
 | 19 | `closeSession` | TC-UC4-36, TC-UC4-37, TC-UC4-38, TC-UC4-39, TC-UC4-61, TC-UC4-107 |
 | 20 | `enterClosingCash` | TC-UC4-40, TC-UC4-41, TC-UC4-42, TC-UC4-43, TC-UC4-63, TC-UC4-64 |
 | 21 | `confirmCloseSession` | TC-UC4-44, TC-UC4-45, TC-UC4-46, TC-UC4-47, TC-UC4-48, TC-UC4-65, TC-UC4-66, TC-UC4-67 |
-| 29 | `confirmSessionReview` | TC-UC4-50, TC-UC4-51, TC-UC4-52, TC-UC4-53, TC-UC4-54, TC-UC4-55, TC-UC4-56, TC-UC4-57, TC-UC4-69, TC-UC4-70, TC-UC4-71, TC-UC4-106 |
+| 29 | `confirmSessionReview` | TC-UC4-50, TC-UC4-51, TC-UC4-52, TC-UC4-53, TC-UC4-54, TC-UC4-55, TC-UC4-56, TC-UC4-57, TC-UC4-58, TC-UC4-69, TC-UC4-70, TC-UC4-71, TC-UC4-106 |
 
 **By extension of the use case**
 
