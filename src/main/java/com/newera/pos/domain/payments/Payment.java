@@ -5,10 +5,26 @@ import java.time.Instant;
 
 /**
  * Payment: design class diagram, diagram 2 of 3 (assets/design_classes_domain.puml).
- * Generated skeleton (W13): the members are those of the diagram; the bodies are still to be written.
+ * The one payment of a sale, rental or rental return (BR-18), created by the payment method of its tender (AD-08).
  */
 public abstract class Payment {
 
     private Money amount;
     private Instant dateTime;
+
+    protected Payment(Money amount, Instant dateTime) {
+        this.amount = amount;
+        this.dateTime = dateTime;
+    }
+
+    /** The amount paid (for cash: the amount due, the change is not part of it). */
+    public Money getAmount() {
+        return amount;
+    }
+
+    public Instant getDateTime() {
+        return dateTime;
+    }
+
+    public abstract TenderType tender();
 }
