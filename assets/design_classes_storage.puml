@@ -167,7 +167,7 @@ note bottom of JdbcStoreDatabaseSync
   Only JdbcStoreDatabaseSync knows the store database (PostgreSQL over JDBC, AD-05). The other
   implementations use the local SQLite file of the register. saveCompleted is one database transaction:
   transaction, lines, payments, refunds, stock change, accounting record and store_sync_list entry.
-  StoreResult (OK, NOT_TO_REVIEW, NOT_AVAILABLE); SessionLookup (TO_REVIEW, NOT_TO_REVIEW, NOT_AVAILABLE);
+  StoreResult (OK, NOT_TO_REVIEW, NOT_AVAILABLE); SessionLookup (TO_REVIEW, NOT_TO_REVIEW, NOT_FOUND, NOT_AVAILABLE);
   CustomerResult, RentalsResult, RentalResult (FOUND, NOT_FOUND, NOT_AVAILABLE); QuantitiesResult (quantities, NOT_AVAILABLE).
   Value classes not drawn: ItemHold (a hold of the store database), LocalHold (a hold of this register).
   Other result classes (SyncResult, HoldResult, TransactionResult,
