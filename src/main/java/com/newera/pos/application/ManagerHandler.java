@@ -72,7 +72,7 @@ public class ManagerHandler {
      * Contract 29 (DSD confirmSessionReview). The session lives in the store database (AD-05), so it is read and
      * updated through StoreDatabaseSync, the only class that talks to it.
      *
-     * <p>Order of the checks: reason (400), store manager and PIN (403), the session (409, 409), then the review
+     * <p>Order of the checks: reason (400), store manager and PIN (403), the session (409 not available, 404 not found, 409 not to review), then the review
      * is written in one store database transaction that updates the session only if it is still to review.
      * The PIN is only given to ManagerApproval; it is not stored, logged or returned (NFR-08).
      */
@@ -87,6 +87,9 @@ public class ManagerHandler {
         SessionLookup lookup = sync.findSessionToReview(sessionID);
         if (lookup == SessionLookup.NOT_AVAILABLE) {
             return ReviewResult.STORE_NOT_AVAILABLE;
+        }
+        if (lookup == SessionLookup.NOT_FOUND) {
+            return ReviewResult.NOT_FOUND;                       // a wrong session ID is not hidden as "not to review"
         }
         if (lookup == SessionLookup.NOT_TO_REVIEW) {
             return ReviewResult.NOT_TO_REVIEW;
