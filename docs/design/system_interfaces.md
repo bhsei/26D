@@ -147,7 +147,7 @@ The store database is the master of the settings, the catalog, the stock differe
 | `disableEmployee(employeeID, managerID, pin)` | `PUT /api/employees/{employeeID}/local-status` `{"active": false, "manager"}` | Employee disabled in the local list, who did it and when. The mark is kept after a refresh of the list (§4.3) | FR-70, IR-09 |
 | `enableEmployee(employeeID, managerID, pin)` | `PUT /api/employees/{employeeID}/local-status` `{"active": true, "manager"}` | The local mark is removed; the employee is active again if the HR System says so | FR-70, IR-09 |
 | `listSessionsToReview(managerID, pin)` * | `POST /api/manager/sessions-to-review` `{"manager", "limit", "offset"}` | Sessions of all registers with a cash difference larger than 5.00 | FR-74 |
-| `confirmSessionReview(sessionID, managerID, pin, reason)` * | `POST /api/sessions/{sessionID}/review` `{"reason", "manager"}` | Review recorded (Contract 29). `409` the session is not waiting for review (already reviewed, or no difference above the limit) | FR-75 |
+| `confirmSessionReview(sessionID, managerID, pin, reason)` * | `POST /api/sessions/{sessionID}/review` `{"reason", "manager"}` | Review recorded (Contract 29). `404` no session with this ID; `409` the session is not waiting for review (already reviewed, or no difference above the limit) | FR-75 |
 | `getAccountingQueueStatus(managerID, pin)` | `POST /api/manager/accounting-queue` `{"manager"}` | Number of records waiting for the Accounting System, time the oldest has waited, and the warning when it is older than the configured limit; if the first record was refused (`REJECTED`, §4.1), its transaction ID and the reason, because it blocks the queue | FR-76, AD-06 |
 | `importCatalog(file, managerID, pin)` * | `POST /api/catalog/imports` (file + `"manager"`) | Number of products imported, or the fields that are missing or not valid (the previous catalog is kept). `409` store database not available (AD-05) | IR-17 |
 
@@ -348,7 +348,7 @@ public interface StoreDatabaseSync {                              // the only cl
     // Store manager functions marked * in §3.6; each answers NOT_AVAILABLE when the store database cannot be reached
     Page<StockDifference> listStockDifferences(int limit, int offset);         // FR-68, FR-19
     Page<SessionToReview> listSessionsToReview(int limit, int offset);         // FR-74
-    SessionLookup findSessionToReview(String sessionID);                       // Contract 29: TO_REVIEW, NOT_TO_REVIEW or NOT_AVAILABLE
+    SessionLookup findSessionToReview(String sessionID);                       // Contract 29: TO_REVIEW, NOT_TO_REVIEW, NOT_FOUND or NOT_AVAILABLE
     StoreResult recordSessionReview(String sessionID, String managerID, String reason);   // FR-75, Contract 29; NOT_TO_REVIEW when already reviewed
     Page<RentalConflict> listRentalConflicts(int limit, int offset);           // sync_conflict
     StoreResult resolveRentalConflict(String conflictID, String managerID, String reason);
