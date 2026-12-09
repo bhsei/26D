@@ -20,6 +20,7 @@ import com.newera.pos.domain.transactions.Customer;
 import com.newera.pos.domain.transactions.Receipt;
 import com.newera.pos.domain.transactions.Rental;
 import com.newera.pos.domain.transactions.RentalLineItem;
+import com.newera.pos.domain.transactions.RentalReturn;
 import com.newera.pos.domain.transactions.Return;
 import com.newera.pos.domain.transactions.ReturnLineItem;
 import com.newera.pos.domain.transactions.Sale;
@@ -48,8 +49,12 @@ import java.util.Optional;
  * (1, 2, 3 ...), so a line keeps its number when the transaction is read back. A completed row is never changed (DR-04),
  * except the refund status, which only gets new rows.
  *
- * <p>Sales and rentals are read back ({@link #find}, the open rentals). Returns and rental returns are only saved:
- * a rental return cannot be saved before the class {@code RentalReturn} (UC5) has its getters.
+ * <p>Sales and rentals are read back ({@link #find}, the open rentals). Returns and rental returns are only saved.
+ * A rental return is saved with its one line ({@code rental_return_line}: the rental and the line that come back, the
+ * condition, the late fee, the amount kept from the deposit and the refund), its refund, and the status of the item:
+ * AVAILABLE when it comes back UNDAMAGED (or in any condition that is not DAMAGED), UNDER_MAINTENANCE when it is DAMAGED.
+ * The amounts that the class does not give yet (the rest of UC5 comes in W14) are saved as 0; the subtotal, the tax and the
+ * total of the transaction come from {@code complete()}, as for the other kinds of transaction.
  */
 public class SqliteTransactionRepository implements TransactionRepository {
 
@@ -93,7 +98,7 @@ public class SqliteTransactionRepository implements TransactionRepository {
         if (!t.isComplete()) {
             throw new IllegalStateException("The transaction " + t.transactionID() + " is not complete");
         }
-        if (!(t instanceof Sale || t instanceof Return || t instanceof Rental)) {
+        if (!(t instanceof Sale || t instanceof Return || t instanceof Rental || t instanceof RentalReturn)) {
             throw new UnsupportedOperationException("Saving a " + t.transactionType() + " is not written yet");
         }
         db.inTransaction(c -> {
@@ -104,6 +109,11 @@ public class SqliteTransactionRepository implements TransactionRepository {
             String id = t.transactionID();
             Instant created = t.getDateTime() == null ? Instant.now() : t.getDateTime();
             String customerID = t instanceof Rental rental && rental.customer() != null ? rental.customer().getCustomerID() : null;
+            if (t instanceof RentalReturn rr && rr.getRentalLine() != null) {
+                // the customer of a rental return is the customer of the rental, when the rental is in this database
+                customerID = SqliteDatabase.query(c, "SELECT customer_id FROM pos_transaction WHERE transaction_id = ?",
+                        r -> r.getString(1), rr.getRentalLine().rentalTransactionID()).stream().findFirst().orElse(null);
+            }
             if (customerID != null) {
                 SqliteDatabase.update(c, "INSERT OR IGNORE INTO customer (customer_id) VALUES (?)", customerID);
             }
@@ -119,6 +129,8 @@ public class SqliteTransactionRepository implements TransactionRepository {
                 saveReturn(c, ret, created);
             } else if (t instanceof Rental rental) {
                 saveRental(c, rental);
+            } else if (t instanceof RentalReturn rr) {
+                saveRentalReturn(c, rr, created);
             }
             if (t.getPayment() != null) {
                 savePayment(c, id, t.getPayment());
@@ -162,15 +174,44 @@ public class SqliteTransactionRepository implements TransactionRepository {
                         saleLine.getProduct().getItemID());
             }
         }
-        Refund refund = ret.refund();
+        saveRefund(c, ret.transactionID(), ret.refund(), created);
+    }
+
+    /** The refund of a return or of a rental return, written once, with its first status (a later status is a new row). */
+    private static void saveRefund(Connection c, String transactionID, Refund refund, Instant created) throws SQLException {
         if (refund != null) {
-            String refundID = ret.transactionID() + "-R";
+            String refundID = transactionID + "-R";
             SqliteDatabase.update(c, "INSERT INTO refund (refund_id, transaction_id, amount_cents, tender) VALUES (?, ?, ?, ?)",
-                    refundID, ret.transactionID(), refund.getAmount(), refund.getTender().name());
+                    refundID, transactionID, refund.getAmount(), refund.getTender().name());
             SqliteDatabase.update(c,
                     "INSERT INTO refund_status (refund_id, status_no, status, reference, changed_at) VALUES (?, 1, ?, ?, ?)",
                     refundID, refund.getState().name(), refund.getReference(), created);
         }
+    }
+
+    private static void saveRentalReturn(Connection c, RentalReturn rr, Instant created) throws SQLException {
+        RentalLineItem line = rr.getRentalLine();
+        if (line == null || line.rentalTransactionID() == null) {
+            throw new IllegalStateException("The rental return " + rr.transactionID() + " has no rental line");
+        }
+        if (rr.getCondition() == null) {
+            throw new IllegalStateException("The condition of the item was not recorded");
+        }
+        SqliteDatabase.update(c,
+                "INSERT INTO rental_return_line (transaction_id, line_no, rental_transaction_id, rental_line_no, returned_at, condition,"
+                        + " damage_note, days_late, late_fee_cents, late_fee_tax_cents, amount_kept_cents, amount_due_cents,"
+                        + " refund_total_cents, confirmed_by) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                rr.transactionID(), line.rentalTransactionID(), line.lineNumber(), created, rr.getCondition().name(),
+                rr.getDamageNote(), rr.getDaysLate(), orZero(rr.getLateFee()), orZero(rr.getLateFeeTax()), orZero(rr.getAmountKept()),
+                orZero(rr.getAmountDue()), orZero(rr.getRefundTotal()),
+                rr.getConfirmedBy() == null ? null : rr.getConfirmedBy().getEmployeeID());
+        SqliteDatabase.update(c, "UPDATE item SET status = ? WHERE serial_number = ?",
+                rr.getCondition() == ItemCondition.DAMAGED ? "UNDER_MAINTENANCE" : "AVAILABLE", line.item().getSerialNumber());
+        saveRefund(c, rr.transactionID(), rr.getRefund(), created);
+    }
+
+    private static Money orZero(Money m) {
+        return m == null ? Money.ZERO : m;
     }
 
     private static void saveRental(Connection c, Rental rental) throws SQLException {

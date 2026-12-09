@@ -17,6 +17,7 @@ import com.newera.pos.domain.transactions.AccountingRecord;
 import com.newera.pos.domain.transactions.LineTax;
 import com.newera.pos.domain.transactions.Receipt;
 import com.newera.pos.domain.transactions.Rental;
+import com.newera.pos.domain.transactions.RentalLineItem;
 import com.newera.pos.domain.transactions.Return;
 import com.newera.pos.domain.transactions.Sale;
 import com.newera.pos.domain.transactions.Transaction;
@@ -421,14 +422,100 @@ class SqliteTransactionRepositoryTest {
         assertTrue(new SqliteTransactionRepository(LocalTestDb.empty(), "R01").lastReceipt().isEmpty());
     }
 
+    // ---- rental returns ----
+
+    private RentalLineItem openLine() {
+        Rental rental = assertInstanceOf(Rental.class, repo.find("R01-000002").orElseThrow());
+        return rental.lines().get(0);
+    }
+
+    private CompletedRentalReturn rentalReturn(String id, ItemCondition condition) {
+        return new CompletedRentalReturn(id, NOW.plusSeconds(120), openLine(), condition);
+    }
+
+    private void save(Transaction t) {
+        repo.saveCompleted(t, t.createAccountingRecord());
+    }
+
     @Test
-    void aRentalReturnCannotBeSavedBeforeTheClassIsWritten() {
-        Transaction notSupported = new com.newera.pos.domain.transactions.RentalReturn("R01-000099", java.time.Instant.parse("2026-12-08T10:00:00Z")) {
-            @Override
-            public boolean isComplete() {
-                return true;
-            }
-        };
-        assertThrows(UnsupportedOperationException.class, () -> repo.saveCompleted(notSupported, null));
+    void theRentalAndTheLineOfTheReadBackRentalAreWhatTheReturnNeeds() {
+        RentalLineItem line = openLine();
+        assertEquals("R01-000002", line.rentalTransactionID());
+        assertEquals(1, line.lineNumber());
+    }
+
+    @Test
+    void savesARentalReturnWithItsLineItsRefundAndTheItemAvailableAgain() {
+        CompletedRentalReturn rr = rentalReturn("R01-000003", ItemCondition.UNDAMAGED)
+                .late(1, Money.ofCents(2500), Money.ofCents(206))
+                .amounts(Money.ofCents(2706), Money.ofCents(7294), new com.newera.pos.domain.payments.Refund(TenderType.CASH,
+                        Money.ofCents(7294), RefundState.CASH_PAID, null))
+                .withTotal(Money.ofCents(2706));
+        save(rr);
+        assertEquals("RENTAL_RETURN", LocalTestDb.text(db, "SELECT type FROM pos_transaction WHERE transaction_id = 'R01-000003'"));
+        assertEquals("R01-C000001", LocalTestDb.text(db, "SELECT customer_id FROM pos_transaction WHERE transaction_id = 'R01-000003'"));
+        assertEquals(2706, LocalTestDb.count(db, "SELECT total_cents FROM pos_transaction WHERE transaction_id = 'R01-000003'"));
+        assertEquals("R01-000002", LocalTestDb.text(db, "SELECT rental_transaction_id FROM rental_return_line WHERE transaction_id = 'R01-000003'"));
+        assertEquals(1, LocalTestDb.count(db, "SELECT rental_line_no FROM rental_return_line WHERE transaction_id = 'R01-000003'"));
+        assertEquals("UNDAMAGED", LocalTestDb.text(db, "SELECT condition FROM rental_return_line WHERE transaction_id = 'R01-000003'"));
+        assertEquals(1, LocalTestDb.count(db, "SELECT days_late FROM rental_return_line WHERE transaction_id = 'R01-000003'"));
+        assertEquals(2500, LocalTestDb.count(db, "SELECT late_fee_cents FROM rental_return_line WHERE transaction_id = 'R01-000003'"));
+        assertEquals(206, LocalTestDb.count(db, "SELECT late_fee_tax_cents FROM rental_return_line WHERE transaction_id = 'R01-000003'"));
+        assertEquals(7294, LocalTestDb.count(db, "SELECT refund_total_cents FROM rental_return_line WHERE transaction_id = 'R01-000003'"));
+        assertEquals(0, LocalTestDb.count(db, "SELECT amount_kept_cents FROM rental_return_line WHERE transaction_id = 'R01-000003'"));
+        assertEquals(7294, LocalTestDb.count(db, "SELECT amount_cents FROM refund WHERE refund_id = 'R01-000003-R'"));
+        assertEquals("CASH_PAID", LocalTestDb.text(db, "SELECT status FROM refund_status WHERE refund_id = 'R01-000003-R'"));
+        assertEquals("AVAILABLE", LocalTestDb.text(db, "SELECT status FROM item WHERE serial_number = 'KY-0001'"));
+        assertEquals("R01-000003", LocalTestDb.text(db, "SELECT last_transaction_id FROM register_state WHERE register_id = 'R01'"));
+        assertEquals(1, LocalTestDb.count(db, "SELECT count(*) FROM store_sync_list WHERE kind = 'TRANSACTION' AND record_id = 'R01-000003'"));
+        assertEquals(1, LocalTestDb.count(db, "SELECT count(*) FROM accounting_queue WHERE transaction_id = 'R01-000003'"));
+    }
+
+    @Test
+    void theRentalIsNotOpenAnyMoreAfterItsReturn() {
+        assertEquals(1, repo.findOpenRentalsOfCustomer("R01-C000001").size());
+        assertTrue(repo.findOpenRentalOfItem("KY-0001").isPresent());
+        save(rentalReturn("R01-000003", ItemCondition.UNDAMAGED));
+        assertTrue(repo.findOpenRentalsOfCustomer("R01-C000001").isEmpty());
+        assertTrue(repo.findOpenRentalOfItem("KY-0001").isEmpty());
+    }
+
+    @Test
+    void aDamagedItemGoesUnderMaintenanceWithTheDamageNoteAndTheManagerWhoConfirmed() {
+        CompletedRentalReturn rr = rentalReturn("R01-000003", ItemCondition.DAMAGED)
+                .damaged("Crack in the hull", Money.ofCents(4000), MANAGER)
+                .amounts(Money.ZERO, Money.ofCents(6000), null);
+        save(rr);
+        assertEquals("UNDER_MAINTENANCE", LocalTestDb.text(db, "SELECT status FROM item WHERE serial_number = 'KY-0001'"));
+        assertEquals("Crack in the hull", LocalTestDb.text(db, "SELECT damage_note FROM rental_return_line WHERE transaction_id = 'R01-000003'"));
+        assertEquals("E-200", LocalTestDb.text(db, "SELECT confirmed_by FROM rental_return_line WHERE transaction_id = 'R01-000003'"));
+        assertEquals(4000, LocalTestDb.count(db, "SELECT amount_kept_cents FROM rental_return_line WHERE transaction_id = 'R01-000003'"));
+        assertEquals(0, LocalTestDb.count(db, "SELECT count(*) FROM refund WHERE transaction_id = 'R01-000003'"));
+    }
+
+    @Test
+    void aRentalReturnWithTheLateFeeSavesItsAmountsAndTheOnesUc5HasNotSetAreZero() {
+        CompletedRentalReturn rr = rentalReturn("R01-000003", ItemCondition.UNDAMAGED).late(2, Money.ofCents(5000), Money.ofCents(412));
+        save(rr);
+        assertEquals(5000, LocalTestDb.count(db, "SELECT subtotal_cents FROM pos_transaction WHERE transaction_id = 'R01-000003'"));
+        assertEquals(412, LocalTestDb.count(db, "SELECT tax_cents FROM pos_transaction WHERE transaction_id = 'R01-000003'"));
+        assertEquals(5412, LocalTestDb.count(db, "SELECT total_cents FROM pos_transaction WHERE transaction_id = 'R01-000003'"));
+        assertEquals(0, LocalTestDb.count(db, "SELECT amount_due_cents FROM rental_return_line WHERE transaction_id = 'R01-000003'"));
+        assertEquals(0, LocalTestDb.count(db, "SELECT refund_total_cents FROM rental_return_line WHERE transaction_id = 'R01-000003'"));
+    }
+
+    @Test
+    void aRentalReturnWithoutALineOrWithoutAConditionIsRefusedAndNothingIsSaved() {
+        assertThrows(IllegalStateException.class, () -> save(new CompletedRentalReturn("R01-000003", NOW, null, ItemCondition.UNDAMAGED)));
+        assertThrows(IllegalStateException.class, () -> save(new CompletedRentalReturn("R01-000003", NOW, openLine(), null)));
+        assertEquals(2, LocalTestDb.count(db, "SELECT count(*) FROM pos_transaction"));
+        assertEquals("RENTED", LocalTestDb.text(db, "SELECT status FROM item WHERE serial_number = 'KY-0001'"));
+    }
+
+    @Test
+    void aRentalLineCanBeReturnedOnlyOnce() {
+        save(rentalReturn("R01-000003", ItemCondition.UNDAMAGED));
+        assertThrows(StorageException.class, () -> save(rentalReturn("R01-000004", ItemCondition.UNDAMAGED)));
+        assertEquals(3, LocalTestDb.count(db, "SELECT count(*) FROM pos_transaction"));
     }
 }
