@@ -215,9 +215,19 @@ final class Uc4Fakes {
         }
     }
 
-    /** AccountingSender that only counts the calls of start() (the real one starts a sending job). */
-    static class CountingSender extends AccountingSender {
+    /** StoreSyncJob that only counts the calls of start() (the real one schedules the periodic jobs). */
+    static class CountingSyncJob extends StoreSyncJob {
         int starts;
+
+        CountingSyncJob() {
+            super(fake(java.util.concurrent.ScheduledExecutorService.class, answers()),
+                    fake(com.newera.pos.application.interfaces.StoreDatabaseSync.class, answers()),
+                    new AccountingSender(fake(java.util.concurrent.ScheduledExecutorService.class, answers()),
+                            fake(com.newera.pos.application.interfaces.AccountingQueue.class, answers()),
+                            fake(com.newera.pos.application.interfaces.AccountingSystem.class, answers()),
+                            new EventLog(), java.time.Clock.systemUTC()),
+                    new EventLog(), java.time.Clock.systemUTC());
+        }
 
         @Override
         public void start() {

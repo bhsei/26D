@@ -47,7 +47,8 @@ import java.util.concurrent.Executor;
  *
  * <p>The handler uses the domain and the interfaces of application.interfaces, never an adapter class (AD-01).
  * The PIN is only a parameter of the checks: it is never stored, logged or returned (NFR-08).
- * The work that must not delay the login screen (NFR-02) is given to the {@code background} executor.
+ * The work that must not delay the login screen (NFR-02) is given to the {@code background} executor, and the periodic
+ * jobs to the {@link StoreSyncJob}.
  */
 public class SessionHandler {
 
@@ -67,7 +68,7 @@ public class SessionHandler {
     private final PaymentService payment;
     private final CatalogSource catalogSource;
     private final CashDrawer drawer;
-    private final AccountingSender accountingSender;
+    private final StoreSyncJob storeSyncJob;
     private final EventLog log;
     private final Clock clock;
     private final Executor background;
@@ -76,7 +77,7 @@ public class SessionHandler {
                           EmployeeList employees, SessionRepository sessions, TransactionRepository transactions,
                           ItemRepository items, SettingsRepository settings, StoreDatabaseSync sync,
                           PaymentService payment, CatalogSource catalogSource, CashDrawer drawer,
-                          AccountingSender accountingSender, EventLog log, Clock clock, Executor background) {
+                          StoreSyncJob storeSyncJob, EventLog log, Clock clock, Executor background) {
         this.register = register;
         this.store = store;
         this.catalog = catalog;
@@ -90,7 +91,7 @@ public class SessionHandler {
         this.payment = payment;
         this.catalogSource = catalogSource;
         this.drawer = drawer;
-        this.accountingSender = accountingSender;
+        this.storeSyncJob = storeSyncJob;
         this.log = log;
         this.clock = clock;
         this.background = background;
@@ -125,10 +126,10 @@ public class SessionHandler {
             sessions.close(s);
         });
 
-        // background jobs: the start-up never waits for them (NFR-02, AD-05, AD-07)
-        runInBackground("accounting sender", accountingSender::start);
-        runInBackground("copy of the master data", sync::copyMasterDataDown);
-        runInBackground("sending of the waiting records", sync::sendWaitingRecordsUp);
+        // periodic jobs (accounting sender, copy of the master data, sending of the waiting records): start() only
+        // schedules them on the shared executor and returns at once (NFR-02, AD-05, AD-07)
+        runStep("scheduling of the store jobs", storeSyncJob::start);
+        // one-time jobs of the start-up, given to the background executor
         runInBackground("start-up jobs", this::backgroundStartUp);
 
         return StartUpResult.ok(register.getRegisterID());

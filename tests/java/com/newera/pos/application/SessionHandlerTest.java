@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.newera.pos.application.Uc4Fakes.CountingSender;
+import com.newera.pos.application.Uc4Fakes.CountingSyncJob;
 import com.newera.pos.application.Uc4Fakes.FakeCatalog;
 import com.newera.pos.application.Uc4Fakes.FakeDrawer;
 import com.newera.pos.application.Uc4Fakes.FakeEmployeeList;
@@ -71,7 +71,7 @@ class SessionHandlerTest {
     FakeSettings settings;
     FakeDrawer drawer;
     RecordingLog log;
-    CountingSender sender;
+    CountingSyncJob syncJob;
     FakeCatalog catalog;
     Register register;
     Store store;
@@ -98,7 +98,7 @@ class SessionHandlerTest {
         settings = new FakeSettings();
         drawer = new FakeDrawer();
         log = new RecordingLog();
-        sender = new CountingSender();
+        syncJob = new CountingSyncJob();
         catalog = new FakeCatalog();
         register = new Register("R-01", CLOCK);
         store = new Store("NewEra");
@@ -138,7 +138,7 @@ class SessionHandlerTest {
                 }));
         CatalogSource source = fake(CatalogSource.class, answers("importCatalog", a -> importAnswer));
         return new SessionHandler(register, store, catalog, hr, employees, sessions, transactions, items, settings,
-                sync, payment, source, drawer, sender, log, CLOCK, Runnable::run);
+                sync, payment, source, drawer, syncJob, log, CLOCK, Runnable::run);
     }
 
     /** Log in as the test cashier and open the session with 100.00. */
@@ -158,8 +158,8 @@ class SessionHandlerTest {
 
         assertEquals(StartUpResult.Status.OK, result.status());
         assertEquals("R-01", result.registerID());
-        assertEquals(1, sender.starts);
-        assertEquals(List.of("down", "up"), syncCalls);
+        assertEquals(1, syncJob.starts);
+        assertTrue(syncCalls.isEmpty());                      // the periodic jobs are scheduled, not run, by startUp
         assertNull(register.currentSession());                // start-up never creates a session
         assertTrue(sessions.opened.isEmpty());
     }
@@ -173,7 +173,7 @@ class SessionHandlerTest {
 
         assertEquals(StartUpResult.Status.ERROR, result.status());
         assertNull(result.registerID());
-        assertEquals(0, sender.starts);
+        assertEquals(0, syncJob.starts);
         assertTrue(syncCalls.isEmpty());
     }
 
@@ -185,7 +185,7 @@ class SessionHandlerTest {
         StartUpResult result = handler().startUp();
 
         assertEquals(StartUpResult.Status.ERROR, result.status());
-        assertEquals(0, sender.starts);
+        assertEquals(0, syncJob.starts);
         assertEquals(1, log.warnings.size());
     }
 
@@ -318,7 +318,7 @@ class SessionHandlerTest {
                 fake(ItemRepository.class, answers("localHolds", a -> List.of())),
                 settings,
                 fake(StoreDatabaseSync.class, answers("copyMasterDataDown", a -> null, "sendWaitingRecordsUp", a -> null)),
-                fake(PaymentService.class, answers()), source, drawer, sender, log, CLOCK, Runnable::run);
+                fake(PaymentService.class, answers()), source, drawer, syncJob, log, CLOCK, Runnable::run);
 
         handler.startUp();
 
@@ -373,7 +373,7 @@ class SessionHandlerTest {
                 settings,
                 fake(StoreDatabaseSync.class, answers("copyMasterDataDown", a -> null, "sendWaitingRecordsUp", a -> null)),
                 broken, fake(CatalogSource.class, answers("importCatalog", a -> CatalogImport.noNewFile())),
-                drawer, sender, log, CLOCK, Runnable::run);
+                drawer, syncJob, log, CLOCK, Runnable::run);
 
         StartUpResult result = handler.startUp();
 
