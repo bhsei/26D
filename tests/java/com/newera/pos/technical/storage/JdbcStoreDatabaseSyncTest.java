@@ -672,6 +672,70 @@ class JdbcStoreDatabaseSyncTest {
         assertNull(result.message());
     }
 
+    // ---- rental returns ----
+
+    private CompletedRentalReturn rentalReturnOf(SqliteTransactionRepository repo, String rentalID, String id, ItemCondition condition) {
+        Rental rental = assertInstanceOf(Rental.class, repo.find(rentalID).orElseThrow());
+        return new CompletedRentalReturn(id, NOW.plusSeconds(600), rental.lines().get(0), condition);
+    }
+
+    private static void save(SqliteTransactionRepository repo, CompletedRentalReturn rr) {
+        repo.saveCompleted(rr, rr.createAccountingRecord());
+    }
+
+    @Test
+    void sendsARentalReturnAndTheItemIsAvailableAgainAndNoLongerRented() {
+        SqliteTransactionRepository repoA = new SqliteTransactionRepository(localA, "R01");
+        CompletedRentalReturn rr = rentalReturnOf(repoA, "R01-000002", "R01-000003", ItemCondition.UNDAMAGED)
+                .late(1, Money.ofCents(2500), Money.ofCents(206))
+                .amounts(Money.ofCents(2706), Money.ofCents(7294), new com.newera.pos.domain.payments.Refund(
+                        com.newera.pos.domain.payments.TenderType.CASH, Money.ofCents(7294), RefundState.CASH_PAID, null));
+        save(repoA, rr);
+        SyncResult result = syncA.sendWaitingRecordsUp();
+        assertEquals(SyncResult.Status.OK, result.status());
+        assertEquals("RENTAL_RETURN", StoreTestDb.text("SELECT type FROM pos_transaction WHERE transaction_id = 'R01-000003'"));
+        assertEquals("R01-000002", StoreTestDb.text("SELECT rental_transaction_id FROM rental_return_line WHERE transaction_id = 'R01-000003'"));
+        assertEquals(2500, StoreTestDb.count("SELECT late_fee_cents FROM rental_return_line WHERE transaction_id = 'R01-000003'"));
+        assertEquals(7294, StoreTestDb.count("SELECT amount_cents FROM refund WHERE refund_id = 'R01-000003-R'"));
+        assertEquals("CASH_PAID", StoreTestDb.text("SELECT status FROM refund_status WHERE refund_id = 'R01-000003-R'"));
+        assertEquals("AVAILABLE", StoreTestDb.text("SELECT status FROM item WHERE serial_number = 'KY-0001'"));
+        assertEquals(RentalResult.Status.NOT_FOUND, syncB.findOpenRentalOfItem("KY-0001").status());
+        assertEquals(RentalsResult.Status.NOT_FOUND, syncB.findOpenRentalsOfCustomer("R01-C000001").status());
+        assertEquals(0, syncA.sendWaitingRecordsUp().count());
+    }
+
+    @Test
+    void aDamagedItemIsUnderMaintenanceInTheStoreDatabase() {
+        SqliteTransactionRepository repoA = new SqliteTransactionRepository(localA, "R01");
+        save(repoA, rentalReturnOf(repoA, "R01-000002", "R01-000003", ItemCondition.DAMAGED)
+                .damaged("Crack in the hull", Money.ofCents(4000), MANAGER).amounts(Money.ZERO, Money.ofCents(6000), null));
+        assertTrue(syncA.sendWaitingRecordsUp().isOk());
+        assertEquals("UNDER_MAINTENANCE", StoreTestDb.text("SELECT status FROM item WHERE serial_number = 'KY-0001'"));
+        assertEquals("Crack in the hull", StoreTestDb.text("SELECT damage_note FROM rental_return_line WHERE transaction_id = 'R01-000003'"));
+        assertEquals("E-200", StoreTestDb.text("SELECT confirmed_by FROM rental_return_line WHERE transaction_id = 'R01-000003'"));
+    }
+
+    @Test
+    void aRentalReturnOfAnotherRegistersRentalIsSentOnceThatRentalIsInTheStoreDatabase() {
+        startRegisterB();
+        Rental other = assertInstanceOf(Rental.class, syncB.findTransaction("R01-000002").transaction());
+        CompletedRentalReturn rr = new CompletedRentalReturn("R02-000001", NOW.plusSeconds(600), other.lines().get(0), ItemCondition.UNDAMAGED);
+        save(repoB, rr);
+        assertTrue(syncB.sendWaitingRecordsUp().isOk());
+        assertEquals("R02-S0001", StoreTestDb.text("SELECT session_id FROM pos_transaction WHERE transaction_id = 'R02-000001'"));
+        assertEquals("R01-000002", StoreTestDb.text("SELECT rental_transaction_id FROM rental_return_line WHERE transaction_id = 'R02-000001'"));
+        assertEquals("AVAILABLE", StoreTestDb.text("SELECT status FROM item WHERE serial_number = 'KY-0001'"));
+    }
+
+    @Test
+    void theItemStaysRentedWhenAnotherRentalOfItIsStillOpen() {
+        rentTheSameItemAtR02();                                            // R01-000002 and R02-000001 are open
+        save(repoB, rentalReturnOf(repoB, "R02-000001", "R02-000002", ItemCondition.UNDAMAGED));
+        assertTrue(syncB.sendWaitingRecordsUp().isOk());
+        assertEquals("RENTED", StoreTestDb.text("SELECT status FROM item WHERE serial_number = 'KY-0001'"));
+        assertEquals("R01-000002", syncB.findOpenRentalOfItem("KY-0001").rental().transactionID());
+    }
+
     // ---- two rentals of the same item ----
 
     /** R02 rents KY-0001 offline (its copy says AVAILABLE), while R01 already has it rented in the store database. */

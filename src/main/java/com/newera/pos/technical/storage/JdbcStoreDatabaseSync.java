@@ -102,6 +102,9 @@ public class JdbcStoreDatabaseSync implements StoreDatabaseSync {
             + "quantity:i,condition:s,price_paid_cents:l,refund_cents:l,refund_tax_cents:l";
     private static final String RENTAL_LINE_COLUMNS = "transaction_id:s,line_no:i,serial_number:s,rental_period_days:i,"
             + "rental_fee_cents:l,fee_tax_cents:l,due_date:d,deposit_cents:l";
+    private static final String RENTAL_RETURN_LINE_COLUMNS = "transaction_id:s,line_no:i,rental_transaction_id:s,rental_line_no:i,"
+            + "returned_at:t,condition:s,damage_note:s,days_late:i,late_fee_cents:l,late_fee_tax_cents:l,amount_kept_cents:l,"
+            + "amount_due_cents:l,refund_total_cents:l,confirmed_by:s";
     private static final String PAYMENT_COLUMNS = "payment_id:s,transaction_id:s,tender:s,amount_cents:l,paid_at:t,cash_tendered_cents:l,"
             + "change_due_cents:l,card_last4:s,authorization_code:s,payment_service_transaction_id:s,payment_reference:s";
     private static final String REFUND_COLUMNS = "refund_id:s,transaction_id:s,amount_cents:l,tender:s";
@@ -322,10 +325,12 @@ public class JdbcStoreDatabaseSync implements StoreDatabaseSync {
         List<Object[]> saleLines = List.of();
         List<Object[]> returnLines = List.of();
         List<Object[]> rentalLines = List.of();
+        List<Object[]> rentalReturnLines = List.of();
         switch (type) {
             case "SALE" -> saleLines = localRows("sale_line", SALE_LINE_COLUMNS, "transaction_id", id);
             case "RETURN" -> returnLines = localRows("return_line", RETURN_LINE_COLUMNS, "transaction_id", id);
             case "RENTAL" -> rentalLines = localRows("rental_line", RENTAL_LINE_COLUMNS, "transaction_id", id);
+            case "RENTAL_RETURN" -> rentalReturnLines = localRows("rental_return_line", RENTAL_RETURN_LINE_COLUMNS, "transaction_id", id);
             default -> throw new IllegalStateException("A " + type + " is not sent yet");
         }
         List<Object[]> payments = localRows("payment", PAYMENT_COLUMNS, "transaction_id", id);
@@ -336,6 +341,7 @@ public class JdbcStoreDatabaseSync implements StoreDatabaseSync {
         List<Object[]> sales = saleLines;
         List<Object[]> returns = returnLines;
         List<Object[]> rentals = rentalLines;
+        List<Object[]> rentalReturns = rentalReturnLines;
         inStore(c -> {
             if (customerID != null) {
                 update(c, "INSERT INTO customer (customer_id) VALUES (?) ON CONFLICT DO NOTHING", customerID);
@@ -358,6 +364,10 @@ public class JdbcStoreDatabaseSync implements StoreDatabaseSync {
                 rentItem(c, id, (Integer) l[1], (String) l[2], (Instant) head.get(0)[4]);
             }
             insertRows(c, "rental_line", RENTAL_LINE_COLUMNS, rentals, "");
+            insertRows(c, "rental_return_line", RENTAL_RETURN_LINE_COLUMNS, rentalReturns, "");
+            for (Object[] l : rentalReturns) {
+                giveItemBack(c, (String) l[2], (Integer) l[3], (String) l[5]);
+            }
             insertRows(c, "payment", PAYMENT_COLUMNS, payments, "");
             insertRows(c, "refund", REFUND_COLUMNS, refunds, "");
             insertRows(c, "refund_status", REFUND_STATUS_COLUMNS, refundStatuses, "");
@@ -394,6 +404,18 @@ public class JdbcStoreDatabaseSync implements StoreDatabaseSync {
         }
         update(c, "UPDATE item SET status = 'RENTED' WHERE serial_number = ?", serialNumber);
         update(c, "DELETE FROM item_hold WHERE serial_number = ? AND transaction_id = ?", serialNumber, transactionID);
+    }
+
+    /**
+     * The item of a returned rental line is AVAILABLE, or UNDER_MAINTENANCE when it came back DAMAGED. It does not change when
+     * another rental of the same item is still open (after a conflict the item is with that customer).
+     */
+    private static void giveItemBack(Connection c, String rentalID, int lineNo, String condition) throws SQLException {
+        update(c, "UPDATE item SET status = ? WHERE serial_number = (SELECT serial_number FROM rental_line WHERE transaction_id = ?"
+                + " AND line_no = ?) AND NOT EXISTS (SELECT 1 FROM rental_line o WHERE o.serial_number = item.serial_number"
+                + " AND o.transaction_id <> ? AND NOT EXISTS (SELECT 1 FROM rental_return_line rr"
+                + " WHERE rr.rental_transaction_id = o.transaction_id AND rr.rental_line_no = o.line_no))",
+                "DAMAGED".equals(condition) ? "UNDER_MAINTENANCE" : "AVAILABLE", rentalID, lineNo, rentalID);
     }
 
     private void sendSession(String sessionID) throws SQLException {
