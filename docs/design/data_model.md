@@ -44,6 +44,8 @@ _24 of 24 tables shown. Editable source: [`assets/data_model.puml`](../../assets
 
 **Item status and the catalog import (review #71, F-7).** The catalog import (IR-17) never changes the `status` of an item that is `RENTED`. An item that is `UNDER_MAINTENANCE` becomes `AVAILABLE` only if the import marks it as repaired (state diagram of the item status, domain_model.md §7.1).
 
+**Item status at a rental return (W14).** When a rental return is saved, the item of the returned line becomes `AVAILABLE`, or `UNDER_MAINTENANCE` when it comes back `DAMAGED` (the store manager confirmed the damage). The store database does the same when it receives the rental return, except when another rental of the same item is still open (after a conflict, the item is with that customer). A rental line is open until a `rental_return_line` refers to it; there is no flag to update, so the rental rows are never changed (DR-04).
+
 ### 4.2 Store, registers and sessions
 
 | Table | Meaning | Main columns | Where | Requirements |
