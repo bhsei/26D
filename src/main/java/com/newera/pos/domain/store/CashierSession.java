@@ -130,14 +130,24 @@ public class CashierSession {
     }
 
     public Rental createRental(String id) {
-        Rental rental = new Rental(id, Instant.now());
+        return createRental(id, Instant.now());
+    }
+
+    /** Contract 10: a new rental of this session at the time of the handler's clock (the rental date of its lines). */
+    public Rental createRental(String id, Instant now) {
+        Rental rental = new Rental(id, now);
         addTransaction(rental);
         return rental;
     }
 
     /** Contract 22 (Creator): a new rental return of this session. */
     public RentalReturn createRentalReturn(String id) {
-        RentalReturn rr = new RentalReturn(id, Instant.now());
+        return createRentalReturn(id, Instant.now());
+    }
+
+    /** Contract 22: a new rental return of this session at the time of the handler's clock. */
+    public RentalReturn createRentalReturn(String id, Instant now) {
+        RentalReturn rr = new RentalReturn(id, now);
         addTransaction(rr);
         return rr;
     }

@@ -79,7 +79,7 @@ public class RentalReturnHandler {
             throw new IllegalStateException("the rental return " + rentalReturn.transactionID() + " is still open");
         }
         String id = transactions.nextTransactionID();
-        rentalReturn = session.createRentalReturn(id);
+        rentalReturn = session.createRentalReturn(id, clock.instant());
         return id;
     }
 

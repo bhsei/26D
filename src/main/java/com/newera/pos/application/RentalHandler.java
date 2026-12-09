@@ -69,7 +69,7 @@ public class RentalHandler {
     /** Contract 10: a new rental of this session; nothing is saved before the payment. */
     public String makeNewRental() {
         String id = transactions.nextTransactionID();
-        rental = session.createRental(id);
+        rental = session.createRental(id, clock.instant());
         return id;
     }
 
