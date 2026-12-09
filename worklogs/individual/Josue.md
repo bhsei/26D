@@ -111,11 +111,11 @@ Team: D · Project: NewEra POS / Role: Quality and Requirements
 ### W13
 **What I did:** 
 - Configured the local environment with JDK 17 and Maven to compile and run the project.
-- Implemented the UC4 code (Start Up and cashier session) based on the DSDs and Contracts 16-21 and 29. This included domain classes (Employee, CashierSession, Register, Store), handlers (SessionHandler, ManagerHandler, ManagerApproval), and result classes.
-- Wrote 89 unit tests for UC4, achieving full coverage of the main success scenario and business rules.
-- Ran `mvn test` locally, confirming that all 172 tests in the project (including other teammates' code) pass successfully.
-- Updated the Test Plan v0.1.1 with UC4 test cases and marked them as 'Pass'.
-- Raised an Issue regarding a mismatch between Contract 29 (`findSessionToReview`) and the `SessionLookup` enum in the skeleton.
-**Hours:** 9
-**Problems:** Setting up Java and Maven on Windows required fixing environment variables. Also, adapting the code to the existing skeleton required some assumptions (documented in the Issue).
+- Implemented the UC4 main success scenario (Start Up, login, opening cash, close session, session review) following the DSDs and Contracts 16-21 and 29.
+- Wrote 90+ unit tests for UC4, achieving full coverage of the main scenario and business rules.
+- Collaborated with Borja to fix a mismatch in Contract 29: added `NOT_FOUND` to the `SessionLookup` enum and handled the 404 error in `ManagerHandler`, adding new unit tests (TC-UC4-58).
+- Implemented background jobs as requested by Alfonso and Borja: created `StoreSyncJob` (using `scheduleWithFixedDelay` for store sync and accounting queues) and updated `AccountingSender` with a custom retry backoff for `NOT_AVAILABLE` and blocking logic for `REJECTED` records to prevent queue blockages.
+- Updated the Test Plan (`test_plan.md`) with UC4 test cases, traceability, and marked the tests as "Pass" after running `mvn test` locally (455 tests passing).
+**Hours:** 12
+**Problems:** Setting up Maven on Windows required fixing environment variables. Resolving the enum mismatch for `NOT_FOUND` required coordination with Borja. Implementing the background jobs required careful attention to thread safety and avoiding timer duplication.
 **Next:** Implement alternative flows and error handling for UC4 in W14, and start integration tests.
