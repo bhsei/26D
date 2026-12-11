@@ -1,11 +1,13 @@
 package com.newera.pos.domain.transactions;
 
 import com.newera.pos.domain.catalog.ItemCondition;
+import com.newera.pos.domain.payments.PayCheck;
 import com.newera.pos.domain.payments.Payment;
 import com.newera.pos.domain.payments.Refund;
 import com.newera.pos.domain.payments.RefundData;
 import com.newera.pos.domain.payments.RefundOutcome;
 import com.newera.pos.domain.payments.RefundState;
+import com.newera.pos.domain.payments.TenderType;
 import com.newera.pos.domain.shared.Money;
 import com.newera.pos.domain.store.Employee;
 import java.math.BigDecimal;
@@ -18,7 +20,7 @@ import java.util.Optional;
 
 /**
  * RentalReturn: design class diagram, diagram 2 of 3 (assets/design_classes_domain.puml).
- * UC5 Return Rental, contracts 22, 23, 26, 27 and 28 (dsd_uc5_*.puml). A rental return is for one rental line: it
+ * UC5 Return Rental, contracts 22 to 28 (dsd_uc5_*.puml). A rental return is for one rental line: it
  * knows the dates, the fee per day and the deposit of that line (Information Expert), so it calculates the days late,
  * the late fee (BR-16), its tax, the refund of the deposit and the amount still due (BR-10). The subtotal, tax and
  * total of the transaction are the late fee, its tax and their sum.
@@ -38,6 +40,8 @@ public class RentalReturn extends Transaction {
     private RentalLineItem line;
     private Employee damageConfirmedBy;
     private Refund refund;
+    private Customer customer;
+    private List<Rental> openRentalsOfCustomer = List.of();
 
     /** Contract 22: a new rental return that is not complete. */
     public RentalReturn(String id, Instant dateTime) {
@@ -135,12 +139,29 @@ public class RentalReturn extends Transaction {
         return line.item().description().rentalData();
     }
 
+    /**
+     * Contract 24 (5b): the customer of the rental return and the open rentals found for that customer, from which
+     * the cashier selects one (selectRental).
+     */
     public void setCustomer(Customer customer, List<Rental> openRentals) {
-        throw new UnsupportedOperationException("TODO: RentalReturn.setCustomer");
+        requireNotComplete();
+        if (line != null) {
+            throw new IllegalStateException("the rental return already has a rental line");
+        }
+        this.customer = customer;
+        this.openRentalsOfCustomer = List.copyOf(openRentals);
     }
 
+    /** The customer given by findRentalsOfCustomer (5b), or null. */
+    public Customer customer() {
+        return customer;
+    }
+
+    /** Contract 25: the rental with this ID, if it is one of the open rentals given to setCustomer and still open. */
     public Optional<Rental> openRentalOfCustomer(String rentalID) {
-        throw new UnsupportedOperationException("TODO: RentalReturn.openRentalOfCustomer");
+        return openRentalsOfCustomer.stream()
+                .filter(r -> r.transactionID().equals(rentalID) && !r.isClosed())
+                .findFirst();
     }
 
     /** dsd_uc5_record_condition: one line for the Tax Calculator, the late fee of the item. */
@@ -271,6 +292,25 @@ public class RentalReturn extends Transaction {
     @Override
     public Money amountDue() {
         return amountDue;
+    }
+
+    /**
+     * Contract 4 for 7b: a rental return is paid before it is complete (confirmRentalReturn needs the payment), so
+     * it can be paid once the refund is calculated and an amount is still due. No amount due is answered as
+     * NOT_COMPLETE (409, system_interfaces.md §3.5).
+     */
+    @Override
+    public PayCheck canBePaid(Money amount, TenderType tender) {
+        if (isComplete() || refundTotal == null || amountDue.equals(Money.ZERO)) {
+            return PayCheck.NOT_COMPLETE;
+        }
+        if (getPayment() != null) {
+            return PayCheck.ALREADY_PAID;
+        }
+        if (tender == TenderType.CASH) {
+            return amount.minus(amountDue).isNegative() ? PayCheck.WRONG_AMOUNT : PayCheck.OK;
+        }
+        return amount.equals(amountDue) ? PayCheck.OK : PayCheck.WRONG_AMOUNT;
     }
 
     @Override
