@@ -1,8 +1,11 @@
 package com.newera.pos.application;
 
 import com.newera.pos.application.interfaces.DrawerStatus;
+import com.newera.pos.application.interfaces.PaymentResult;
+import com.newera.pos.application.interfaces.PaymentService;
 import com.newera.pos.application.interfaces.PrinterStatus;
 import com.newera.pos.application.interfaces.ReceiptPrinter;
+import com.newera.pos.application.interfaces.RefundRecord;
 import com.newera.pos.application.interfaces.RentalResult;
 import com.newera.pos.application.interfaces.RentalsResult;
 import com.newera.pos.application.interfaces.SettingsRepository;
@@ -14,8 +17,10 @@ import com.newera.pos.application.interfaces.TransactionResult;
 import com.newera.pos.domain.catalog.ItemCondition;
 import com.newera.pos.domain.payments.PayCheck;
 import com.newera.pos.domain.payments.Payment;
+import com.newera.pos.domain.payments.Refund;
 import com.newera.pos.domain.payments.RefundData;
 import com.newera.pos.domain.payments.RefundOutcome;
+import com.newera.pos.domain.payments.RefundState;
 import com.newera.pos.domain.payments.TenderType;
 import com.newera.pos.domain.shared.Money;
 import com.newera.pos.domain.store.CashierSession;
@@ -36,8 +41,8 @@ import java.util.regex.Pattern;
 /**
  * RentalReturnHandler: design class diagram, diagram 1 of 3 (assets/design_classes_application.puml).
  * Use-case controller of UC5 Return Rental (dsd_uc5_*.puml): contracts 22, 23, 26, 27, 28 and 35 in W13; the
- * extensions 5b (findRentalsOfCustomer, selectRental) and 7b (makePayment) in W14; 9b2a/9c (approveCashRefund) and
- * 9b2b (checkRefundStatus) follow in W14. A request that is not allowed in the current state throws
+ * extensions 5b (findRentalsOfCustomer, selectRental), 7b (makePayment), 9b2a/9c (approveCashRefund) and 9b2b
+ * (checkRefundStatus) in W14. A request that is not allowed in the current state throws
  * IllegalStateException (409); a wrong value throws IllegalArgumentException (400).
  */
 public class RentalReturnHandler {
@@ -54,12 +59,13 @@ public class RentalReturnHandler {
     private final PaymentMethods paymentMethods;
     private final ReceiptPrinter printer;
     private final ManagerApproval approval;
+    private final PaymentService payment;
     private final Clock clock;
     private PaymentMethod waitingMethod;
 
     public RentalReturnHandler(CashierSession session, TransactionRepository transactions, StoreDatabaseSync sync,
                                TaxCalculator taxCalculator, SettingsRepository settings, PaymentMethods paymentMethods,
-                               ReceiptPrinter printer, ManagerApproval approval, Clock clock) {
+                               ReceiptPrinter printer, ManagerApproval approval, PaymentService payment, Clock clock) {
         this.session = session;
         this.transactions = transactions;
         this.sync = sync;
@@ -68,6 +74,7 @@ public class RentalReturnHandler {
         this.paymentMethods = paymentMethods;
         this.printer = printer;
         this.approval = approval;
+        this.payment = payment;
         this.clock = clock;
     }
 
@@ -286,12 +293,87 @@ public class RentalReturnHandler {
                 drawerStatusOf(outcome));
     }
 
-    public RefundOutcome approveCashRefund(String managerID, String pin, String reason) {
-        throw new UnsupportedOperationException("TODO: RentalReturnHandler.approveCashRefund");
+    /**
+     * Contract 9 for UC5 (9b2a, 9c, dsd_uc2_approveCashRefund): a store manager approves a cash refund of a refund that
+     * waits for approval. Before the save (card declined or check at confirmRentalReturn) the rental return is
+     * completed and saved as in Contract 28, with the approval in its CASH_PAID row; after the save (a PENDING card
+     * refund that then failed) only a new CASH_PAID row is added. The cash drawer opens in both cases (IR-14).
+     * A refund that does not wait for approval throws IllegalStateException (409).
+     */
+    public ConfirmResult approveCashRefund(String rentalReturnID, String managerID, String pin, String reason) {
+        if (reason == null || reason.isBlank()) {
+            throw new IllegalArgumentException("the approval of a cash refund needs a reason");
+        }
+        if (rentalReturn != null && rentalReturn.transactionID().equals(rentalReturnID)) {
+            return approveBeforeTheSave(managerID, pin, reason);
+        }
+        RefundRecord saved = savedRefund(rentalReturnID);
+        if (saved.state() != RefundState.NEEDS_APPROVAL) {
+            throw new IllegalStateException("this refund does not need an approval");
+        }
+        ApprovalResult check = approval.check(managerID, pin);
+        if (check.status() != ApprovalResult.Status.OK) {
+            return ConfirmResult.notApproved();
+        }
+        RefundOutcome cash = paymentMethods.get(TenderType.CASH).refund(null, saved.amount(),
+                session.getCashier().getEmployeeID());
+        transactions.addRefundStatus(saved.refundID(), RefundState.CASH_PAID, null,
+                check.manager().getEmployeeID(), reason);
+        // the rental return and its receipt were saved before; a copy is printed with reprintReceipt (FR-29)
+        return ConfirmResult.saved(RefundState.CASH_PAID, rentalReturnID, null, drawerStatusOf(cash));
     }
 
-    public RefundOutcome checkRefundStatus() {
-        throw new UnsupportedOperationException("TODO: RentalReturnHandler.checkRefundStatus");
+    private ConfirmResult approveBeforeTheSave(String managerID, String pin, String reason) {
+        Refund refund = rentalReturn.getRefund();
+        if (refund == null || refund.getState() != RefundState.NEEDS_APPROVAL) {
+            throw new IllegalStateException("this refund does not need an approval");
+        }
+        ApprovalResult check = approval.check(managerID, pin);
+        if (check.status() != ApprovalResult.Status.OK) {
+            return ConfirmResult.notApproved();
+        }
+        refund.approve(check.manager(), reason);
+        RefundOutcome cash = paymentMethods.get(TenderType.CASH).refund(rentalReturn.rentalPayment(),
+                refund.getAmount(), session.getCashier().getEmployeeID());
+        AccountingRecord record = rentalReturn.complete();
+        transactions.saveCompleted(rentalReturn, record);
+        PrinterStatus printed = printer.print(rentalReturn.getReceipt());
+        String receiptNumber = rentalReturn.getReceiptNumber();
+        rentalReturn = null;
+        return ConfirmResult.saved(RefundState.CASH_PAID, receiptNumber, printed, drawerStatusOf(cash));
+    }
+
+    /**
+     * 9b2b (dsd_uc2_checkRefundStatus, §3.7): the Payment Service is asked again for a card refund that was saved as
+     * PENDING, with the same transaction ID; only a confirmed result changes the state (a new row of refund_status).
+     * An unknown or unfinished result stays PENDING and never leads to cash.
+     */
+    public RefundOutcome checkRefundStatus(String rentalReturnID) {
+        RefundRecord saved = savedRefund(rentalReturnID);
+        if (saved.state() != RefundState.PENDING) {
+            return new RefundOutcome(saved.state(), saved.reference(), null, null);
+        }
+        PaymentResult answer = payment.refundStatus(rentalReturnID);
+        return switch (answer.status()) {
+            case APPROVED -> {
+                transactions.addRefundStatus(saved.refundID(), RefundState.CARD_REFUNDED, answer.paymentReference());
+                yield RefundOutcome.cardRefunded(answer.paymentReference());
+            }
+            case DECLINED -> {
+                transactions.addRefundStatus(saved.refundID(), RefundState.NEEDS_APPROVAL, null);
+                yield RefundOutcome.needsApproval(answer.reason());
+            }
+            default -> RefundOutcome.pending();
+        };
+    }
+
+    /** The refund of a saved rental return; a rental return without a saved refund is not allowed (409). */
+    private RefundRecord savedRefund(String rentalReturnID) {
+        Optional<RefundRecord> saved = transactions.findRefund(rentalReturnID);
+        if (saved.isEmpty() || !"RENTAL_RETURN".equals(saved.get().transactionType())) {
+            throw new IllegalStateException("the rental return " + rentalReturnID + " has no saved refund");
+        }
+        return saved.get();
     }
 
     /** Contract 35: a rental return that is not confirmed is discarded; the rental and the item do not change. */
