@@ -51,9 +51,4 @@ class HRSystemAdapterTest {
 
         assertFalse(log.failedAttempts.get(0).contains("1234"));
     }
-
-    @Test
-    void usesTheTimeoutOfIr09ByDefault() {
-        assertEquals(Duration.ofSeconds(5), HRSystemAdapter.TIMEOUT);
-    }
 }

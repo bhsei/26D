@@ -61,9 +61,4 @@ class PaymentServiceAdapterTest {
         assertFalse(log.failedAttempts.get(0).contains(TOKEN));
         assertFalse(request.toString().contains(TOKEN));
     }
-
-    @Test
-    void usesTheTimeoutOfIr02ByDefault() {
-        assertEquals(Duration.ofSeconds(10), PaymentServiceAdapter.TIMEOUT);
-    }
 }

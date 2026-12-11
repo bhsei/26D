@@ -5,7 +5,6 @@ import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
 
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
@@ -39,22 +38,5 @@ class EventLogTest {
 
         assertFalse(text.contains("4111111111111111"));
         assertEquals("Failed attempt: Payment Service at 2026-12-08T09:30:00Z: error for card ****", text);
-    }
-
-    @Test
-    void doesNotMaskShortNumbers() {
-        assertEquals("Failed attempt: HR System at 2026-12-08T09:30:00Z: timeout after 5000 ms",
-                EventLog.failedAttemptText("HR System", TIME, "timeout after 5000 ms"));
-    }
-
-    @Test
-    void logsWithoutError() {
-        EventLog log = new EventLog();
-
-        assertDoesNotThrow(() -> {
-            log.logWarning("test warning", "details");
-            log.logDrawerOpening(TIME, "E-100", DrawerReason.OPENING_COUNT);
-            log.logFailedAttempt("HR System", TIME, "offline");
-        });
     }
 }

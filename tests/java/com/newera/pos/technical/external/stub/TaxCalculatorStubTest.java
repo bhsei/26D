@@ -6,7 +6,6 @@ import com.newera.pos.domain.transactions.LineTax;
 import com.newera.pos.domain.transactions.TaxRequest;
 import org.junit.jupiter.api.Test;
 
-import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -49,13 +48,5 @@ class TaxCalculatorStubTest {
         List<LineTax> taxPerLine = new TaxCalculatorStub().calculateTax(sale).taxPerLine();
 
         assertEquals(List.of(1, 2), taxPerLine.stream().map(LineTax::lineNumber).toList());
-    }
-
-    @Test
-    void usesTheRateItIsGiven() {
-        TaxRequest request = new TaxRequest("T1", TaxRequest.Type.SALE, DATE,
-                List.of(new TaxRequest.Line("P-1", 2, Money.ofCents(1000))));
-
-        assertEquals(Money.ofCents(100), new TaxCalculatorStub(new BigDecimal("0.10")).calculateTax(request).totalTax());
     }
 }

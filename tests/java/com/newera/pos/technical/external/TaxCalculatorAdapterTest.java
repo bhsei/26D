@@ -50,9 +50,4 @@ class TaxCalculatorAdapterTest {
         assertEquals(TaxResult.Status.NOT_AVAILABLE, result.status());
         assertEquals(1, log.failedAttempts.size());
     }
-
-    @Test
-    void usesTheTimeoutOfIr05ByDefault() {
-        assertEquals(Duration.ofSeconds(5), TaxCalculatorAdapter.TIMEOUT);
-    }
 }

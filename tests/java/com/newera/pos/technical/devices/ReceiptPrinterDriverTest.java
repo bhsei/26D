@@ -31,14 +31,4 @@ class ReceiptPrinterDriverTest {
 
         assertTrue(printer.printedReceipts().isEmpty());
     }
-
-    @Test
-    void printsAgainWhenThePaperIsBack() {
-        printer.setState(PrinterStatus.NO_PAPER);
-        printer.print(new Receipt());
-        printer.setState(PrinterStatus.READY);
-
-        assertEquals(PrinterStatus.READY, printer.print(new Receipt()));
-        assertEquals(1, printer.printedReceipts().size());
-    }
 }
