@@ -12,6 +12,7 @@ import com.newera.pos.domain.catalog.ItemCondition;
 import com.newera.pos.domain.catalog.ItemStatus;
 import com.newera.pos.domain.catalog.ProductDescription;
 import com.newera.pos.domain.payments.CashPayment;
+import com.newera.pos.domain.payments.PayCheck;
 import com.newera.pos.domain.payments.RefundData;
 import com.newera.pos.domain.payments.RefundOutcome;
 import com.newera.pos.domain.payments.RefundState;
@@ -23,9 +24,10 @@ import com.newera.pos.domain.store.EmployeeRole;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
-/** Unit tests of RentalReturn and of the UC5 methods of Rental and Item (contracts 22, 23, 26, 27 and 28). */
+/** Unit tests of RentalReturn and of the UC5 methods of Rental and Item (contracts 22 to 28, and 4 for 7b). */
 class RentalReturnTest {
 
     static final LocalDate RENTED = LocalDate.of(2026, 12, 1);
@@ -253,5 +255,36 @@ class RentalReturnTest {
         RentalReturn r = session.createRentalReturn("R01-000051");
         assertEquals("R01-000051", r.transactionID());
         assertTrue(session.hasOpenTransaction());
+    }
+
+    // TC-UC5-20: 5b the open rentals of the customer; only an open one of that list can be selected (contracts 24, 25)
+    @Test
+    void openRentalsOfCustomer() {
+        Rental rental = paidRental(item("KY-0001"));
+        RentalReturn rr = new RentalReturn("R01-000020", Instant.parse("2026-12-06T10:00:00Z"));
+        assertTrue(rr.openRentalOfCustomer("R01-000010").isEmpty());
+        rr.setCustomer(new Customer("C-000001"), List.of(rental));
+        assertEquals("C-000001", rr.customer().getCustomerID());
+        assertSame(rental, rr.openRentalOfCustomer("R01-000010").orElseThrow());
+        assertTrue(rr.openRentalOfCustomer("R01-000011").isEmpty());
+        rr.setRentalLine(rental, rental.lines().get(0));
+        assertThrows(IllegalStateException.class, () -> rr.setCustomer(new Customer("C-000001"), List.of(rental)));
+    }
+
+    // TC-UC5-21: 7b the amount still due is paid before the rental return is complete, exactly for a card or check
+    @Test
+    void payTheAmountDue() {
+        Rental rental = paidRental(item("KY-0001"));
+        RentalReturn rr = returnOf(rental, rental.lines().get(0));
+        rr.recordCondition(ItemCondition.UNDAMAGED, null, DUE.plusDays(12));      // 60.00 late fee, no tax
+        assertEquals(PayCheck.NOT_COMPLETE, rr.canBePaid(Money.ofCents(1000), TenderType.CASH));
+        rr.setLateFeeTax(Money.ZERO, false);
+        rr.calculateRefund();
+        assertEquals(Money.ofCents(1000), rr.amountDue());
+        assertEquals(PayCheck.WRONG_AMOUNT, rr.canBePaid(Money.ofCents(1500), TenderType.CHECK));
+        assertEquals(PayCheck.OK, rr.canBePaid(Money.ofCents(1000), TenderType.CREDIT_CARD));
+        assertEquals(PayCheck.OK, rr.canBePaid(Money.ofCents(2000), TenderType.CASH));
+        rr.setPayment(new CashPayment(rr.amountDue(), Instant.parse("2026-12-16T10:00:00Z"), Money.ofCents(2000)));
+        assertEquals(PayCheck.ALREADY_PAID, rr.canBePaid(Money.ofCents(1000), TenderType.CASH));
     }
 }
