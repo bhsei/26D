@@ -70,6 +70,7 @@ import java.time.Clock;
 import java.util.List;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Start of the POS: a small local web server (AD-02, AD-03). The screens are served from
@@ -93,11 +94,17 @@ public class PosApplication {
     public static final int PORT = 7070;
 
     private final Javalin app;
-    private final StartUpResult startUp;
+    private final StoreSyncJob storeSyncJob;
+    private final ScheduledExecutorService executor;
+    private final SqliteDatabase db;
+    private StartUpResult startUp;
+    private boolean stopped;
 
-    private PosApplication(Javalin app, StartUpResult startUp) {
+    private PosApplication(Javalin app, StoreSyncJob storeSyncJob, ScheduledExecutorService executor, SqliteDatabase db) {
         this.app = app;
-        this.startUp = startUp;
+        this.storeSyncJob = storeSyncJob;
+        this.executor = executor;
+        this.db = db;
     }
 
     public static void main(String[] args) {
@@ -188,17 +195,13 @@ public class PosApplication {
         new RentalReturnController(rentalReturnHandler).addRoutes(app);
         new ManagerController(managerHandler).addRoutes(app);
 
-        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-            app.stop();
-            storeSyncJob.shutdown();
-            executor.shutdownNow();
-            db.close();
-        }, "pos-shutdown"));
+        PosApplication pos = new PosApplication(app, storeSyncJob, executor, db);
+        Runtime.getRuntime().addShutdownHook(new Thread(pos::stop, "pos-shutdown"));
         app.start("127.0.0.1", port);
 
         // Contract 16: the POS program runs the start-up once, before any login (system_interfaces.md §3.1)
-        StartUpResult startUp = sessionHandler.startUp();
-        return new PosApplication(app, startUp);
+        pos.startUp = sessionHandler.startUp();
+        return pos;
     }
 
     /** The port of the web server (for the tests, which start the POS on port 0). */
@@ -211,9 +214,25 @@ public class PosApplication {
         return startUp;
     }
 
-    /** Stops the web server (for the tests). */
-    public void stop() {
+    /**
+     * Stops the web server and the background jobs and closes the local database, so its file is free (on Windows a
+     * file that is still open cannot be deleted). Called by the shutdown hook and by the tests; a second call does
+     * nothing.
+     */
+    public synchronized void stop() {
+        if (stopped) {
+            return;
+        }
+        stopped = true;
         app.stop();
+        storeSyncJob.shutdown();
+        executor.shutdownNow();
+        try {
+            executor.awaitTermination(5, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        db.close();
     }
 
     /** The employee ID of the cashier of the open session, logged with each opening of the cash drawer (IR-14). */
