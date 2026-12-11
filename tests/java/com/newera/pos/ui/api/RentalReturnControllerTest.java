@@ -19,6 +19,7 @@ import com.newera.pos.domain.store.EmployeeRole;
 import com.newera.pos.domain.store.Store;
 import com.newera.pos.technical.devices.ReceiptPrinterDriver;
 import com.newera.pos.technical.external.stub.HRSystemStub;
+import com.newera.pos.technical.external.stub.PaymentServiceStub;
 import com.newera.pos.technical.external.stub.TaxCalculatorStub;
 import com.newera.pos.technical.storage.SqliteDatabase;
 import com.newera.pos.technical.storage.SqliteEmployeeList;
@@ -60,7 +61,7 @@ class RentalReturnControllerTest {
                 new Store("NewEra"));
         RentalReturnHandler handler = new RentalReturnHandler(session, new SqliteTransactionRepository(db, "R01"),
                 storeSync(), new TaxCalculatorStub(), new SqliteSettingsRepository(db), methods,
-                new ReceiptPrinterDriver(), approval, CLOCK);
+                new ReceiptPrinterDriver(), approval, new PaymentServiceStub(), CLOCK);
         server = new ApiTestServer(app -> new RentalReturnController(() -> handler).addRoutes(app));
     }
 
@@ -163,5 +164,15 @@ class RentalReturnControllerTest {
         assertEquals("NOT_ENDED", server.send("POST", rr + "/payment",
                 "{\"tenderType\": \"CASH\", \"amount\": \"1.00\"}").text("error"));
         assertEquals(200, server.send("POST", rr + "/confirm", null).status());
+    }
+
+    // TC-API-13: refund status and cash approval of a rental return without a saved refund (409); no manager (403)
+    @Test
+    void refundRoutes() {
+        assertEquals(409, server.send("POST", "/api/rental-returns/R01-000099/refund-status", null).status());
+        assertEquals(403, server.send("POST", "/api/rental-returns/R01-000099/cash-approval",
+                "{\"reason\": \"card closed\"}").status());
+        assertEquals(409, server.send("POST", "/api/rental-returns/R01-000099/cash-approval",
+                "{\"reason\": \"card closed\", \"manager\": {\"employeeID\": \"E-200\", \"pin\": \"9999\"}}").status());
     }
 }
