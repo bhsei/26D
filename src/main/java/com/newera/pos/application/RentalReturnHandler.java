@@ -4,6 +4,7 @@ import com.newera.pos.application.interfaces.DrawerStatus;
 import com.newera.pos.application.interfaces.PrinterStatus;
 import com.newera.pos.application.interfaces.ReceiptPrinter;
 import com.newera.pos.application.interfaces.RentalResult;
+import com.newera.pos.application.interfaces.RentalsResult;
 import com.newera.pos.application.interfaces.SettingsRepository;
 import com.newera.pos.application.interfaces.StoreDatabaseSync;
 import com.newera.pos.application.interfaces.TaxCalculator;
@@ -11,6 +12,7 @@ import com.newera.pos.application.interfaces.TaxResult;
 import com.newera.pos.application.interfaces.TransactionRepository;
 import com.newera.pos.application.interfaces.TransactionResult;
 import com.newera.pos.domain.catalog.ItemCondition;
+import com.newera.pos.domain.payments.PayCheck;
 import com.newera.pos.domain.payments.Payment;
 import com.newera.pos.domain.payments.RefundData;
 import com.newera.pos.domain.payments.RefundOutcome;
@@ -18,12 +20,15 @@ import com.newera.pos.domain.payments.TenderType;
 import com.newera.pos.domain.shared.Money;
 import com.newera.pos.domain.store.CashierSession;
 import com.newera.pos.domain.transactions.AccountingRecord;
+import com.newera.pos.domain.transactions.Customer;
 import com.newera.pos.domain.transactions.OpenLineResult;
 import com.newera.pos.domain.transactions.Rental;
+import com.newera.pos.domain.transactions.RentalLineItem;
 import com.newera.pos.domain.transactions.RentalReturn;
 import com.newera.pos.domain.transactions.Transaction;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.regex.Pattern;
@@ -31,8 +36,8 @@ import java.util.regex.Pattern;
 /**
  * RentalReturnHandler: design class diagram, diagram 1 of 3 (assets/design_classes_application.puml).
  * Use-case controller of UC5 Return Rental (dsd_uc5_*.puml): contracts 22, 23, 26, 27, 28 and 35 in W13; the
- * extensions 5b (findRentalsOfCustomer, selectRental), 7b (makePayment), 9b2a/9c (approveCashRefund) and 9b2b
- * (checkRefundStatus) follow in W14. A request that is not allowed in the current state throws
+ * extensions 5b (findRentalsOfCustomer, selectRental) and 7b (makePayment) in W14; 9b2a/9c (approveCashRefund) and
+ * 9b2b (checkRefundStatus) follow in W14. A request that is not allowed in the current state throws
  * IllegalStateException (409); a wrong value throws IllegalArgumentException (400).
  */
 public class RentalReturnHandler {
@@ -50,6 +55,7 @@ public class RentalReturnHandler {
     private final ReceiptPrinter printer;
     private final ManagerApproval approval;
     private final Clock clock;
+    private PaymentMethod waitingMethod;
 
     public RentalReturnHandler(CashierSession session, TransactionRepository transactions, StoreDatabaseSync sync,
                                TaxCalculator taxCalculator, SettingsRepository settings, PaymentMethods paymentMethods,
@@ -129,12 +135,56 @@ public class RentalReturnHandler {
         };
     }
 
-    public List<OpenRental> findRentalsOfCustomer(String customerID) {
-        throw new UnsupportedOperationException("TODO: RentalReturnHandler.findRentalsOfCustomer");
+    /**
+     * Contract 24 (5b): the open rentals of the customer, when there is neither a receipt nor a readable serial number.
+     * The store database is asked first, so its read-only copies are in the local database; then the repository
+     * merges the rentals of this register and those copies (dsd_uc5_find_rental).
+     */
+    public OpenRentalsResult findRentalsOfCustomer(String customerID) {
+        requireRentalReturn();
+        if (rentalReturn.getRentalLine() != null) {
+            throw new IllegalStateException("the rental of this rental return is already found");
+        }
+        Optional<Customer> customer = transactions.findCustomer(customerID);
+        if (customer.isEmpty()) {
+            return OpenRentalsResult.customerNotFound();
+        }
+        RentalsResult remote = sync.findOpenRentalsOfCustomer(customerID);
+        List<Rental> openRentals = transactions.findOpenRentalsOfCustomer(customerID);
+        rentalReturn.setCustomer(customer.get(), openRentals);
+        List<OpenRental> result = new ArrayList<>();
+        for (Rental rental : openRentals) {
+            List<RentalLineItem> open = rental.lines().stream().filter(l -> !l.isClosed()).toList();
+            if (open.isEmpty()) {
+                continue;
+            }
+            List<String> items = open.stream()
+                    .map(l -> l.item().description().getName() + " " + l.item().getSerialNumber())
+                    .toList();
+            LocalDate firstDue = open.stream().map(RentalLineItem::dueDate).min(LocalDate::compareTo).orElseThrow();
+            result.add(new OpenRental(rental.transactionID(), rental.rentalDate(), items, firstDue));
+        }
+        OpenRentalsResult.Status status = remote.status() == RentalsResult.Status.NOT_AVAILABLE
+                ? OpenRentalsResult.Status.STORE_NOT_AVAILABLE : OpenRentalsResult.Status.FOUND;
+        return OpenRentalsResult.of(status, result);
     }
 
+    /** Contract 25 (5b): the cashier selects one of the open rentals of the customer; same answer as findRental. */
     public FindRentalResult selectRental(String rentalID) {
-        throw new UnsupportedOperationException("TODO: RentalReturnHandler.selectRental");
+        requireRentalReturn();
+        if (rentalReturn.getRentalLine() != null) {
+            throw new IllegalStateException("the rental of this rental return is already found");
+        }
+        Optional<Rental> rental = rentalReturn.openRentalOfCustomer(rentalID);
+        if (rental.isEmpty()) {
+            return FindRentalResult.of(FindRentalResult.Status.RENTAL_NOT_OPEN);
+        }
+        OpenLineResult open = rental.get().openLine();
+        return switch (open.kind()) {
+            case NONE -> FindRentalResult.of(FindRentalResult.Status.RENTAL_NOT_OPEN);
+            case SEVERAL -> FindRentalResult.of(FindRentalResult.Status.SERIAL_NUMBER_NEEDED);
+            case LINE -> FindRentalResult.found(rentalReturn.setRentalLine(rental.get(), open.line()));
+        };
     }
 
     /**
@@ -180,8 +230,30 @@ public class RentalReturnHandler {
         return new DamageResult(DamageResult.Status.CONFIRMED, rentalReturn.refundTotal());
     }
 
+    /**
+     * Contract 4 in 7b: the customer pays the amount still due (late fee and its tax above the deposit) with any
+     * tender, through PaymentMethods as in UC1 (AD-08, BR-18). Nothing is saved here: the payment is saved with the
+     * rental return by confirmRentalReturn (dsd_uc5_confirm_rental_return). A card payment without answer is voided
+     * when the cashier gives it up (AD-07, IR-15).
+     */
     public PaymentOutcome makePayment(Money amount, TenderType tender) {
-        throw new UnsupportedOperationException("TODO: RentalReturnHandler.makePayment");
+        requireRentalReturn();
+        PayCheck check = rentalReturn.canBePaid(amount, tender);
+        if (check != PayCheck.OK) {
+            return PaymentOutcome.refused(check);
+        }
+        PaymentMethod method = paymentMethods.get(tender);
+        if (waitingMethod != null && waitingMethod != method) {
+            waitingMethod.giveUp(rentalReturn);
+            waitingMethod = null;
+        }
+        PaymentOutcome outcome = method.pay(rentalReturn, amount);
+        if (outcome.status() == PaymentOutcome.Status.NOT_AVAILABLE) {
+            waitingMethod = method;
+        } else if (outcome.isApproved()) {
+            waitingMethod = null;
+        }
+        return outcome;
     }
 
     /**
@@ -227,6 +299,10 @@ public class RentalReturnHandler {
         requireRentalReturn();
         if (rentalReturn.getPayment() != null) {
             throw new IllegalStateException("the amount due of this rental return is already paid");
+        }
+        if (waitingMethod != null) {
+            waitingMethod.giveUp(rentalReturn);
+            waitingMethod = null;
         }
         session.removeTransaction(rentalReturn);
         rentalReturn = null;
