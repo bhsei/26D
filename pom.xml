@@ -14,6 +14,7 @@
     <maven.compiler.release>17</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <javalin.version>6.3.0</javalin.version>
+    <jackson.version>2.17.2</jackson.version>
   </properties>
 
   <dependencies>
@@ -22,6 +23,17 @@
       <groupId>io.javalin</groupId>
       <artifactId>javalin</artifactId>
       <version>${javalin.version}</version>
+    </dependency>
+    <!-- JSON of the system API (system_interfaces.md §2): Javalin uses Jackson for ctx.json and ctx.bodyAsClass -->
+    <dependency>
+      <groupId>com.fasterxml.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+      <version>${jackson.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>com.fasterxml.jackson.datatype</groupId>
+      <artifactId>jackson-datatype-jsr310</artifactId>
+      <version>${jackson.version}</version>
     </dependency>
     <dependency>
       <groupId>org.slf4j</groupId>
