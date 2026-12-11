@@ -1,6 +1,7 @@
 package com.newera.pos.domain.catalog;
 
 import com.newera.pos.application.interfaces.ItemRepository;
+import com.newera.pos.application.interfaces.StorageException;
 import java.util.Optional;
 
 /**
@@ -25,7 +26,16 @@ public class ProductCatalog {
         return items.findProduct(itemID);
     }
 
+    /**
+     * Contract 16 (2a): the catalog is available when the local database of the register can be read. A read that
+     * fails with a StorageException means that the POS cannot sell, so start-up shows an error and no login.
+     */
     public boolean isAvailable() {
-        throw new UnsupportedOperationException("TODO: ProductCatalog.isAvailable");
+        try {
+            items.findProduct("");
+            return true;
+        } catch (StorageException e) {
+            return false;
+        }
     }
 }
