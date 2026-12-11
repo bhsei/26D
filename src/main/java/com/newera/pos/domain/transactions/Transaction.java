@@ -111,7 +111,7 @@ public abstract class Transaction {
     }
 
     /** The amount the customer must pay: the total. A rental return pays only the amount still due (UC5 7b). */
-    protected Money amountDue() {
+    public Money amountDue() {
         return total;
     }
 
