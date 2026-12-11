@@ -107,15 +107,16 @@ package "application" {
     - session : CashierSession
     - rentalReturn : RentalReturn
     + makeNewRentalReturn() : String
-    + findRental(code : String) : RentalData
-    + findRentalsOfCustomer(customerID : String) : List<OpenRental>
-    + selectRental(rentalID : String) : RentalData
+    + currentRentalReturn() : Optional<RentalReturn> «new»
+    + findRental(code : String) : FindRentalResult
+    + findRentalsOfCustomer(customerID : String) : OpenRentalsResult  ' OpenRental: rental ID, date, items still out, first due date
+    + selectRental(rentalID : String) : FindRentalResult  ' RENTAL_NOT_OPEN when every line is returned
     + recordCondition(condition : ItemCondition, damageNote : String) : ConditionResult
     + confirmDamage(managerID : String, pin : String) : DamageResult
     + makePayment(amount : Money, tender : TenderType) : PaymentOutcome
     + confirmRentalReturn() : ConfirmResult «new»
-    + approveCashRefund(managerID : String, pin : String, reason : String) : RefundOutcome
-    + checkRefundStatus() : RefundOutcome
+    + approveCashRefund(rentalReturnID : String, managerID : String, pin : String, reason : String) : ConfirmResult  ' NOT_APPROVED (403) when the manager or the PIN is not accepted
+    + checkRefundStatus(rentalReturnID : String) : RefundOutcome  ' before or after the save
     + cancelRentalReturn() : void
   }
   class ManagerHandler <<handler>> {
@@ -139,8 +140,14 @@ package "application" {
   class AccountingSender <<handler>> {
     - waitTimes : List<Duration>
     + start() : void
+    + stop() : void «new»  ' only cancels the next run; the executor belongs to PosApplication
     - sendFirst() : void
     - nextWait(attempts : int) : Duration
+  }
+  class StoreSyncJob <<handler>> {
+    - executor : ScheduledExecutorService  ' shared with AccountingSender, created by PosApplication (daemon threads)
+    + start() : void  ' copy of the master data every 5 minutes, sending of the waiting records every minute (fixed delay)
+    + shutdown() : void
   }
   class PaymentMethods <<payment>> {
     + get(tender : TenderType) : PaymentMethod
@@ -188,6 +195,8 @@ SessionHandler --> "0..1" Employee : pendingCashier
 SessionHandler --> Register
 RentalReturnHandler --> Register : currentSession() «new»
 SessionHandler ..> AccountingSender : starts
+StoreSyncJob --> AccountingSender : starts
+StoreSyncJob --> StoreDatabaseSync : copyMasterDataDown, sendWaitingRecordsUp
 SaleHandler --> "0..1" Sale
 ReturnHandler --> "0..1" Return
 RentalHandler --> "0..1" Rental
@@ -217,7 +226,11 @@ note bottom of AccountingSender
   request, calls the handler and turns the result into the HTTP answer; it has no business logic (AD-01).
   The result classes of the handlers (LineResult, TotalResult, PaymentOutcome, RefundOutcome, StartUpResult,
   LoginResult, OpeningResult, CloseResult, ClosingResult, ReviewResult, ApprovalResult...) are not drawn.
-  ConfirmResult (refund state, receipt number, printer status, drawer status) is the answer of confirmReturn and confirmRentalReturn.
+  ConfirmResult (refund state, receipt number, printer status, drawer status) is the answer of confirmReturn and confirmRentalReturn;
+  its status NOT_APPROVED is the answer of RentalReturnHandler.approveCashRefund when the manager or the PIN is not accepted.
+  OpenRentalsResult (status, List<OpenRental>) and FindRentalResult (status RENTAL_NOT_OPEN added, UC5 3b) are the answers of the
+  rental return handler. RentalReturnHandler also gets the PaymentService, to check a card refund by its rental return ID.
+  PosApplication (start-up wiring), SessionScoped (409 without an open session) and the controllers' helpers are not drawn.
   The handlers, ManagerApproval, AccountingSender and the payment methods use the interfaces of
   application.interfaces (diagram 3 of 3). findSale also answers SALE_NOT_AVAILABLE (UC2).
 end note
