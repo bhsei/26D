@@ -1,6 +1,7 @@
 package com.newera.pos.technical.storage;
 
 import com.newera.pos.application.interfaces.PendingRefund;
+import com.newera.pos.application.interfaces.RefundRecord;
 import com.newera.pos.application.interfaces.StorageException;
 import com.newera.pos.domain.catalog.Item;
 import com.newera.pos.domain.catalog.ItemCondition;
@@ -282,6 +283,26 @@ class SqliteTransactionRepositoryTest {
         assertEquals(2, LocalTestDb.count(db, "SELECT count(*) FROM refund_status WHERE refund_id = 'R01-000004-R'"));
         assertEquals("CARD_REFUNDED", LocalTestDb.text(db, "SELECT status FROM refund_status WHERE refund_id = 'R01-000004-R' AND status_no = 2"));
         assertEquals("R01-000004-R", LocalTestDb.text(db, "SELECT record_id FROM store_sync_list WHERE kind = 'REFUND_STATUS'"));
+    }
+
+    @Test
+    void theRefundOfASavedReturnIsFoundWithItsLastStateAndAnApprovalIsRecorded() {
+        Sale card = paidSale("R01-000003", true);
+        saveSale(card);
+        Return ret = returnOf(card, "R01-000004", "P-1001", 1, ItemCondition.RESELLABLE, RefundOutcome.pending());
+        save(ret, ret.complete());
+        RefundRecord found = repo.findRefund("R01-000004").orElseThrow();
+        assertEquals("R01-000004-R", found.refundID());
+        assertEquals("RETURN", found.transactionType());
+        assertEquals(TenderType.CREDIT_CARD, found.tender());
+        assertEquals(RefundState.PENDING, found.state());
+        assertTrue(repo.findRefund("R01-000001").isEmpty());
+
+        repo.addRefundStatus("R01-000004-R", RefundState.NEEDS_APPROVAL, null);
+        repo.addRefundStatus("R01-000004-R", RefundState.CASH_PAID, null, "E-200", "card closed");
+        assertEquals(RefundState.CASH_PAID, repo.findRefund("R01-000004").orElseThrow().state());
+        assertEquals("E-200", LocalTestDb.text(db, "SELECT approved_by FROM refund_status WHERE refund_id = 'R01-000004-R' AND status_no = 3"));
+        assertEquals("card closed", LocalTestDb.text(db, "SELECT approval_reason FROM refund_status WHERE refund_id = 'R01-000004-R' AND status_no = 3"));
     }
 
     @Test
