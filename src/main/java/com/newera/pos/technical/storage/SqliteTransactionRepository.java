@@ -1,6 +1,7 @@
 package com.newera.pos.technical.storage;
 
 import com.newera.pos.application.interfaces.PendingRefund;
+import com.newera.pos.application.interfaces.RefundRecord;
 import com.newera.pos.application.interfaces.StorageException;
 import com.newera.pos.application.interfaces.TransactionRepository;
 import com.newera.pos.domain.catalog.Item;
@@ -183,9 +184,12 @@ public class SqliteTransactionRepository implements TransactionRepository {
             String refundID = transactionID + "-R";
             SqliteDatabase.update(c, "INSERT INTO refund (refund_id, transaction_id, amount_cents, tender) VALUES (?, ?, ?, ?)",
                     refundID, transactionID, refund.getAmount(), refund.getTender().name());
+            // Contract 9: a cash refund approved before the save records the store manager in its first row
             SqliteDatabase.update(c,
-                    "INSERT INTO refund_status (refund_id, status_no, status, reference, changed_at) VALUES (?, 1, ?, ?, ?)",
-                    refundID, refund.getState().name(), refund.getReference(), created);
+                    "INSERT INTO refund_status (refund_id, status_no, status, reference, changed_at, approved_by, approval_reason)"
+                            + " VALUES (?, 1, ?, ?, ?, ?, ?)",
+                    refundID, refund.getState().name(), refund.getReference(), created,
+                    refund.getApprovedBy() == null ? null : refund.getApprovedBy().getEmployeeID(), refund.getApprovalReason());
         }
     }
 
@@ -293,6 +297,12 @@ public class SqliteTransactionRepository implements TransactionRepository {
 
     @Override
     public void addRefundStatus(String refundID, RefundState state, String reference) {
+        addRefundStatus(refundID, state, reference, null, null);
+    }
+
+    @Override
+    public void addRefundStatus(String refundID, RefundState state, String reference, String approvedBy,
+                                String approvalReason) {
         db.inTransaction(c -> {
             List<Integer> last = SqliteDatabase.query(c, "SELECT max(status_no) FROM refund_status WHERE refund_id = ?",
                     r -> r.getInt(1), refundID);
@@ -300,12 +310,27 @@ public class SqliteTransactionRepository implements TransactionRepository {
                 throw new IllegalArgumentException("Unknown refund " + refundID);
             }
             SqliteDatabase.update(c,
-                    "INSERT INTO refund_status (refund_id, status_no, status, reference, changed_at) VALUES (?, ?, ?, ?, ?)",
-                    refundID, last.get(0) + 1, state.name(), reference, Instant.now());
+                    "INSERT INTO refund_status (refund_id, status_no, status, reference, changed_at, approved_by, approval_reason)"
+                            + " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    refundID, last.get(0) + 1, state.name(), reference, Instant.now(), approvedBy, approvalReason);
             SqliteDatabase.update(c, "INSERT INTO store_sync_list (kind, record_id, queued_at) VALUES ('REFUND_STATUS', ?, ?)",
                     refundID, Instant.now());
             return null;
         });
+    }
+
+    @Override
+    public Optional<RefundRecord> findRefund(String transactionID) {
+        return db.inTransaction(c -> SqliteDatabase.query(c,
+                "SELECT r.refund_id, r.transaction_id, t.type, r.tender, r.amount_cents, s.status, s.reference FROM refund r"
+                        + " JOIN pos_transaction t ON t.transaction_id = r.transaction_id"
+                        + " JOIN refund_status s ON s.refund_id = r.refund_id"
+                        + " AND s.status_no = (SELECT max(status_no) FROM refund_status WHERE refund_id = r.refund_id)"
+                        + " WHERE r.transaction_id = ?",
+                r -> new RefundRecord(r.getString("refund_id"), r.getString("transaction_id"), r.getString("type"),
+                        TenderType.valueOf(r.getString("tender")), SqliteDatabase.money(r, "amount_cents"),
+                        RefundState.valueOf(r.getString("status")), r.getString("reference")),
+                transactionID).stream().findFirst());
     }
 
     @Override
