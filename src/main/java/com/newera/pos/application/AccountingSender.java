@@ -139,8 +139,9 @@ public class AccountingSender {
                 return idleWait;                             // no backoff: it is refused again until it is corrected
             }
             default -> {
-                queue.markFailedAttempt(queued.seq(), null);     // one more attempt
-                logFailure("NOT_AVAILABLE");
+                // one more attempt; the adapter already logged the failed communication (IR-10), so it is not logged
+                // again here
+                queue.markFailedAttempt(queued.seq(), null);
             }
         }
         return nextWait(queued.attempts() + 1);
