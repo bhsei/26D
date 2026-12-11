@@ -171,7 +171,7 @@ public class PosApplication {
                 transactions, items, sync, tax, settings, paymentMethods, printer, clock));
         SessionScoped<RentalReturnHandler> rentalReturnHandler = new SessionScoped<>(register,
                 session -> new RentalReturnHandler(session, transactions, sync, tax, settings, paymentMethods, printer,
-                        approval, clock));
+                        approval, payment, clock));
 
         // the web server, only on this register (AD-02), and the routes of each controller (system_interfaces.md §3)
         Javalin app = Javalin.create(config -> {
