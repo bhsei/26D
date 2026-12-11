@@ -11,7 +11,10 @@ import com.newera.pos.application.interfaces.DrawerStatus;
 import com.newera.pos.application.interfaces.EmployeeCheck;
 import com.newera.pos.application.interfaces.EmployeeList;
 import com.newera.pos.application.interfaces.HRSystem;
+import com.newera.pos.application.interfaces.PaymentResult;
+import com.newera.pos.application.interfaces.PaymentService;
 import com.newera.pos.application.interfaces.PrinterStatus;
+import com.newera.pos.application.interfaces.RefundRecord;
 import com.newera.pos.application.interfaces.RentalResult;
 import com.newera.pos.application.interfaces.RentalsResult;
 import com.newera.pos.application.interfaces.Settings;
@@ -26,7 +29,10 @@ import com.newera.pos.domain.catalog.ItemCondition;
 import com.newera.pos.domain.catalog.ItemStatus;
 import com.newera.pos.domain.catalog.ProductDescription;
 import com.newera.pos.domain.payments.CashPayment;
+import com.newera.pos.domain.payments.CheckPayment;
 import com.newera.pos.domain.payments.PayCheck;
+import com.newera.pos.domain.payments.Payment;
+import com.newera.pos.domain.payments.RefundOutcome;
 import com.newera.pos.domain.payments.RefundState;
 import com.newera.pos.domain.payments.TenderType;
 import com.newera.pos.domain.shared.Money;
@@ -39,6 +45,7 @@ import com.newera.pos.domain.transactions.Customer;
 import com.newera.pos.domain.transactions.LineTax;
 import com.newera.pos.domain.transactions.Receipt;
 import com.newera.pos.domain.transactions.Rental;
+import com.newera.pos.domain.transactions.RentalReturn;
 import com.newera.pos.domain.transactions.Transaction;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -54,7 +61,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Unit tests of RentalReturnHandler (UC5 main success scenario: contracts 22, 23, 26, 27, 28 and 35; extensions 5b
- * and 7b: contracts 24, 25 and 4). The storage,
+ * and 7b: contracts 24, 25 and 4; 9b2a, 9b2b and 9c: Contract 9 and checkRefundStatus). The storage,
  * the external systems and the devices are fakes (DC-01).
  */
 class RentalReturnHandlerTest {
@@ -70,6 +77,9 @@ class RentalReturnHandlerTest {
     Optional<Rental> localRental = Optional.empty();
     RentalResult storeAnswer = RentalResult.notFound();
     TaxResult taxAnswer = TaxResult.notAvailable();
+    Optional<RefundRecord> savedRefund = Optional.empty();
+    PaymentResult refundStatusAnswer = PaymentResult.processing();
+    final List<String> refundStatuses = new ArrayList<>();
 
     Rental rental;
     CashierSession session;
@@ -101,6 +111,11 @@ class RentalReturnHandlerTest {
                 "findOpenRentalOfItem", args -> localRental.filter(r -> r.hasItem((String) args[0])),
                 "findCustomer", args -> "C-000001".equals(args[0]) ? Optional.of(new Customer("C-000001")) : Optional.empty(),
                 "findOpenRentalsOfCustomer", args -> localRental.stream().toList(),
+                "findRefund", args -> savedRefund.filter(f -> f.transactionID().equals(args[0])),
+                "addRefundStatus", args -> {
+                    refundStatuses.add(args[0] + "/" + args[1] + "/" + args[2] + (args.length > 3 ? "/" + args[3] + "/" + args[4] : ""));
+                    return null;
+                },
                 "saveCompleted", args -> {
                     saved.add((Transaction) args[0]);
                     records.add((AccountingRecord) args[1]);
@@ -118,7 +133,7 @@ class RentalReturnHandlerTest {
         PaymentMethods methods = new PaymentMethods(List.of(new CashPaymentMethod((reason, employeeID) -> {
             drawer.add(reason + "/" + employeeID);
             return DrawerStatus.OPENED;
-        }, () -> "C7", CLOCK)));
+        }, () -> "C7", CLOCK), CHECK_NEEDS_APPROVAL));
         HRSystem hr = fake(HRSystem.class, Map.of("checkEmployee", args -> "1234".equals(args[1])
                 ? EmployeeCheck.valid("M1", "Maria", EmployeeRole.STORE_MANAGER)
                 : EmployeeCheck.invalid((String) args[0])));
@@ -128,8 +143,30 @@ class RentalReturnHandlerTest {
         handler = new RentalReturnHandler(session, transactions, sync, tax, settings, methods, receipt -> {
             printed.add(receipt);
             return PrinterStatus.READY;
-        }, approval, CLOCK);
+        }, approval, fake(PaymentService.class, Map.of("refundStatus", args -> refundStatusAnswer)), CLOCK);
     }
+
+    /** A check: its refund always waits for a store manager (9c); the real CheckPaymentMethod.refund is Yasmine's. */
+    static final PaymentMethod CHECK_NEEDS_APPROVAL = new PaymentMethod() {
+        @Override
+        public TenderType tenderType() {
+            return TenderType.CHECK;
+        }
+
+        @Override
+        public PaymentOutcome pay(Transaction t, Money amount) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public RefundOutcome refund(Payment original, Money amount, String employeeID) {
+            return RefundOutcome.needsApproval("check");
+        }
+
+        @Override
+        public void giveUp(Transaction t) {
+        }
+    };
 
     // TC-UC5-10: main success scenario: rental found by serial number, 2 days late, cash refund of the rest of the
     // deposit, saved with its Accounting record, receipt printed, item available, rental closed (UC5 steps 1-11)
@@ -315,5 +352,83 @@ class RentalReturnHandlerTest {
         assertEquals(ItemStatus.RENTED, rental.lines().get(0).item().status());
         assertTrue(saved.isEmpty());
         assertThrows(IllegalStateException.class, handler::cancelRentalReturn);
+    }
+
+    // TC-UC5-22: 9c the rental was paid by check: no refund at confirmRentalReturn; a store manager approves the cash
+    // refund, then the rental return is saved with the approval in its CASH_PAID row (Contract 9)
+    @Test
+    void cashRefundApprovedBeforeTheSave() {
+        Rental byCheck = rentalPaidByCheck();
+        localRental = Optional.of(byCheck);
+        handler.makeNewRentalReturn();
+        handler.findRental("KY-0001");
+        taxAnswer = TaxResult.ok(List.of(new LineTax(1, Money.ofCents(100))));
+        handler.recordCondition(ItemCondition.UNDAMAGED, null);
+        assertThrows(IllegalStateException.class, () -> handler.approveCashRefund("R02-000160", "M1", "1234", "ok"));
+        ConfirmResult confirm = handler.confirmRentalReturn();
+        assertEquals(ConfirmResult.Status.NEEDS_APPROVAL, confirm.status());
+        assertTrue(saved.isEmpty());
+
+        assertEquals(ConfirmResult.Status.NOT_APPROVED,
+                handler.approveCashRefund("R02-000160", "M1", "0000", "check of the rental").status());
+        assertTrue(drawer.isEmpty());
+        ConfirmResult approved = handler.approveCashRefund("R02-000160", "M1", "1234", "check of the rental");
+        assertTrue(approved.isSaved());
+        assertEquals(RefundState.CASH_PAID, approved.refund());
+        assertEquals(List.of("CASH_REFUND/C7"), drawer);
+        assertEquals(1, saved.size());
+        RentalReturn rr = (RentalReturn) saved.get(0);
+        assertEquals("M1", rr.getRefund().getApprovedBy().getEmployeeID());
+        assertEquals("check of the rental", rr.getRefund().getApprovalReason());
+        assertEquals(Money.ofCents(3900), rr.cashRefunded());
+        assertTrue(handler.currentRentalReturn().isEmpty());
+        assertEquals(ItemStatus.AVAILABLE, byCheck.lines().get(0).item().status());
+    }
+
+    // TC-UC5-23: 9b2b a card refund saved as PENDING: still PROCESSING, then APPROVED (a new CARD_REFUNDED row)
+    @Test
+    void pendingCardRefund() {
+        savedRefund = Optional.of(new RefundRecord("R02-000150-R", "R02-000150", "RENTAL_RETURN", TenderType.CREDIT_CARD,
+                Money.ofCents(3900), RefundState.PENDING, null));
+        assertEquals(RefundState.PENDING, handler.checkRefundStatus("R02-000150").state());
+        assertTrue(refundStatuses.isEmpty());
+        refundStatusAnswer = PaymentResult.approved(null, "REF-77", null);
+        RefundOutcome done = handler.checkRefundStatus("R02-000150");
+        assertEquals(RefundState.CARD_REFUNDED, done.state());
+        assertEquals(List.of("R02-000150-R/CARD_REFUNDED/REF-77"), refundStatuses);
+        assertThrows(IllegalStateException.class, () -> handler.checkRefundStatus("R02-000999"));
+    }
+
+    // TC-UC5-24: 9b2b then 9b2a: the pending card refund failed (DECLINED); the store manager approves the cash refund
+    // of the saved rental return: only a CASH_PAID row with the approval, nothing saved again
+    @Test
+    void pendingRefundDeclinedThenCash() {
+        savedRefund = Optional.of(new RefundRecord("R02-000150-R", "R02-000150", "RENTAL_RETURN", TenderType.CREDIT_CARD,
+                Money.ofCents(3900), RefundState.PENDING, null));
+        refundStatusAnswer = PaymentResult.declined("card closed");
+        assertEquals(RefundState.NEEDS_APPROVAL, handler.checkRefundStatus("R02-000150").state());
+        savedRefund = Optional.of(new RefundRecord("R02-000150-R", "R02-000150", "RENTAL_RETURN", TenderType.CREDIT_CARD,
+                Money.ofCents(3900), RefundState.NEEDS_APPROVAL, null));
+        ConfirmResult approved = handler.approveCashRefund("R02-000150", "M1", "1234", "card closed");
+        assertEquals(RefundState.CASH_PAID, approved.refund());
+        assertEquals(List.of("R02-000150-R/NEEDS_APPROVAL/null", "R02-000150-R/CASH_PAID/null/M1/card closed"),
+                refundStatuses);
+        assertEquals(List.of("CASH_REFUND/C7"), drawer);
+        assertTrue(saved.isEmpty());
+    }
+
+    /** The rental of cashRental, but paid by check. */
+    static Rental rentalPaidByCheck() {
+        ProductDescription drill = new ProductDescription("P-2001", "Drill", Money.ofCents(9900), 2, 1, true,
+                Money.ofCents(500), Money.ofCents(5000));
+        Rental r = new Rental("R01-000010", RENTED);
+        r.setCustomer(new Customer("C-000001"));
+        r.addLine(new Item("KY-0001", ItemStatus.AVAILABLE, drill));
+        r.setPeriod(1, 3);
+        r.applyDefaultTaxRate(BigDecimal.ZERO);
+        r.complete();
+        r.setPayment(new CheckPayment(r.getTotal(), RENTED.atStartOfDay(ZoneOffset.UTC).toInstant(), "AUTH-1"));
+        r.setItemsRented();
+        return r;
     }
 }
