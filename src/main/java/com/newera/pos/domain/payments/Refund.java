@@ -16,6 +16,8 @@ public class Refund {
     private final TenderType tender;
     private String reference;
     private RefundState state;
+    private Employee approvedBy;
+    private String approvalReason;
 
     public Refund(TenderType tender, Money amount, RefundState state, String reference) {
         this.tender = Objects.requireNonNull(tender, "tender");
@@ -45,7 +47,33 @@ public class Refund {
         this.reference = reference;
     }
 
+    /** The store manager who approved the cash refund, or null (refund_status.approved_by, Contract 9). */
+    public Employee getApprovedBy() {
+        return approvedBy;
+    }
+
+    /** The reason of the approval, or null (refund_status.approval_reason, Contract 9). */
+    public String getApprovalReason() {
+        return approvalReason;
+    }
+
+    /**
+     * Contract 9: a store manager approves a cash refund of a refund that waits for approval (a card refund that was
+     * declined, or a check, 9b2a, 9c). The refund becomes CASH_PAID with the manager and the reason; the amount and
+     * the tender of the original payment do not change.
+     */
     public void approve(Employee manager, String reason) {
-        throw new UnsupportedOperationException("TODO: Refund.approve");
+        if (state != RefundState.NEEDS_APPROVAL) {
+            throw new IllegalStateException("this refund does not need an approval");
+        }
+        if (manager == null || !manager.isStoreManager()) {
+            throw new IllegalArgumentException("only an active store manager can approve a cash refund (FR-25)");
+        }
+        if (reason == null || reason.isBlank()) {
+            throw new IllegalArgumentException("the approval of a cash refund needs a reason");
+        }
+        this.state = RefundState.CASH_PAID;
+        this.approvedBy = manager;
+        this.approvalReason = reason;
     }
 }
