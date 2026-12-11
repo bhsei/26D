@@ -38,7 +38,7 @@ public class CashPaymentMethod implements PaymentMethod {
     /** The handler has checked with canBePaid that the amount tendered is at least the total. */
     @Override
     public PaymentOutcome pay(Transaction t, Money amount) {
-        CashPayment payment = new CashPayment(t.getTotal(), clock.instant(), amount);
+        CashPayment payment = new CashPayment(t.amountDue(), clock.instant(), amount);
         t.setPayment(payment);
         DrawerStatus drawerStatus = drawer.open(DrawerReason.CASH_PAYMENT, cashierID.get());
         return PaymentOutcome.cashApproved(payment.getChangeDue(), drawerStatus);
