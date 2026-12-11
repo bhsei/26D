@@ -13,6 +13,7 @@ import com.newera.pos.application.interfaces.EmployeeList;
 import com.newera.pos.application.interfaces.HRSystem;
 import com.newera.pos.application.interfaces.PrinterStatus;
 import com.newera.pos.application.interfaces.RentalResult;
+import com.newera.pos.application.interfaces.RentalsResult;
 import com.newera.pos.application.interfaces.Settings;
 import com.newera.pos.application.interfaces.SettingsRepository;
 import com.newera.pos.application.interfaces.StoreDatabaseSync;
@@ -25,7 +26,9 @@ import com.newera.pos.domain.catalog.ItemCondition;
 import com.newera.pos.domain.catalog.ItemStatus;
 import com.newera.pos.domain.catalog.ProductDescription;
 import com.newera.pos.domain.payments.CashPayment;
+import com.newera.pos.domain.payments.PayCheck;
 import com.newera.pos.domain.payments.RefundState;
+import com.newera.pos.domain.payments.TenderType;
 import com.newera.pos.domain.shared.Money;
 import com.newera.pos.domain.store.CashierSession;
 import com.newera.pos.domain.store.Employee;
@@ -50,7 +53,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * Unit tests of RentalReturnHandler (UC5 main success scenario: contracts 22, 23, 26, 27, 28 and 35). The storage,
+ * Unit tests of RentalReturnHandler (UC5 main success scenario: contracts 22, 23, 26, 27, 28 and 35; extensions 5b
+ * and 7b: contracts 24, 25 and 4). The storage,
  * the external systems and the devices are fakes (DC-01).
  */
 class RentalReturnHandlerTest {
@@ -95,6 +99,8 @@ class RentalReturnHandlerTest {
                 "nextTransactionID", args -> "R02-000160",
                 "find", args -> localRental.filter(r -> r.transactionID().equals(args[0])).map(r -> (Transaction) r),
                 "findOpenRentalOfItem", args -> localRental.filter(r -> r.hasItem((String) args[0])),
+                "findCustomer", args -> "C-000001".equals(args[0]) ? Optional.of(new Customer("C-000001")) : Optional.empty(),
+                "findOpenRentalsOfCustomer", args -> localRental.stream().toList(),
                 "saveCompleted", args -> {
                     saved.add((Transaction) args[0]);
                     records.add((AccountingRecord) args[1]);
@@ -102,6 +108,8 @@ class RentalReturnHandlerTest {
                 }));
         StoreDatabaseSync sync = fake(StoreDatabaseSync.class, Map.of(
                 "findOpenRentalOfItem", args -> storeAnswer,
+                "findOpenRentalsOfCustomer", args -> storeAnswer.status() == RentalResult.Status.NOT_AVAILABLE
+                        ? RentalsResult.notAvailable() : RentalsResult.found(List.of()),
                 "findTransaction", args -> storeAnswer.status() == RentalResult.Status.NOT_AVAILABLE
                         ? TransactionResult.notAvailable() : TransactionResult.notFound()));
         TaxCalculator tax = fake(TaxCalculator.class, Map.of("calculateTax", args -> taxAnswer));
@@ -200,8 +208,76 @@ class RentalReturnHandlerTest {
         assertEquals(Money.ofCents(750), condition.lateFeeTax());
         assertEquals(Money.ZERO, condition.refundTotal());
         assertEquals(Money.ofCents(3250), condition.amountDue());
-        // the amount due must be paid first (makePayment of 7b, W14)
+        // the amount due must be paid first (makePayment of 7b)
         assertThrows(IllegalStateException.class, handler::confirmRentalReturn);
+    }
+
+    // TC-UC5-16: 7b the customer pays the amount still due in cash; then the rental return is saved without a refund
+    @Test
+    void payAmountDue() {
+        localRental = Optional.of(cashRental(LocalDate.of(2026, 11, 18), "KY-0001")); // 15 days late, 32.50 due
+        handler.makeNewRentalReturn();
+        handler.findRental("KY-0001");
+        handler.recordCondition(ItemCondition.UNDAMAGED, null);
+        assertEquals(PayCheck.WRONG_AMOUNT, handler.makePayment(Money.ofCents(3000), TenderType.CASH).check());
+        PaymentOutcome paid = handler.makePayment(Money.ofCents(4000), TenderType.CASH);
+        assertTrue(paid.isApproved());
+        assertEquals(Money.ofCents(750), paid.changeDue());
+        assertEquals(List.of("CASH_PAYMENT/C7"), drawer);
+        assertEquals(PayCheck.ALREADY_PAID, handler.makePayment(Money.ofCents(3250), TenderType.CASH).check());
+        assertThrows(IllegalStateException.class, handler::cancelRentalReturn);
+        ConfirmResult result = handler.confirmRentalReturn();
+        assertTrue(result.isSaved());
+        assertNull(result.refund());
+        assertEquals(1, saved.size());
+        assertEquals(Money.ofCents(3250), saved.get(0).getPayment().getAmount());
+    }
+
+    // TC-UC5-17: 7b only: no payment before the condition is recorded, nor when nothing is still due (409)
+    @Test
+    void noAmountDue() {
+        localRental = Optional.of(rental);
+        handler.makeNewRentalReturn();
+        handler.findRental("KY-0001");
+        assertEquals(PayCheck.NOT_COMPLETE, handler.makePayment(Money.ofCents(100), TenderType.CASH).check());
+        handler.recordCondition(ItemCondition.UNDAMAGED, null);
+        assertEquals(PayCheck.NOT_COMPLETE, handler.makePayment(Money.ofCents(100), TenderType.CASH).check());
+        assertTrue(drawer.isEmpty());
+    }
+
+    // TC-UC5-18: 5b the customer has no receipt and the serial number cannot be read: the cashier lists the open
+    // rentals of the customer and selects one (contracts 24 and 25)
+    @Test
+    void rentalsOfCustomer() {
+        localRental = Optional.of(rental);
+        handler.makeNewRentalReturn();
+        assertEquals(OpenRentalsResult.Status.CUSTOMER_NOT_FOUND, handler.findRentalsOfCustomer("C-999999").status());
+        OpenRentalsResult list = handler.findRentalsOfCustomer("C-000001");
+        assertEquals(OpenRentalsResult.Status.FOUND, list.status());
+        assertEquals(1, list.rentals().size());
+        OpenRental open = list.rentals().get(0);
+        assertEquals("R01-000010", open.rentalID());
+        assertEquals(List.of("Drill KY-0001"), open.items());
+        assertEquals(LocalDate.of(2026, 12, 4), open.dueDate());
+
+        assertEquals(FindRentalResult.Status.RENTAL_NOT_OPEN, handler.selectRental("R01-000099").status());
+        FindRentalResult selected = handler.selectRental("R01-000010");
+        assertEquals(FindRentalResult.Status.FOUND, selected.status());
+        assertEquals("KY-0001", selected.rental().serialNumber());
+        assertThrows(IllegalStateException.class, () -> handler.selectRental("R01-000010"));
+    }
+
+    // TC-UC5-19: 5b a rental with two items still out needs the serial number; store database down: only the
+    // rentals of this register are listed
+    @Test
+    void rentalsOfCustomerSeveralItemsAndStoreDown() {
+        localRental = Optional.of(cashRental(RENTED, "KY-0001", "KY-0002"));
+        storeAnswer = RentalResult.notAvailable();
+        handler.makeNewRentalReturn();
+        OpenRentalsResult list = handler.findRentalsOfCustomer("C-000001");
+        assertEquals(OpenRentalsResult.Status.STORE_NOT_AVAILABLE, list.status());
+        assertEquals(List.of("Drill KY-0001", "Drill KY-0002"), list.rentals().get(0).items());
+        assertEquals(FindRentalResult.Status.SERIAL_NUMBER_NEEDED, handler.selectRental("R01-000010").status());
     }
 
     // TC-UC5-14: 6a damaged item: pending until a store manager confirms it; then no refund, item under maintenance
