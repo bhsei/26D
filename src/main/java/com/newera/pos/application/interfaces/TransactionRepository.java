@@ -34,6 +34,12 @@ public interface TransactionRepository {
 
     void addRefundStatus(String refundID, RefundState state, String reference);
 
+    /** Contract 9: the CASH_PAID row of a saved refund records the store manager and the reason of the approval. */
+    void addRefundStatus(String refundID, RefundState state, String reference, String approvedBy, String approvalReason);
+
+    /** The refund of a saved return or rental return with its current state, or empty when it has none. */
+    Optional<RefundRecord> findRefund(String transactionID);
+
     List<PendingRefund> findPendingRefunds(int limit, int offset);
 
     void saveOpenAuthorization(String transactionID, String paymentReference);
