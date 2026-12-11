@@ -671,8 +671,9 @@ public class JdbcStoreDatabaseSync implements StoreDatabaseSync {
     }
 
     /**
-     * IR-17: one store database transaction, so the old catalog is kept when anything fails. A product that is new gets the
-     * stock level of the file; the stock level of a product that is there is not changed (it changes by quantities only).
+     * IR-17: one store database transaction, so the old catalog is kept when anything fails. The catalog file has no stock
+     * (issue #74): a product that is new starts with stock 0 whatever the object says, and the stock level of a product
+     * that is there is not changed (it changes by quantities only).
      * An item that is RENTED keeps its status; any other item gets the status of the file (an item under maintenance becomes
      * AVAILABLE only when the file says so, data_model.md §4.1); the product of an item is never changed. A product or an item that is not in the file is marked as not
      * active (DR-16), unless the file has no products at all. The name and date of the file are written in the same transaction.
@@ -691,11 +692,11 @@ public class JdbcStoreDatabaseSync implements StoreDatabaseSync {
                         deposit = p.rentalData().deposit().cents();
                     }
                     update(c, "INSERT INTO product (item_id, name, price_cents, stock_level, reorder_threshold, is_rentable,"
-                            + " rental_fee_per_day_cents, deposit_cents, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, TRUE)"
+                            + " rental_fee_per_day_cents, deposit_cents, is_active) VALUES (?, ?, ?, 0, ?, ?, ?, ?, TRUE)"
                             + " ON CONFLICT (item_id) DO UPDATE SET name = EXCLUDED.name, price_cents = EXCLUDED.price_cents,"
                             + " reorder_threshold = EXCLUDED.reorder_threshold, is_rentable = EXCLUDED.is_rentable,"
                             + " rental_fee_per_day_cents = EXCLUDED.rental_fee_per_day_cents, deposit_cents = EXCLUDED.deposit_cents,"
-                            + " is_active = TRUE", p.getItemID(), p.getName(), p.getPrice(), p.getStockLevel(), p.getReorderThreshold(),
+                            + " is_active = TRUE", p.getItemID(), p.getName(), p.getPrice(), p.getReorderThreshold(),
                             p.isRentable(), fee, deposit);
                 }
                 List<String> serials = new ArrayList<>();

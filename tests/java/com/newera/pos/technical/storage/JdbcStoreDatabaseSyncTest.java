@@ -360,7 +360,7 @@ class JdbcStoreDatabaseSyncTest {
         assertEquals("Tent 2 persons XL", StoreTestDb.text("SELECT name FROM product WHERE item_id = 'P-1001'"));
         assertEquals(9999, StoreTestDb.count("SELECT price_cents FROM product WHERE item_id = 'P-1001'"));
         assertEquals(4, StoreTestDb.count("SELECT stock_level FROM product WHERE item_id = 'P-1001'"));        // not changed
-        assertEquals(7, StoreTestDb.count("SELECT stock_level FROM product WHERE item_id = 'P-1003'"));        // new
+        assertEquals(0, StoreTestDb.count("SELECT stock_level FROM product WHERE item_id = 'P-1003'"));        // new: the file has no stock
         assertEquals(0, StoreTestDb.count("SELECT count(*) FROM product WHERE item_id = 'P-1002' AND is_active"));   // not in the file
         assertEquals("RENTED", StoreTestDb.text("SELECT status FROM item WHERE serial_number = 'KY-0001'"));
         assertEquals("UNDER_MAINTENANCE", StoreTestDb.text("SELECT status FROM item WHERE serial_number = 'KY-0002'"));
