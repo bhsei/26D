@@ -90,14 +90,19 @@ package "domain.catalog" {
     + getPrice() : Money
     + getStockLevel() : int
     + increaseStock(quantity : int) : void
+    + reduceStock(quantity : int) : void «new»
     + needsReorder() : boolean
     + rentalData() : RentalData «new»
+    .. getters used by the repositories «new» ..
+    + getItemID(), getName(), getReorderThreshold(), isRentable()
   }
   class Item {
     - serialNumber : String
     - status : ItemStatus
     + status() : ItemStatus «new»
     + markReturned(condition : ItemCondition) : void «new»
+    + markRented() : void «new»
+    + getSerialNumber() : String «new»
     + description() : ProductDescription
   }
 }
@@ -112,16 +117,24 @@ package "domain.transactions" {
     - isComplete : boolean
     - taxToBeCorrected : boolean
     + canBePaid(amount : Money, tender : TenderType) : PayCheck
+    + amountDue() : Money «new»  ' public: the payment methods charge it (the rental return overrides it, UC5 7b)
     + setPayment(p : Payment) : void
     + createAccountingRecord() : AccountingRecord
     + getReceipt() : Receipt
     + cashReceived() : Money
     + cashRefunded() : Money
+    .. getters used by the repositories «new» ..
+    + transactionID(), getReceiptNumber(), getDateTime(), getSubtotal(), getTax(), getTotal()
+    + getPayment(), isComplete(), isTaxToBeCorrected(), transactionType()
   }
   class Sale {
     - isPaid : boolean
     + addLineItem(pd : ProductDescription, quantity : int) : SaleLineItem
     + findLine(itemID : String) : SaleLineItem
+    + line(lineNumber : int) : Optional<SaleLineItem> «new»
+    + removeLineItem(lineNumber : int) : Money «new»
+    + overridePrice(lineNumber : int, newPrice : Money, manager : Employee) : SaleLineItem «new»
+    + lines() : List<SaleLineItem> «new»
     + isWithinRefundPeriod(today : Date) : boolean
     + hasLines() : boolean
     + toTaxRequest() : TaxRequest
@@ -147,6 +160,9 @@ package "domain.transactions" {
     + refund() : Refund
     + addRefund(outcome : RefundOutcome) : Refund «new»
     + complete() : AccountingRecord «new»
+    + sale() : Sale «new»
+    + lines() : List<ReturnLineItem> «new»
+    + quantityLeft(saleLine : SaleLineItem) : int «new»
   }
   class ReturnLineItem {
     - quantity : int
@@ -174,6 +190,11 @@ package "domain.transactions" {
     + hasOpenLine() : boolean «new»
     + payment() : Payment
     + close(refundPending : boolean) : void «new»
+    + lines() : List<RentalLineItem> «new»
+    + customer() : Customer «new»
+    + rentalDate() : Date «new»
+    + isClosed() : boolean «new»
+    + isRefundPending() : boolean «new»
   }
   class RentalLineItem {
     - rentalPeriodDays : int
@@ -186,6 +207,11 @@ package "domain.transactions" {
     + feePerDay() : Money
     + deposit() : Money
     + item() : Item «new»
+    + rentalTransactionID() : String «new»
+    + lineNumber() : int «new»
+    + rentalFee() : Money «new»
+    + rentalPeriodDays() : int «new»
+    + isClosed() : boolean «new»
     + close() : void «new»
   }
   class RentalReturn {
@@ -199,6 +225,11 @@ package "domain.transactions" {
     - amountDue : Money
     - refundTotal : Money
     + setRentalLine(line : RentalLineItem) : RentalData
+    + setRentalLine(rental : Rental, line : RentalLineItem) : RentalLineData «new»  ' the rental of another register is not in the local database
+    + rental() : Rental «new»
+    + customer() : Customer «new»
+    + amountDue() : Money «new»
+    + canBePaid(amount : Money, tender : TenderType) : PayCheck «new»  ' overridden: the amount due of the rental return (7b)
     + setCustomer(customer : Customer, openRentals : List<Rental>) : void
     + openRentalOfCustomer(rentalID : String) : Optional<Rental> «new»
     + toTaxRequest() : TaxRequest «new»
@@ -211,9 +242,13 @@ package "domain.transactions" {
     + rentalPayment() : Payment «new»
     + addRefund(outcome : RefundOutcome) : Refund «new»
     + complete() : AccountingRecord «new»
+    .. getters used by the repositories «new» ..
+    + getRentalLine(), getCondition(), getDamageNote(), getReturnDate(), getDaysLate(), getLateFee()
+    + getLateFeeTax(), getAmountKept(), getAmountDue(), getRefundTotal(), getConfirmedBy(), getRefund()
   }
   class Customer {
     - customerID : String
+    + getCustomerID() : String «new»
   }
   class Receipt {
     - number : String
@@ -251,6 +286,8 @@ package "domain.payments" {
     - state : RefundState
     + setState(state : RefundState, reference : String) : void «new»
     + approve(manager : Employee, reason : String) : void  ' the manager and the reason go to the CASH_PAID row of refund_status
+    .. getters used by the repositories «new» ..
+    + getAmount(), getTender(), getReference(), getState(), getApprovedBy(), getApprovalReason()
   }
 }
 
