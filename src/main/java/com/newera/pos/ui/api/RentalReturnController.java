@@ -118,7 +118,11 @@ public class RentalReturnController {
 
     /** Contract 28: the refund state of §3.7 and, when the rental return is complete, its receipt number. */
     void confirmRentalReturn(Context ctx) {
-        ConfirmResult result = rentalReturnOf(ctx).confirmRentalReturn();
+        ctx.json(confirmAnswer(rentalReturnOf(ctx).confirmRentalReturn()));
+    }
+
+    /** The answer of confirmRentalReturn and approveCashRefund: the refund state and, once saved, the receipt. */
+    private static Map<String, Object> confirmAnswer(ConfirmResult result) {
         Map<String, Object> body = new LinkedHashMap<>();
         if (result.refund() != null) {
             body.put("refund", result.refund());
@@ -128,26 +132,41 @@ public class RentalReturnController {
         }
         if (result.isSaved()) {
             body.put("receiptNumber", result.receiptNumber());
-            body.put("printerStatus", result.printerStatus());
+            if (result.printerStatus() != null) {
+                body.put("printerStatus", result.printerStatus());
+            }
             if (result.drawerStatus() != null) {
                 body.put("drawerStatus", result.drawerStatus());
             }
         }
-        ctx.json(body);
+        return body;
     }
 
-    /** Contract 9 for UC5 (9b2a, 9c): 403 when the store manager is not approved. */
+    /**
+     * Contract 9 for UC5 (9b2a, 9c): refund paid in cash with the receipt number. 403 when the store manager is not
+     * approved; 409 when the refund does not wait for approval. It also serves a rental return that is already saved
+     * (a PENDING card refund that then failed), so the ID of the path is not checked against the one in progress.
+     */
     void approveCashRefund(Context ctx) {
-        RentalReturnHandler h = rentalReturnOf(ctx);
         JsonNode body = ApiJson.body(ctx);
         ApiJson.Manager manager = ApiJson.manager(body);
-        RefundOutcome outcome = h.approveCashRefund(manager.employeeID(), manager.pin(), ApiJson.text(body, "reason"));
-        ctx.json(outcome);
+        ConfirmResult result = handler.get().approveCashRefund(ctx.pathParam("id"), manager.employeeID(), manager.pin(),
+                ApiJson.text(body, "reason"));
+        if (result.status() == ConfirmResult.Status.NOT_APPROVED) {
+            throw ApiException.notApproved();
+        }
+        ctx.json(confirmAnswer(result));
     }
 
-    /** 9b2b: CARD_REFUNDED, NEEDS_APPROVAL or still PENDING (§3.7). */
+    /** 9b2b: CARD_REFUNDED, NEEDS_APPROVAL or still PENDING (§3.7), for a rental return that is saved. */
     void checkRefundStatus(Context ctx) {
-        ctx.json(rentalReturnOf(ctx).checkRefundStatus());
+        RefundOutcome outcome = handler.get().checkRefundStatus(ctx.pathParam("id"));
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("refund", outcome.state());
+        if (outcome.reason() != null) {
+            body.put("reason", outcome.reason());
+        }
+        ctx.json(body);
     }
 
     /** Contract 35: the rental and the item do not change (8a). */
