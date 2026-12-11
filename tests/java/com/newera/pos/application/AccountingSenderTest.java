@@ -211,7 +211,7 @@ class AccountingSenderTest {
         assertEquals(2, scheduled.size());
     }
 
-    // TC-UC4-134: NOT_AVAILABLE keeps the record, adds one attempt, logs it and waits 5 s (IR-07, IR-10)
+    // TC-UC4-134: NOT_AVAILABLE keeps the record, adds one attempt and waits 5 s (IR-07); the adapter logs it (IR-10)
     @Test
     void TC_UC4_134_not_available_keeps_record_and_waits_5_seconds() {
         queue.put(1, "T-1", 0);
@@ -223,8 +223,7 @@ class AccountingSenderTest {
         assertEquals(List.of("failed 1 null"), queue.events);
         assertEquals(1, queue.rows.get(1L).attempts());
         assertEquals(5_000, lastDelayMillis());
-        assertEquals(1, log.failed.size());
-        assertTrue(log.failed.get(0).startsWith("Accounting System | 2026-12-09T10:00:00Z | NOT_AVAILABLE"));
+        assertTrue(log.failed.isEmpty());
     }
 
     // TC-UC4-135: the waits after repeated failures are 5 s, 10 s, 30 s, 60 s and then 5 min, always (AD-06)
