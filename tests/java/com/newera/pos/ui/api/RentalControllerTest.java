@@ -113,4 +113,37 @@ class RentalControllerTest {
         assertEquals(201, created.status());
         assertTrue(created.text("customerID").startsWith("R01-C"));
     }
+
+    // TC-API-22: UC3 steps 6 to 8: the available kayak is added, its period is set; 404, 409 and 400 answers
+    @Test
+    void itemAndPeriod() {
+        String rental = newRental();
+        server.send("POST", rental + "/customer", null);
+        ApiTestServer.Answer unknown = server.send("POST", rental + "/lines", "{\"serialNumber\": \"KY-9999\"}");
+        assertEquals(404, unknown.status());
+        assertEquals("UNKNOWN_ITEM", unknown.text("error"));
+        ApiTestServer.Answer rented = server.send("POST", rental + "/lines", "{\"serialNumber\": \"KY-0001\"}");
+        assertEquals(409, rented.status());
+        assertEquals("ITEM_NOT_AVAILABLE", rented.text("error"));
+
+        ApiTestServer.Answer line = server.send("POST", rental + "/lines", "{\"serialNumber\": \"KY-0002\"}");
+        assertEquals(200, line.status());
+        assertEquals("ADDED", line.text("status"));
+        assertEquals(1, line.json().path("lineNumber").asInt());
+        assertEquals("Kayak (rental)", line.text("description"));
+        assertEquals("25.00", line.text("feePerDay"));
+        assertEquals("100.00", line.text("deposit"));
+        assertEquals("ALREADY_IN_RENTAL", server.send("POST", rental + "/lines", "{\"serialNumber\": \"KY-0002\"}").text("error"));
+
+        assertEquals(400, server.send("PUT", rental + "/lines/1/period", "{\"days\": 5}").status());
+        assertEquals(400, server.send("PUT", rental + "/lines/2/period", "{\"days\": 3}").status());
+        assertEquals(400, server.send("PUT", rental + "/lines/one/period", "{\"days\": 3}").status());
+        assertEquals(400, server.send("PUT", rental + "/lines/1/period", "{\"days\": 1.5}").status());
+        ApiTestServer.Answer period = server.send("PUT", rental + "/lines/1/period", "{\"days\": 3}");
+        assertEquals(200, period.status());
+        assertEquals("PERIOD_SET", period.text("status"));
+        assertEquals("75.00", period.text("rentalFee"));
+        assertEquals("2026-12-19", period.text("dueDate"));
+        assertEquals("100.00", period.text("deposit"));
+    }
 }

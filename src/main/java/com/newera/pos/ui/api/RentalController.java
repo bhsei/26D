@@ -1,6 +1,7 @@
 package com.newera.pos.ui.api;
 
 import com.newera.pos.application.RentalHandler;
+import com.newera.pos.application.RentalLineResult;
 import com.newera.pos.application.interfaces.CustomerResult;
 import io.javalin.Javalin;
 import io.javalin.http.Context;
@@ -27,6 +28,8 @@ public class RentalController {
         app.post("/api/rentals", this::makeNewRental);
         app.put("/api/rentals/{rentalID}/customer", this::enterCustomerID);
         app.post("/api/rentals/{rentalID}/customer", this::registerCustomer);
+        app.post("/api/rentals/{rentalID}/lines", this::enterRentalItem);
+        app.put("/api/rentals/{rentalID}/lines/{lineNumber}/period", this::selectRentalPeriod);
     }
 
     /** Contract 10: 201 with the rental ID; 409 when a rental is still open. */
@@ -54,6 +57,35 @@ public class RentalController {
         ctx.status(201).json(Map.of("customerID", customerID));
     }
 
+    /**
+     * Contract 13: description, item status, fee per day and deposit of the new line.
+     * 404 unknown serial number; 409 item not Available (BR-11), held by another register or already in the rental.
+     */
+    void enterRentalItem(Context ctx) {
+        RentalHandler h = rentalOf(ctx);
+        String serialNumber = ApiJson.text(ApiJson.body(ctx), "serialNumber");
+        RentalLineResult line = h.enterRentalItem(serialNumber);
+        switch (line.status()) {
+            case UNKNOWN_ITEM -> throw ApiException.notFound("UNKNOWN_ITEM", "Unknown serial number " + serialNumber);
+            case ALREADY_IN_RENTAL -> throw ApiException.conflict("ALREADY_IN_RENTAL",
+                    "The item " + serialNumber + " is already in this rental");
+            case ITEM_NOT_AVAILABLE -> throw ApiException.conflict("ITEM_NOT_AVAILABLE", "The item " + serialNumber
+                    + " cannot be rented" + (line.itemStatus() == null ? "" : ": " + line.itemStatus()));
+            default -> ctx.json(line);
+        }
+    }
+
+    /** Contract 14: rental fee, due date and deposit of the line; 400 for a period that is not 1, 3 or 7 days (BR-15). */
+    void selectRentalPeriod(Context ctx) {
+        RentalHandler h = rentalOf(ctx);
+        int days = ApiJson.wholeNumber(ApiJson.body(ctx), "days");
+        RentalLineResult line = h.selectRentalPeriod(lineNumber(ctx), days);
+        if (line.status() == RentalLineResult.Status.INVALID_PERIOD) {
+            throw ApiException.invalid("The rental period must be 1, 3 or 7 days, for a line of this rental");
+        }
+        ctx.json(line);
+    }
+
     /** The handler, when the rental of the path is the rental in progress; otherwise 404. */
     private RentalHandler rentalOf(Context ctx) {
         RentalHandler h = handler.get();
@@ -62,5 +94,13 @@ public class RentalController {
             throw ApiException.notFound("RENTAL_NOT_FOUND", "No rental " + rentalID + " in progress");
         }
         return h;
+    }
+
+    private static int lineNumber(Context ctx) {
+        try {
+            return Integer.parseInt(ctx.pathParam("lineNumber"));
+        } catch (NumberFormatException e) {
+            throw ApiException.invalid("The line number must be a whole number");
+        }
     }
 }
