@@ -23,6 +23,7 @@ class RentalTest {
         return r;
     }
 
+    // TC-UC3-06: A line is added for the item; the rental knows which items it has
     @Test
     void addLineAndHasItem() {
         Rental r = new Rental("T-1", TODAY);
@@ -33,6 +34,7 @@ class RentalTest {
         assertEquals(1, r.lines().size());
     }
 
+    // TC-UC3-07: Each line knows its rental and its number from 1 (kept in rental_line and rental_return_line)
     @Test
     void linesKnowTheirRentalAndTheirNumberFromOne() {
         Rental r = rentalWithTwoLines();
@@ -41,6 +43,7 @@ class RentalTest {
         assertEquals(2, r.lines().get(1).lineNumber());
     }
 
+    // TC-UC3-08: The period is set on the line of the line number
     @Test
     void setPeriodWorksPerLineNumberStartingAtOne() {
         Rental r = rentalWithTwoLines();
@@ -48,6 +51,7 @@ class RentalTest {
         assertEquals(Money.ofCents(3500), r.setPeriod(2, 7).rentalFee());
     }
 
+    // TC-UC3-09: A wrong line number or period gives invalid terms
     @Test
     void setPeriodGivesInvalidTermsForWrongLineOrPeriod() {
         Rental r = rentalWithTwoLines();
@@ -56,6 +60,7 @@ class RentalTest {
         assertFalse(r.setPeriod(1, 2).valid());
     }
 
+    // TC-UC3-10: The rental has an overdue line only after the due date
     @Test
     void overdueLineIsFoundOnlyAfterTheDueDate() {
         Rental r = rentalWithTwoLines();
@@ -64,6 +69,7 @@ class RentalTest {
         assertTrue(r.hasOverdueLine(TODAY.plusDays(2)));
     }
 
+    // TC-UC3-11: The tax request has the rental fee of each line, not the deposit
     @Test
     void taxLinesCarryTheFeeAndNotTheDeposit() {
         Rental r = rentalWithTwoLines();
@@ -75,6 +81,7 @@ class RentalTest {
         assertEquals(new TaxLine("P-DRILL", Money.ofCents(500)), lines.get(1));
     }
 
+    // TC-UC3-12: Total = fee + tax of the Tax Calculator + deposit; the rental is complete
     @Test
     void totalIsFeePlusTaxPlusDeposit() {
         Rental r = rentalWithTwoLines();
@@ -91,6 +98,7 @@ class RentalTest {
         assertEquals(Money.ofCents(6200), r.getTotal());
     }
 
+    // TC-UC3-13: Default tax rate on the fee only; the rental is marked tax to be corrected
     @Test
     void defaultTaxRateIsMarkedToBeCorrected() {
         Rental r = rentalWithTwoLines();
@@ -104,6 +112,7 @@ class RentalTest {
         assertTrue(r.isTaxToBeCorrected());
     }
 
+    // TC-UC3-14: A rental without lines, or with a line without period, cannot be ended
     @Test
     void cannotCompleteWithoutLinesOrWithALineWithoutPeriod() {
         assertThrows(IllegalStateException.class, () -> new Rental("T-1", TODAY).complete());
@@ -112,6 +121,7 @@ class RentalTest {
         assertThrows(IllegalStateException.class, r::complete);
     }
 
+    // TC-UC3-15: A new rental has its ID as receipt number, its date, a subtotal of 0 and is not complete or paid
     @Test
     void rentalHasItsIDAndDateAsReceiptNumberAndDateTime() {
         Rental r = new Rental("T-1", TODAY);
@@ -123,6 +133,7 @@ class RentalTest {
         assertFalse(r.isPaid());
     }
 
+    // TC-UC3-16: After the payment every item of the rental is Rented
     @Test
     void setItemsRentedMarksEveryItemRented() {
         Rental r = rentalWithTwoLines();

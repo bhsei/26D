@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 
 class CustomerTest {
 
+    // TC-UC3-17: Two customers with the same ID are the same customer
     @Test
     void customersWithTheSameIDAreEqual() {
         assertEquals(new Customer("C-001"), new Customer("C-001"));
@@ -15,6 +16,7 @@ class CustomerTest {
         assertNotEquals(new Customer("C-001"), new Customer("C-002"));
     }
 
+    // TC-UC3-18: A customer cannot be created without an ID
     @Test
     void idIsRequired() {
         assertThrows(NullPointerException.class, () -> new Customer(null));

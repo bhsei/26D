@@ -165,6 +165,8 @@ class RentalHandlerTest {
         return h;
     }
 
+    // TC-UC3-22: Cash payment: change due, the item is Rented, the rental and its Accounting record are saved, the
+    // receipt shows the serial number, period, due date and the deposit apart
     @Test
     void cashPaymentRentsTheItemsSavesTheRentalAndPrintsTheReceipt() {
         Setup s = new Setup();
@@ -185,6 +187,7 @@ class RentalHandlerTest {
         assertEquals(Money.ofCents(2000), r.getLines().get(1).subtotal());
     }
 
+    // TC-UC3-23: Payment refused before the end and for a cash amount lower than the total; nothing is saved
     @Test
     void paymentIsRefusedBeforeTheRentalIsEndedAndForAWrongAmount() {
         Setup s = new Setup();
@@ -201,6 +204,7 @@ class RentalHandlerTest {
         assertEquals(ItemStatus.AVAILABLE, s.itemsBySerial.get("S1").status());
     }
 
+    // TC-UC3-24: Card declined: the rental stays open, nothing is saved, cash can be used
     @Test
     void declinedCardKeepsTheRentalOpenAndSavesNothing() {
         Setup s = new Setup();
@@ -213,6 +217,7 @@ class RentalHandlerTest {
         assertTrue(h.makePayment(Money.ofCents(4000), TenderType.CASH).isApproved());
     }
 
+    // TC-UC3-25: Card without an answer, then cash: the card is voided first
     @Test
     void cardWithoutAnAnswerIsVoidedBeforeAnotherTenderIsUsed() {
         Setup s = new Setup();
@@ -225,6 +230,7 @@ class RentalHandlerTest {
         assertEquals(1, card.givenUp.size());
     }
 
+    // TC-UC3-26: Cancel after a card without an answer: the card is voided and the hold removed
     @Test
     void cancelAfterACardWithoutAnAnswerVoidsTheCard() {
         Setup s = new Setup();
@@ -237,6 +243,7 @@ class RentalHandlerTest {
         assertEquals(List.of("S1"), s.removedHolds);
     }
 
+    // TC-UC3-27: The rental in progress is known until it is paid
     @Test
     void currentRentalIsTheRentalInProgress() {
         Setup s = new Setup();
@@ -246,6 +253,7 @@ class RentalHandlerTest {
         assertTrue(h.currentRental().isEmpty());
     }
 
+    // TC-UC3-28: Only one rental at a time; after a cancel a new one can start
     @Test
     void onlyOneRentalAtATime() {
         RentalHandler h = new Setup().handler();
@@ -255,6 +263,7 @@ class RentalHandlerTest {
         assertEquals("R01-000001", h.makeNewRental());
     }
 
+    // TC-UC3-29: No rental outside an open cashier session
     @Test
     void noRentalOutsideAnOpenSession() {
         Setup s = new Setup();
@@ -264,6 +273,7 @@ class RentalHandlerTest {
         assertThrows(IllegalStateException.class, h::makeNewRental);
     }
 
+    // TC-UC3-30: The operations need a rental in progress
     @Test
     void operationsNeedARentalInProgress() {
         RentalHandler h = new Setup().handler();
@@ -271,6 +281,7 @@ class RentalHandlerTest {
         assertThrows(IllegalStateException.class, h::endRental);
     }
 
+    // TC-UC3-31: A customer of the local copy is accepted
     @Test
     void knownCustomerInTheLocalCopyIsAccepted() {
         Setup s = new Setup();
@@ -282,6 +293,7 @@ class RentalHandlerTest {
         assertEquals(new Customer("C-1"), r.customer());
     }
 
+    // TC-UC3-32: A customer of another register is found in the store database
     @Test
     void customerRegisteredAtAnotherRegisterIsFoundInTheStoreDatabase() {
         Setup s = new Setup();
@@ -291,6 +303,7 @@ class RentalHandlerTest {
         assertEquals(CustomerResult.Status.FOUND, h.enterCustomerID("C-2").status());
     }
 
+    // TC-UC3-33: 4a: unknown customer, also when the store database is not available
     @Test
     void unknownCustomerIsRefusedAlsoWhenTheStoreDatabaseIsNotAvailable() {
         RentalHandler h = new Setup().handler();
@@ -298,6 +311,7 @@ class RentalHandlerTest {
         assertEquals(CustomerResult.Status.NOT_FOUND, h.enterCustomerID("C-404").status());
     }
 
+    // TC-UC3-34: 5a: a customer with an overdue rental cannot rent
     @Test
     void customerWithAnOverdueRentalCannotStartANewOne() {
         Setup s = new Setup();
@@ -311,6 +325,7 @@ class RentalHandlerTest {
         assertEquals(CustomerResult.Status.OVERDUE, h.enterCustomerID("C-1").status());
     }
 
+    // TC-UC3-35: A customer with an open rental that is not overdue can rent
     @Test
     void openRentalThatIsNotOverdueIsAccepted() {
         Setup s = new Setup();
@@ -324,6 +339,7 @@ class RentalHandlerTest {
         assertEquals(CustomerResult.Status.FOUND, h.enterCustomerID("C-1").status());
     }
 
+    // TC-UC3-36: 4a.3: a new customer gets the next customer ID
     @Test
     void registerCustomerGivesTheNextCustomerID() {
         RentalHandler h = new Setup().handler();
@@ -331,6 +347,7 @@ class RentalHandlerTest {
         assertEquals("R01-000007", h.registerCustomer());
     }
 
+    // TC-UC3-37: An available item is added with description, fee per day and deposit, and held
     @Test
     void availableItemIsAddedAndHeld() {
         Setup s = new Setup();
@@ -346,6 +363,7 @@ class RentalHandlerTest {
         assertEquals(List.of("S1"), s.holds);
     }
 
+    // TC-UC3-38: The same item twice is refused without a second hold
     @Test
     void sameItemTwiceIsRefusedWithoutASecondHold() {
         Setup s = new Setup();
@@ -357,6 +375,7 @@ class RentalHandlerTest {
         assertEquals(1, s.holds.size());
     }
 
+    // TC-UC3-39: Unknown serial number: nothing is added
     @Test
     void unknownSerialNumberIsRefused() {
         RentalHandler h = new Setup().handler();
@@ -364,6 +383,7 @@ class RentalHandlerTest {
         assertEquals(RentalLineResult.Status.UNKNOWN_ITEM, h.enterRentalItem("nope").status());
     }
 
+    // TC-UC3-40: An item Rented or Under maintenance is refused with its status
     @Test
     void itemThatIsRentedOrUnderMaintenanceIsRefusedWithItsStatus() {
         Setup s = new Setup();
@@ -379,6 +399,7 @@ class RentalHandlerTest {
         assertTrue(s.holds.isEmpty());
     }
 
+    // TC-UC3-41: An item held at another register is refused
     @Test
     void itemHeldAtAnotherRegisterIsRefused() {
         Setup s = new Setup();
@@ -389,6 +410,7 @@ class RentalHandlerTest {
         assertEquals(RentalLineResult.Status.ITEM_NOT_AVAILABLE, h.enterRentalItem("S1").status());
     }
 
+    // TC-UC3-42: Store database down: rent from the local copy and keep a local hold
     @Test
     void storeDatabaseDownRentsFromTheLocalCopyAndKeepsALocalHold() {
         Setup s = new Setup();
@@ -400,6 +422,7 @@ class RentalHandlerTest {
         assertEquals(List.of("S1"), s.localHolds);
     }
 
+    // TC-UC3-43: The period gives fee, due date and deposit of the line
     @Test
     void periodOfOneThreeOrSevenDaysGivesFeeDueDateAndDeposit() {
         Setup s = new Setup();
@@ -414,6 +437,7 @@ class RentalHandlerTest {
         assertEquals(Money.ofCents(2000), r.deposit());
     }
 
+    // TC-UC3-44: Another period or a wrong line is refused; 8a: a new period can be chosen
     @Test
     void otherPeriodIsRefusedAndAnotherPeriodCanBeChosenAfterwards() {
         Setup s = new Setup();
@@ -426,6 +450,7 @@ class RentalHandlerTest {
         assertEquals(Money.ofCents(3500), h.selectRentalPeriod(1, 7).rentalFee());
     }
 
+    // TC-UC3-45: End: tax of the Tax Calculator on the fee, total = fee + tax + deposit
     @Test
     void endRentalUsesTheTaxOfTheCalculatorOnTheFeeAndNotOnTheDeposit() {
         Setup s = new Setup();
@@ -445,6 +470,7 @@ class RentalHandlerTest {
         assertEquals(Money.ofCents(1500), s.lastTaxRequest.lines().get(0).subtotal());
     }
 
+    // TC-UC3-46: Tax Calculator not available: default rate and the mark tax to be corrected
     @Test
     void endRentalUsesTheDefaultTaxRateWhenTheCalculatorIsNotAvailable() {
         Setup s = new Setup();
@@ -460,6 +486,7 @@ class RentalHandlerTest {
         assertTrue(t.taxToBeCorrected());
     }
 
+    // TC-UC3-47: End refused while a line has no period
     @Test
     void endRentalNeedsAPeriodForEveryLine() {
         Setup s = new Setup();
@@ -471,6 +498,7 @@ class RentalHandlerTest {
         assertThrows(IllegalStateException.class, h::endRental);
     }
 
+    // TC-UC3-48: Main success scenario until the end: known customer, two items with 1 and 3 days, totals
     @Test
     void mainSuccessScenarioOfUC3() {
         Setup s = new Setup();
@@ -495,6 +523,7 @@ class RentalHandlerTest {
         assertEquals(Money.ofCents(6200), t.total());
     }
 
+    // TC-UC3-49: Cancel: the holds are removed, the item stays Available, the rental is dropped
     @Test
     void cancelRentalRemovesTheHoldsAndDropsTheRental() {
         Setup s = new Setup();
