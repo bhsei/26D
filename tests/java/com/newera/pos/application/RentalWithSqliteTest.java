@@ -125,4 +125,27 @@ class RentalWithSqliteTest {
         assertEquals(1, register.count("SELECT count(*) FROM store_sync_list WHERE record_id = ? AND sent_at IS NULL", id));
         assertTrue(rental.currentRental().isEmpty());
     }
+
+    // TC-UC3-INT-02: an unknown customer, a kayak that is already rented and a cancelled rental save nothing: no transaction,
+    // no line, no Accounting record, the kayak KY-0002 stays Available and its hold is removed
+    @Test
+    void aRefusedOrCancelledRentalSavesNothing() {
+        RentalHandler rental = register.rentalHandler();
+        String id = rental.makeNewRental();
+        assertEquals(CustomerResult.Status.NOT_FOUND, rental.enterCustomerID("R01-C999999").status());
+        RentalLineResult rented = rental.enterRentalItem("KY-0001");
+        assertEquals(RentalLineResult.Status.ITEM_NOT_AVAILABLE, rented.status());
+        assertEquals(RentalLineResult.Status.ADDED, rental.enterRentalItem("KY-0002").status());
+        rental.cancelRental();
+
+        assertEquals(0, register.count("SELECT count(*) FROM pos_transaction WHERE transaction_id = ?", id));
+        assertEquals(0, register.count("SELECT count(*) FROM rental_line WHERE transaction_id = ?", id));
+        assertEquals(0, register.count("SELECT count(*) FROM accounting_queue WHERE transaction_id = ?", id));
+        assertEquals(1, register.count("SELECT count(*) FROM rental_line"));                 // only the rental of the test data
+        assertEquals("AVAILABLE", register.text("SELECT status FROM item WHERE serial_number = 'KY-0002'"));
+        assertEquals("RENTED", register.text("SELECT status FROM item WHERE serial_number = 'KY-0001'"));
+        assertEquals(List.of("KY-0002"), removedHolds);
+        assertEquals(0, register.count("SELECT count(*) FROM local_hold WHERE serial_number = 'KY-0002'"));
+        assertFalse(rental.currentRental().isPresent());
+    }
 }
