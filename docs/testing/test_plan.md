@@ -9,6 +9,7 @@ Team D · Software Engineering · BUAA · Increment 3 (Implementation and test)
 | 0.1.2 | 2026-12-08 | Alfonso | Unit test cases of UC1 (section 5.2) |
 | 0.1.3 | 2026-12-08 | Yasmine | Unit test cases of UC2 (section 5.3) and traceability of UC2 (section 6.5); the example of section 5 is renumbered TC-UC2-40 |
 | 0.1.4 | 2026-12-08 | Alfonso | Unit test cases of UC5 (section 5.4) |
+| 0.1.5 | 2026-12-12 | Avni | Unit test cases of UC3 (section 5.5.1) |
 
 > **Status: v0.1 (W13).** This is the first version of the plan. The list of test cases per requirement (section 6.2) is completed in v0.2 (W14); the results go into the test report (W15).
 
@@ -432,6 +433,64 @@ Owner: Alfonso (UC5 was designed by Haifa, who reviews the code in W14). The uni
 | TC-UC5-13 | 7a1 Tax Calculator not available: default rate and the mark; 7b amount still due blocks the confirmation until it is paid | 7a1, 7b, IR-05 | `RentalReturnHandlerTest` | Pass |
 | TC-UC5-14 | 6a damaged item: pending until a store manager with the right PIN confirms it; then no refund and the item under maintenance | 6a, FR-52, BR-04 | `RentalReturnHandlerTest` | Pass |
 | TC-UC5-15 | Cancel a rental return that is not confirmed: the rental, its line and the item do not change; nothing is saved | Contract 35, FR-56 | `RentalReturnHandlerTest` | Pass |
+
+### 5.5 Test cases of UC3 Process Rental (Avni)
+
+Owner: Avni. The unit cases below are in the tests of the UC3 code (the case number is in the comment above the test method). They use fakes for the repositories, the store database, the Tax Calculator and the devices (DC-01). Contracts 10 to 15, the rental payment (Contract 4) and the cancel are covered, with the extensions 4a, 4a.3, 5a, 7a, 7b, 8a, 11a (Tax Calculator not available) and 13b (card declined or no answer). The domain classes are tested on their own (TC-UC3-01 to TC-UC3-21), `RentalHandler` with fakes (TC-UC3-22 to TC-UC3-49).
+
+#### 5.5.1 Unit cases (level: unit)
+
+| ID | Title and expected result | Requirements | Test class | Status |
+|---|---|---|---|---|
+| TC-UC3-01 | Rental fee = fee per day x days, due date = rental date + days, the deposit of the product | Contract 14, FR-34 | `RentalLineItemTest` | Pass |
+| TC-UC3-02 | Only 1, 3 or 7 days are accepted; 0, 2, 5, 14 and -1 days are refused | BR-15 | `RentalLineItemTest` | Pass |
+| TC-UC3-03 | A refused period keeps the period, fee and due date chosen before | BR-15 | `RentalLineItemTest` | Pass |
+| TC-UC3-04 | 8a: another period replaces the fee and the due date | Contract 14, FR-34 | `RentalLineItemTest` | Pass |
+| TC-UC3-05 | A line is overdue only when it is open and its due date is before today | FR-31, BR-12 | `RentalLineItemTest` | Pass |
+| TC-UC3-06 | A line is added for the item; the rental knows which items it has | Contract 13, FR-32 | `RentalTest` | Pass |
+| TC-UC3-07 | Each line knows its rental and its number from 1 (kept in rental_line and rental_return_line) | DR-07 | `RentalTest` | Pass |
+| TC-UC3-08 | The period is set on the line of the line number | Contract 14 | `RentalTest` | Pass |
+| TC-UC3-09 | A wrong line number or period gives invalid terms | BR-15 | `RentalTest` | Pass |
+| TC-UC3-10 | The rental has an overdue line only after the due date | FR-31, BR-12 | `RentalTest` | Pass |
+| TC-UC3-11 | The tax request has the rental fee of each line, not the deposit | BR-10, IR-04 | `RentalTest` | Pass |
+| TC-UC3-12 | Total = fee + tax of the Tax Calculator + deposit; the rental is complete | Contract 15, FR-35, BR-10 | `RentalTest` | Pass |
+| TC-UC3-13 | Default tax rate on the fee only; the rental is marked tax to be corrected | IR-05, BR-10 | `RentalTest` | Pass |
+| TC-UC3-14 | A rental without lines, or with a line without period, cannot be ended | Contract 15 | `RentalTest` | Pass |
+| TC-UC3-15 | A new rental has its ID as receipt number, its date, a subtotal of 0 and is not complete or paid | Contract 10, FR-30 | `RentalTest` | Pass |
+| TC-UC3-16 | After the payment every item of the rental is Rented | FR-38, BR-11 | `RentalTest` | Pass |
+| TC-UC3-17 | Two customers with the same ID are the same customer | FR-31 | `CustomerTest` | Pass |
+| TC-UC3-18 | A customer cannot be created without an ID | FR-31, DR-18 | `CustomerTest` | Pass |
+| TC-UC3-19 | The rental data of a rentable product: name, fee per day, deposit | FR-32 | `ItemAndProductDescriptionTest` | Pass |
+| TC-UC3-20 | A product that is not rentable has no rental data | FR-32 | `ItemAndProductDescriptionTest` | Pass |
+| TC-UC3-21 | markRented changes the status of the item to Rented | FR-38, BR-11 | `ItemAndProductDescriptionTest` | Pass |
+| TC-UC3-22 | Cash payment: change due, the item is Rented, the rental and its Accounting record are saved, the receipt shows the serial number, period, due date and the deposit apart | Contract 4, FR-37, FR-38, FR-39 | `RentalHandlerTest` | Pass |
+| TC-UC3-23 | Payment refused before the end and for a cash amount lower than the total; nothing is saved | FR-37, BR-18 | `RentalHandlerTest` | Pass |
+| TC-UC3-24 | Card declined: the rental stays open, nothing is saved, cash can be used | FR-66 | `RentalHandlerTest` | Pass |
+| TC-UC3-25 | Card without an answer, then cash: the card is voided first | FR-66, IR-15, AD-07 | `RentalHandlerTest` | Pass |
+| TC-UC3-26 | Cancel after a card without an answer: the card is voided and the hold removed | FR-36, IR-15 | `RentalHandlerTest` | Pass |
+| TC-UC3-27 | The rental in progress is known until it is paid | Contract 10 | `RentalHandlerTest` | Pass |
+| TC-UC3-28 | Only one rental at a time; after a cancel a new one can start | Contract 10 | `RentalHandlerTest` | Pass |
+| TC-UC3-29 | No rental outside an open cashier session | Contract 10, FR-30 | `RentalHandlerTest` | Pass |
+| TC-UC3-30 | The operations need a rental in progress | Contracts 11 to 15 | `RentalHandlerTest` | Pass |
+| TC-UC3-31 | A customer of the local copy is accepted | Contract 11, FR-31 | `RentalHandlerTest` | Pass |
+| TC-UC3-32 | A customer of another register is found in the store database | Contract 11, FR-31 | `RentalHandlerTest` | Pass |
+| TC-UC3-33 | 4a: unknown customer, also when the store database is not available | FR-31 | `RentalHandlerTest` | Pass |
+| TC-UC3-34 | 5a: a customer with an overdue rental cannot rent | FR-31, BR-12 | `RentalHandlerTest` | Pass |
+| TC-UC3-35 | A customer with an open rental that is not overdue can rent | FR-31, BR-12 | `RentalHandlerTest` | Pass |
+| TC-UC3-36 | 4a.3: a new customer gets the next customer ID | Contract 12, FR-31, DR-18 | `RentalHandlerTest` | Pass |
+| TC-UC3-37 | An available item is added with description, fee per day and deposit, and held | Contract 13, FR-32, FR-33 | `RentalHandlerTest` | Pass |
+| TC-UC3-38 | The same item twice is refused without a second hold | FR-33 | `RentalHandlerTest` | Pass |
+| TC-UC3-39 | Unknown serial number: nothing is added | FR-32 | `RentalHandlerTest` | Pass |
+| TC-UC3-40 | An item Rented or Under maintenance is refused with its status | FR-33, BR-11 | `RentalHandlerTest` | Pass |
+| TC-UC3-41 | An item held at another register is refused | FR-33, DC-05 | `RentalHandlerTest` | Pass |
+| TC-UC3-42 | Store database down: rent from the local copy and keep a local hold | AD-05 | `RentalHandlerTest` | Pass |
+| TC-UC3-43 | The period gives fee, due date and deposit of the line | Contract 14, FR-34 | `RentalHandlerTest` | Pass |
+| TC-UC3-44 | Another period or a wrong line is refused; 8a: a new period can be chosen | BR-15 | `RentalHandlerTest` | Pass |
+| TC-UC3-45 | End: tax of the Tax Calculator on the fee, total = fee + tax + deposit | Contract 15, FR-35, BR-10 | `RentalHandlerTest` | Pass |
+| TC-UC3-46 | Tax Calculator not available: default rate and the mark tax to be corrected | IR-05 | `RentalHandlerTest` | Pass |
+| TC-UC3-47 | End refused while a line has no period | Contract 15 | `RentalHandlerTest` | Pass |
+| TC-UC3-48 | Main success scenario until the end: known customer, two items with 1 and 3 days, totals | FR-30 to FR-35 | `RentalHandlerTest` | Pass |
+| TC-UC3-49 | Cancel: the holds are removed, the item stays Available, the rental is dropped | FR-36 | `RentalHandlerTest` | Pass |
 
 ## 6. Traceability
 
