@@ -15,6 +15,8 @@ import com.newera.pos.domain.shared.Money;
 import com.newera.pos.domain.store.CashierSession;
 import com.newera.pos.domain.store.Employee;
 import com.newera.pos.domain.store.EmployeeRole;
+import com.newera.pos.domain.transactions.Rental;
+import com.newera.pos.domain.transactions.RentalLineItem;
 import com.newera.pos.domain.transactions.RentalTotals;
 import com.newera.pos.technical.devices.ReceiptPrinterDriver;
 import com.newera.pos.technical.external.TaxCalculatorAdapter;
@@ -28,6 +30,7 @@ import java.lang.reflect.Proxy;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
@@ -218,5 +221,37 @@ class RentalWithSqliteTest {
 
         assertEquals(1, register.count("SELECT tax_to_correct FROM pos_transaction WHERE transaction_id = ?", id));
         assertEquals(619, register.count("SELECT tax_cents FROM pos_transaction WHERE transaction_id = ?", id));
+    }
+
+    // TC-UC3-INT-06: what a later UC3 or UC5 reads back: the saved rental is an open rental of its customer and of its kayak,
+    // with the due date, fee and deposit of the line; the kayak cannot be rented again, the customer can rent again
+    @Test
+    void theSavedRentalIsReadBackAsAnOpenRental() {
+        RentalHandler rental = register.rentalHandler();
+        String id = rental.makeNewRental();
+        rental.enterCustomerID("R01-C000001");
+        RentalLineResult line = rental.enterRentalItem("KY-0002");
+        rental.selectRentalPeriod(line.lineNumber(), 1);
+        rental.makePayment(Money.ofCents(20000), TenderType.CASH);   // refused: not ended yet
+        assertTrue(rental.currentRental().isPresent());
+        RentalTotals totals = rental.endRental();
+        assertEquals(PaymentOutcome.Status.APPROVED, rental.makePayment(totals.total(), TenderType.CASH).status());
+
+        SqliteTransactionRepository transactions = new SqliteTransactionRepository(db, "R01");
+        List<Rental> open = transactions.findOpenRentalsOfCustomer("R01-C000001");
+        assertEquals(2, open.size());                                  // the kayak KY-0001 of the test data and this one
+        Rental saved = transactions.findOpenRentalOfItem("KY-0002").orElseThrow();
+        assertEquals(id, saved.transactionID());
+        assertEquals("R01-C000001", saved.customer().getCustomerID());
+        RentalLineItem savedLine = saved.lines().get(0);
+        assertEquals(LocalDate.of(2026, 12, 5), savedLine.dueDate());
+        assertEquals(Money.ofCents(2500), savedLine.rentalFee());
+        assertEquals(Money.ofCents(10000), savedLine.deposit());
+        assertFalse(savedLine.isClosed());
+
+        RentalHandler next = register.rentalHandler();
+        next.makeNewRental();
+        assertEquals(CustomerResult.Status.FOUND, next.enterCustomerID("R01-C000001").status());
+        assertEquals(RentalLineResult.Status.ITEM_NOT_AVAILABLE, next.enterRentalItem("KY-0002").status());
     }
 }
