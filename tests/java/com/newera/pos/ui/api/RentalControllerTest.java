@@ -1,6 +1,7 @@
 package com.newera.pos.ui.api;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.newera.pos.application.CashPaymentMethod;
@@ -11,6 +12,7 @@ import com.newera.pos.application.interfaces.DrawerStatus;
 import com.newera.pos.application.interfaces.HoldResult;
 import com.newera.pos.application.interfaces.RentalsResult;
 import com.newera.pos.application.interfaces.StoreDatabaseSync;
+import com.newera.pos.domain.catalog.ItemStatus;
 import com.newera.pos.domain.shared.Money;
 import com.newera.pos.domain.store.CashierSession;
 import com.newera.pos.domain.store.Employee;
@@ -145,5 +147,55 @@ class RentalControllerTest {
         assertEquals("75.00", period.text("rentalFee"));
         assertEquals("2026-12-19", period.text("dueDate"));
         assertEquals("100.00", period.text("deposit"));
+    }
+
+    // TC-API-23: UC3 main success scenario through the system API: new customer, kayak for 3 days, end, cash payment;
+    // the kayak is Rented and the new customer is saved with the rental
+    @Test
+    void rentalWithCash() {
+        String rental = newRental();
+        String customerID = server.send("POST", rental + "/customer", null).text("customerID");
+        server.send("POST", rental + "/lines", "{\"serialNumber\": \"KY-0002\"}");
+        server.send("PUT", rental + "/lines/1/period", "{\"days\": 3}");
+        ApiTestServer.Answer totals = server.send("POST", rental + "/end", null);
+        assertEquals(200, totals.status());
+        assertEquals("75.00", totals.text("fee"));
+        assertEquals("6.19", totals.text("tax"));          // 8.25 % of the fee, not of the deposit (BR-10)
+        assertEquals("100.00", totals.text("deposit"));
+        assertEquals("181.19", totals.text("total"));
+        assertFalse(totals.json().path("taxToBeCorrected").asBoolean());
+
+        assertEquals(422, server.send("POST", rental + "/payment",
+                "{\"tenderType\": \"CASH\", \"amount\": \"100.00\"}").status());
+        assertEquals(400, server.send("POST", rental + "/payment",
+                "{\"tenderType\": \"GOLD\", \"amount\": \"200.00\"}").status());
+        ApiTestServer.Answer paid = server.send("POST", rental + "/payment",
+                "{\"tenderType\": \"CASH\", \"amount\": \"200.00\"}");
+        assertEquals(200, paid.status());
+        assertEquals("APPROVED", paid.text("result"));
+        assertEquals("18.81", paid.text("changeDue"));
+        assertFalse(paid.text("receiptNumber").isBlank());
+
+        assertEquals(ItemStatus.RENTED, new SqliteItemRepository(db).findItem("KY-0002").orElseThrow().status());
+        assertTrue(new SqliteTransactionRepository(db, "R01").findCustomer(customerID).isPresent());
+        assertEquals(404, server.send("POST", rental + "/end", null).status());   // not in progress any more
+    }
+
+    // TC-API-24: end before every line has a period (409); cancel (204): the hold is removed, the kayak stays Available
+    @Test
+    void endTooEarlyAndCancel() {
+        String rental = newRental();
+        assertEquals(409, server.send("POST", rental + "/end", null).status());
+        server.send("POST", rental + "/customer", null);
+        server.send("POST", rental + "/lines", "{\"serialNumber\": \"KY-0002\"}");
+        assertEquals(409, server.send("POST", rental + "/end", null).status());
+        assertEquals(409, server.send("POST", rental + "/payment",
+                "{\"tenderType\": \"CASH\", \"amount\": \"200.00\"}").status());
+
+        assertEquals(204, server.send("DELETE", rental, null).status());
+        assertEquals(List.of("KY-0002"), removedHolds);
+        assertEquals(ItemStatus.AVAILABLE, new SqliteItemRepository(db).findItem("KY-0002").orElseThrow().status());
+        assertEquals(404, server.send("DELETE", rental, null).status());
+        assertEquals(201, server.send("POST", "/api/rentals", null).status());
     }
 }

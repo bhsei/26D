@@ -1,8 +1,10 @@
 package com.newera.pos.ui.api;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.newera.pos.application.RentalHandler;
 import com.newera.pos.application.RentalLineResult;
 import com.newera.pos.application.interfaces.CustomerResult;
+import com.newera.pos.domain.transactions.RentalTotals;
 import io.javalin.Javalin;
 import io.javalin.http.Context;
 import java.util.Map;
@@ -30,6 +32,9 @@ public class RentalController {
         app.post("/api/rentals/{rentalID}/customer", this::registerCustomer);
         app.post("/api/rentals/{rentalID}/lines", this::enterRentalItem);
         app.put("/api/rentals/{rentalID}/lines/{lineNumber}/period", this::selectRentalPeriod);
+        app.post("/api/rentals/{rentalID}/end", this::endRental);
+        app.post("/api/rentals/{rentalID}/payment", this::makePayment);
+        app.delete("/api/rentals/{rentalID}", this::cancelRental);
     }
 
     /** Contract 10: 201 with the rental ID; 409 when a rental is still open. */
@@ -84,6 +89,29 @@ public class RentalController {
             throw ApiException.invalid("The rental period must be 1, 3 or 7 days, for a line of this rental");
         }
         ctx.json(line);
+    }
+
+    /**
+     * Contract 15: rental fee, tax, deposit (not taxed, BR-10) and total; {@code "taxToBeCorrected": true} when the
+     * default tax rate was used (IR-05). 409 when the rental has no lines or a line has no period.
+     */
+    void endRental(Context ctx) {
+        RentalTotals totals = rentalOf(ctx).endRental();
+        ctx.json(totals);
+    }
+
+    /** Contract 4 for a rental: the same body and answer as for a sale; after APPROVED the items are Rented. */
+    void makePayment(Context ctx) {
+        RentalHandler h = rentalOf(ctx);
+        JsonNode body = ApiJson.body(ctx);
+        ctx.json(PaymentAnswer.of(h.makePayment(ApiJson.money(body, "amount"),
+                PaymentAnswer.tender(ApiJson.text(body, "tenderType")))));
+    }
+
+    /** Cancels the rental (FR-36): 204, the holds are removed and the item status does not change; 409 when paid. */
+    void cancelRental(Context ctx) {
+        rentalOf(ctx).cancelRental();
+        ctx.status(204);
     }
 
     /** The handler, when the rental of the path is the rental in progress; otherwise 404. */
