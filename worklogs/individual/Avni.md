@@ -149,3 +149,15 @@
   - A new customer of UC3 and the saved rental are not stored yet: `saveCompleted` needs the SQLite repositories.
   - `Item.markRented()` is not in the design class diagram; it has to be added to the design.
 - **Next:** Check UC3 with the SQLite repositories when Borja pushes them, write the alternative flows of UC3 (extensions) and their tests, and prepare the final presentation.
+
+## W14
+- **What I did:**
+  - Wrote `RentalController` with the 8 routes of UC3 (system_interfaces.md §3.4): `POST /api/rentals`, `PUT` and `POST .../customer`, `POST .../lines`, `PUT .../lines/{lineNumber}/period`, `POST .../end`, `POST .../payment` and `DELETE /api/rentals/{rentalID}`, with the answers 404 (unknown rental, customer or serial number), 409 (overdue customer, item not available, rental not ended) and 400 (other period). Added `RentalHandler.currentRental()` and one rental at a time inside an open session. Tests TC-API-20 to TC-API-24 with the real handler and SQLite.
+  - Wrote the integration tests of UC3 with the real SQLite repositories (`RentalWithSqliteTest`, TC-UC3-INT-01 to TC-UC3-INT-06): what a rental saves (transaction, line, payment, customer, Accounting record, record for the store database), refused and cancelled rentals, overdue customer, store database down (local hold), Tax Calculator down (default rate and tax to correct) and the saved rental read back as an open rental.
+  - Reviewed the UC3 tests as asked by Alfonso: removed 11 tests that only checked a getter or repeated another test, and the database checks of the controller test that the integration test already covers.
+  - Gave every UC3 unit test its case number (TC-UC3-01 to TC-UC3-49) and wrote the test plan v0.1.5 to v0.1.8: UC3 unit, API and integration cases (section 5.5), the acceptance test cases AC-01 to AC-05 of SRS §4.1 with our test data and stubs (section 5.6) and the traceability of UC3 (section 6.6).
+- **Hours:** 6 h
+- **Problems:**
+  - The test data has no `default_tax_rate` setting, so the default tax rate cannot be read when the Tax Calculator is down; my integration test adds it itself (told Borja).
+  - The card and check payment of a rental (FR-64, FR-65, FR-67) have no rental test case yet; they use the payment methods of UC1, which are tested there.
+- **Next:** Run the acceptance test cases AC-01 to AC-05 and write their results in the test report (W15), and prepare the release and the investment pitch (W16).
