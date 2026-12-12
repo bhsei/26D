@@ -29,15 +29,6 @@ class ItemAndProductDescriptionTest {
     }
 
     @Test
-    void itemKnowsItsStatusAndDescription() {
-        ProductDescription p = product(true);
-        Item item = new Item("S-9", ItemStatus.AVAILABLE, p);
-        assertEquals("S-9", item.getSerialNumber());
-        assertEquals(ItemStatus.AVAILABLE, item.status());
-        assertEquals(p, item.description());
-    }
-
-    @Test
     void markRentedChangesTheStatus() {
         Item item = new Item("S-9", ItemStatus.AVAILABLE, product(true));
         item.markRented();

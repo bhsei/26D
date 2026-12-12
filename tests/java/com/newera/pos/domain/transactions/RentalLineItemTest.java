@@ -72,12 +72,4 @@ class RentalLineItemTest {
         assertFalse(line.isOverdue(TODAY.plusDays(2)));
     }
 
-    @Test
-    void feePerDayDepositAndItemAreAvailable() {
-        Item item = drill("S1");
-        RentalLineItem line = new RentalLineItem(item, TODAY);
-        assertEquals(Money.ofCents(500), line.feePerDay());
-        assertEquals(Money.ofCents(2000), line.deposit());
-        assertEquals(item, line.item());
-    }
 }

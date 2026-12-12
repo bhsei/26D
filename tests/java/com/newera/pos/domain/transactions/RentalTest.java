@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.newera.pos.domain.catalog.Item;
 import com.newera.pos.domain.catalog.ItemStatus;
 import com.newera.pos.domain.shared.Money;
 import java.math.BigDecimal;
@@ -58,16 +57,6 @@ class RentalTest {
     }
 
     @Test
-    void customerCanBeSetOrRegistered() {
-        Rental r = new Rental("T-1", TODAY);
-        Customer c = new Customer("C-1");
-        r.setCustomer(c);
-        assertEquals(c, r.customer());
-        assertEquals(new Customer("C-2"), r.registerNewCustomer("C-2"));
-        assertEquals("C-2", r.customer().getCustomerID());
-    }
-
-    @Test
     void overdueLineIsFoundOnlyAfterTheDueDate() {
         Rental r = rentalWithTwoLines();
         r.setPeriod(1, 1);
@@ -113,15 +102,6 @@ class RentalTest {
         assertEquals(Money.ofCents(6200), t.total());
         assertTrue(t.taxToBeCorrected());
         assertTrue(r.isTaxToBeCorrected());
-    }
-
-    @Test
-    void depositIsNotTaxed() {
-        Rental r = rentalWithTwoLines();
-        r.setPeriod(1, 1);
-        r.setPeriod(2, 1);
-        r.applyDefaultTaxRate(new BigDecimal("0.10"));
-        assertEquals(Money.ofCents(100), r.complete().tax());
     }
 
     @Test

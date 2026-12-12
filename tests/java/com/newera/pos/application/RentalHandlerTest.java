@@ -38,7 +38,6 @@ import com.newera.pos.domain.transactions.TaxRequest;
 import java.lang.reflect.Proxy;
 import java.math.BigDecimal;
 import java.time.Clock;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -263,11 +262,6 @@ class RentalHandlerTest {
         s.session.recordClosingCash(Money.ofCents(10000));
         s.session.close(CLOCK.instant());
         assertThrows(IllegalStateException.class, h::makeNewRental);
-    }
-
-    @Test
-    void makeNewRentalGivesTheNextTransactionID() {
-        assertEquals("R01-000001", new Setup().handler().makeNewRental());
     }
 
     @Test

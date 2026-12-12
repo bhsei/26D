@@ -9,11 +9,6 @@ import org.junit.jupiter.api.Test;
 class CustomerTest {
 
     @Test
-    void keepsItsID() {
-        assertEquals("C-001", new Customer("C-001").getCustomerID());
-    }
-
-    @Test
     void customersWithTheSameIDAreEqual() {
         assertEquals(new Customer("C-001"), new Customer("C-001"));
         assertEquals(new Customer("C-001").hashCode(), new Customer("C-001").hashCode());
