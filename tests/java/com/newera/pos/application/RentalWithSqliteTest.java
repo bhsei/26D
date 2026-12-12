@@ -24,6 +24,8 @@ import com.newera.pos.technical.storage.SqliteSettingsRepository;
 import com.newera.pos.technical.storage.SqliteTransactionRepository;
 import java.lang.reflect.Proxy;
 import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
@@ -147,5 +149,22 @@ class RentalWithSqliteTest {
         assertEquals(List.of("KY-0002"), removedHolds);
         assertEquals(0, register.count("SELECT count(*) FROM local_hold WHERE serial_number = 'KY-0002'"));
         assertFalse(rental.currentRental().isPresent());
+    }
+
+    // TC-UC3-INT-03: BR-12 with the rentals saved in the local database: the customer R01-C000001 can rent on 4 Dec 2026,
+    // but not on 16 Dec 2026, when the kayak KY-0001 of the test data (due 6 Dec) is overdue
+    @Test
+    void aCustomerWithAnOverdueRentalCannotRent() {
+        RentalHandler onTime = register.rentalHandler();
+        onTime.makeNewRental();
+        assertEquals(CustomerResult.Status.FOUND, onTime.enterCustomerID("R01-C000001").status());
+        onTime.cancelRental();
+
+        RentalHandler late = handler(Clock.fixed(Instant.parse("2026-12-16T10:00:00Z"), ZoneOffset.UTC), new TaxCalculatorStub());
+        late.makeNewRental();
+        CustomerResult overdue = late.enterCustomerID("R01-C000001");
+        assertEquals(CustomerResult.Status.OVERDUE, overdue.status());
+        assertEquals("R01-C000001", overdue.customer().getCustomerID());
+        assertEquals(CustomerResult.Status.NOT_FOUND, late.enterCustomerID("R01-C999999").status());
     }
 }
