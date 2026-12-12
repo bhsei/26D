@@ -12,6 +12,7 @@ Team D · Software Engineering · BUAA · Increment 3 (Implementation and test)
 | 0.1.5 | 2026-12-12 | Avni | Unit test cases of UC3 (section 5.5.1) |
 | 0.1.6 | 2026-12-12 | Avni | System API and SQLite integration test cases of UC3 (sections 5.5.2 and 5.5.3) |
 | 0.1.7 | 2026-12-12 | Avni | Acceptance test cases AC-01 to AC-05 of SRS §4.1 with the test data and the stubs (section 5.6) |
+| 0.1.8 | 2026-12-12 | Avni | Traceability of UC3 (section 6.6) |
 
 > **Status: v0.1 (W13).** This is the first version of the plan. The list of test cases per requirement (section 6.2) is completed in v0.2 (W14); the results go into the test report (W15).
 
@@ -734,6 +735,37 @@ Every FR of UC2 (FR-20 to FR-29) has at least one case. FR-26 (card refund) and 
 | FR-28 | TC-UC2-36 |
 | FR-29 | TC-UC2-36, TC-UC2-37 |
 | FR-77 (pending refunds) | TC-UC2-33; TC-UC2-43, TC-UC2-44 (W14) |
+
+### 6.6 Traceability of UC3 (Avni)
+
+Every FR of UC3 (FR-30 to FR-39) has at least one case. Of the card and check payment of a rental (FR-64 to FR-67), only the declined card and the card without an answer are covered (FR-66); an approved card (FR-64), the check (FR-65) and a card that cannot be read (FR-67) use the same payment methods as UC1 (TC-UC1-11, TC-UC1-12), but have no case of their own for a rental yet.
+
+| Requirement | Test cases |
+|---|---|
+| FR-30 | TC-UC3-15, TC-UC3-29, TC-UC3-48, TC-API-20, TC-API-23 |
+| FR-31 | TC-UC3-05, TC-UC3-10, TC-UC3-17, TC-UC3-18, TC-UC3-31, TC-UC3-32, TC-UC3-33, TC-UC3-34, TC-UC3-35, TC-UC3-36, TC-UC3-48, TC-API-21, TC-API-23, TC-UC3-INT-02, TC-UC3-INT-03 |
+| FR-32 | TC-UC3-06, TC-UC3-19, TC-UC3-20, TC-UC3-37, TC-UC3-39, TC-UC3-48, TC-API-22, TC-API-23 |
+| FR-33 | TC-UC3-37, TC-UC3-38, TC-UC3-40, TC-UC3-41, TC-UC3-48, TC-API-22, TC-API-23, TC-UC3-INT-02, TC-UC3-INT-04 |
+| FR-34 | TC-UC3-01, TC-UC3-04, TC-UC3-43, TC-UC3-48, TC-API-22, TC-API-23 |
+| FR-35 | TC-UC3-12, TC-UC3-45, TC-UC3-48, TC-API-23, TC-API-24, TC-UC3-INT-05 |
+| FR-36 | TC-UC3-26, TC-UC3-49, TC-API-24, TC-UC3-INT-02 |
+| FR-37 | TC-UC3-22, TC-UC3-23, TC-API-23, TC-UC3-INT-01 |
+| FR-38 | TC-UC3-16, TC-UC3-21, TC-UC3-22, TC-UC3-INT-01, TC-UC3-INT-06 |
+| FR-39 | TC-UC3-22 |
+| FR-64 | No case yet (see below) |
+| FR-65 | No case yet (see below) |
+| FR-66 | TC-UC3-24, TC-UC3-25 |
+| FR-67 | No case yet (see below) |
+| BR-10 | TC-UC3-11, TC-UC3-12, TC-UC3-13, TC-UC3-45, TC-API-23, TC-UC3-INT-05 |
+| BR-11 | TC-UC3-16, TC-UC3-21, TC-UC3-40, TC-API-22, TC-UC3-INT-06 |
+| BR-12 | TC-UC3-05, TC-UC3-10, TC-UC3-34, TC-UC3-35, TC-API-21, TC-UC3-INT-03, TC-UC3-INT-06 |
+| BR-15 | TC-UC3-02, TC-UC3-03, TC-UC3-09, TC-UC3-44, TC-API-22 |
+| BR-18 | TC-UC3-23, TC-API-24 |
+| IR-04 | TC-UC3-11 |
+| IR-05 | TC-UC3-13, TC-UC3-46, TC-UC3-INT-05 |
+| IR-15 | TC-UC3-25, TC-UC3-26 |
+| DR-07 | TC-UC3-07, TC-UC3-INT-01 |
+| DR-18 | TC-UC3-18, TC-UC3-36, TC-API-21, TC-UC3-INT-01 |
 
 ## 7. Test data
 
