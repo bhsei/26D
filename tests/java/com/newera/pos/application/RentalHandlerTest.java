@@ -239,6 +239,15 @@ class RentalHandlerTest {
     }
 
     @Test
+    void currentRentalIsTheRentalInProgress() {
+        Setup s = new Setup();
+        RentalHandler h = endedRental(s);
+        assertEquals("R01-000001", h.currentRental().orElseThrow().transactionID());
+        h.makePayment(Money.ofCents(4000), TenderType.CASH);
+        assertTrue(h.currentRental().isEmpty());
+    }
+
+    @Test
     void makeNewRentalGivesTheNextTransactionID() {
         assertEquals("R01-000001", new Setup().handler().makeNewRental());
     }

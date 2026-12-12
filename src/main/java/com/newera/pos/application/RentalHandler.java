@@ -66,6 +66,11 @@ public class RentalHandler {
         this.clock = clock;
     }
 
+    /** The rental in progress, if there is one (for the controller and the tests). */
+    public Optional<Rental> currentRental() {
+        return Optional.ofNullable(rental);
+    }
+
     /** Contract 10: a new rental of this session; nothing is saved before the payment. */
     public String makeNewRental() {
         String id = transactions.nextTransactionID();
