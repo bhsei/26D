@@ -248,6 +248,24 @@ class RentalHandlerTest {
     }
 
     @Test
+    void onlyOneRentalAtATime() {
+        RentalHandler h = new Setup().handler();
+        h.makeNewRental();
+        assertThrows(IllegalStateException.class, h::makeNewRental);
+        h.cancelRental();
+        assertEquals("R01-000001", h.makeNewRental());
+    }
+
+    @Test
+    void noRentalOutsideAnOpenSession() {
+        Setup s = new Setup();
+        RentalHandler h = s.handler();
+        s.session.recordClosingCash(Money.ofCents(10000));
+        s.session.close(CLOCK.instant());
+        assertThrows(IllegalStateException.class, h::makeNewRental);
+    }
+
+    @Test
     void makeNewRentalGivesTheNextTransactionID() {
         assertEquals("R01-000001", new Setup().handler().makeNewRental());
     }

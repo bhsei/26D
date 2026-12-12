@@ -73,6 +73,12 @@ public class RentalHandler {
 
     /** Contract 10: a new rental of this session; nothing is saved before the payment. */
     public String makeNewRental() {
+        if (!session.isOpen()) {
+            throw new IllegalStateException("a rental can only be made inside an open cashier session");
+        }
+        if (rental != null) {
+            throw new IllegalStateException("the rental " + rental.transactionID() + " is still open");
+        }
         String id = transactions.nextTransactionID();
         rental = session.createRental(id, clock.instant());
         return id;
