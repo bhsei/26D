@@ -17,13 +17,16 @@ import com.newera.pos.domain.store.Employee;
 import com.newera.pos.domain.store.EmployeeRole;
 import com.newera.pos.domain.transactions.RentalTotals;
 import com.newera.pos.technical.devices.ReceiptPrinterDriver;
+import com.newera.pos.technical.external.TaxCalculatorAdapter;
 import com.newera.pos.technical.external.stub.TaxCalculatorStub;
+import com.newera.pos.technical.logging.EventLog;
 import com.newera.pos.technical.storage.SqliteDatabase;
 import com.newera.pos.technical.storage.SqliteItemRepository;
 import com.newera.pos.technical.storage.SqliteSettingsRepository;
 import com.newera.pos.technical.storage.SqliteTransactionRepository;
 import java.lang.reflect.Proxy;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -190,5 +193,30 @@ class RentalWithSqliteTest {
         assertEquals("RENTED", register.text("SELECT status FROM item WHERE serial_number = 'KY-0002'"));
         assertEquals(id, register.text("SELECT transaction_id FROM local_hold WHERE serial_number = 'KY-0002'"));
         assertEquals(1, register.count("SELECT count(*) FROM store_sync_list WHERE record_id = ? AND sent_at IS NULL", id));
+    }
+
+    // TC-UC3-INT-05: the Tax Calculator does not answer (IR-05): the rental uses the default tax rate of the settings and is
+    // saved with tax_to_correct, so the tax can be corrected later; the deposit is not taxed (BR-10)
+    @Test
+    void whenTheTaxCalculatorIsDownTheDefaultRateIsUsedAndMarked() {
+        db.inTransaction(c -> SqliteDatabase.update(c,
+                "INSERT INTO settings (setting_key, setting_value, updated_at) VALUES ('default_tax_rate', '0.0825', ?)",
+                "2026-12-04T07:00:00Z"));
+        TaxCalculatorStub offline = new TaxCalculatorStub();
+        offline.setOffline(true);
+        RentalHandler rental = handler(RegisterFixture.CLOCK,
+                new TaxCalculatorAdapter(offline, new EventLog(), Duration.ofMillis(500)));
+        String id = rental.makeNewRental();
+        rental.registerCustomer();
+        RentalLineResult line = rental.enterRentalItem("KY-0002");
+        rental.selectRentalPeriod(line.lineNumber(), 3);
+        RentalTotals totals = rental.endRental();
+        assertTrue(totals.taxToBeCorrected());
+        assertEquals(Money.ofCents(619), totals.tax());               // 8.25 % of 75.00
+        assertEquals(Money.ofCents(18119), totals.total());
+        assertEquals(PaymentOutcome.Status.APPROVED, rental.makePayment(Money.ofCents(20000), TenderType.CASH).status());
+
+        assertEquals(1, register.count("SELECT tax_to_correct FROM pos_transaction WHERE transaction_id = ?", id));
+        assertEquals(619, register.count("SELECT tax_cents FROM pos_transaction WHERE transaction_id = ?", id));
     }
 }
