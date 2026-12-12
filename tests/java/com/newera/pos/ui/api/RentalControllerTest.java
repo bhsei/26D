@@ -149,12 +149,12 @@ class RentalControllerTest {
         assertEquals("100.00", period.text("deposit"));
     }
 
-    // TC-API-23: UC3 main success scenario through the system API: new customer, kayak for 3 days, end, cash payment;
-    // the kayak is Rented and the new customer is saved with the rental
+    // TC-API-23: UC3 main success scenario through the system API: new customer, kayak for 3 days, end, cash payment
+    // (what is saved in the database is checked by TC-UC3-INT-01)
     @Test
     void rentalWithCash() {
         String rental = newRental();
-        String customerID = server.send("POST", rental + "/customer", null).text("customerID");
+        server.send("POST", rental + "/customer", null);
         server.send("POST", rental + "/lines", "{\"serialNumber\": \"KY-0002\"}");
         server.send("PUT", rental + "/lines/1/period", "{\"days\": 3}");
         ApiTestServer.Answer totals = server.send("POST", rental + "/end", null);
@@ -176,8 +176,6 @@ class RentalControllerTest {
         assertEquals("18.81", paid.text("changeDue"));
         assertFalse(paid.text("receiptNumber").isBlank());
 
-        assertEquals(ItemStatus.RENTED, new SqliteItemRepository(db).findItem("KY-0002").orElseThrow().status());
-        assertTrue(new SqliteTransactionRepository(db, "R01").findCustomer(customerID).isPresent());
         assertEquals(404, server.send("POST", rental + "/end", null).status());   // not in progress any more
     }
 
