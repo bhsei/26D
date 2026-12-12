@@ -1,0 +1,116 @@
+package com.newera.pos.ui.api;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.newera.pos.application.CashPaymentMethod;
+import com.newera.pos.application.PaymentMethods;
+import com.newera.pos.application.RentalHandler;
+import com.newera.pos.application.interfaces.CustomerResult;
+import com.newera.pos.application.interfaces.DrawerStatus;
+import com.newera.pos.application.interfaces.HoldResult;
+import com.newera.pos.application.interfaces.RentalsResult;
+import com.newera.pos.application.interfaces.StoreDatabaseSync;
+import com.newera.pos.domain.shared.Money;
+import com.newera.pos.domain.store.CashierSession;
+import com.newera.pos.domain.store.Employee;
+import com.newera.pos.domain.store.EmployeeRole;
+import com.newera.pos.technical.devices.ReceiptPrinterDriver;
+import com.newera.pos.technical.external.stub.TaxCalculatorStub;
+import com.newera.pos.technical.storage.SqliteDatabase;
+import com.newera.pos.technical.storage.SqliteItemRepository;
+import com.newera.pos.technical.storage.SqliteSettingsRepository;
+import com.newera.pos.technical.storage.SqliteTransactionRepository;
+import java.lang.reflect.Proxy;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Tests of the routes of RentalController (system_interfaces.md §3.4) with the real RentalHandler and the local
+ * database with the test data: the kayaks KY-0001 (rented, due 6 Dec 2026, to R01-C000001) and KY-0002 (available),
+ * fee 25.00 per day, deposit 100.00. The store database is a fake that holds every item (DC-01).
+ */
+class RentalControllerTest {
+
+    /** 16 Dec 2026: the rental of R01-C000001 (KY-0001, due 6 Dec) is overdue. */
+    static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-16T10:00:00Z"), ZoneOffset.UTC);
+
+    SqliteDatabase db;
+    ApiTestServer server;
+    final List<String> removedHolds = new ArrayList<>();
+
+    @BeforeEach
+    void setUp() {
+        db = SqliteDatabase.inMemory();
+        db.createSchema();
+        db.runScript("/db/test_data_local.sql");
+        CashierSession session = new CashierSession("R01-S0001", new Employee("E-100", "Test Cashier",
+                EmployeeRole.CASHIER, true), CLOCK.instant(), Money.ofCents(20000));
+        PaymentMethods methods = new PaymentMethods(List.of(new CashPaymentMethod(
+                (reason, employeeID) -> DrawerStatus.OPENED, () -> "E-100", CLOCK)));
+        RentalHandler handler = new RentalHandler(session, new SqliteTransactionRepository(db, "R01"),
+                new SqliteItemRepository(db), storeSync(), new TaxCalculatorStub(), new SqliteSettingsRepository(db),
+                methods, new ReceiptPrinterDriver(), CLOCK);
+        server = new ApiTestServer(app -> new RentalController(() -> handler).addRoutes(app));
+    }
+
+    /** The store database holds every item for this register and knows no other customer or rental. */
+    StoreDatabaseSync storeSync() {
+        return (StoreDatabaseSync) Proxy.newProxyInstance(StoreDatabaseSync.class.getClassLoader(),
+                new Class<?>[] {StoreDatabaseSync.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "putHold" -> HoldResult.HELD;
+                    case "removeHold" -> {
+                        removedHolds.add((String) args[0]);
+                        yield null;
+                    }
+                    case "findCustomer" -> CustomerResult.notFound();
+                    case "findOpenRentalsOfCustomer" -> RentalsResult.found(List.of());
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+    }
+
+    @AfterEach
+    void tearDown() {
+        server.close();
+        db.close();
+    }
+
+    String newRental() {
+        ApiTestServer.Answer created = server.send("POST", "/api/rentals", null);
+        assertEquals(201, created.status());
+        return "/api/rentals/" + created.text("rentalID");
+    }
+
+    // TC-API-20: a new rental (201), one rental at a time (409), unknown rental in the path (404)
+    @Test
+    void newRental_oneAtATime() {
+        String rental = newRental();
+        assertTrue(rental.startsWith("/api/rentals/R01-"));
+        assertEquals(409, server.send("POST", "/api/rentals", null).status());
+        ApiTestServer.Answer unknown = server.send("POST", "/api/rentals/R01-999999/customer", null);
+        assertEquals(404, unknown.status());
+        assertEquals("RENTAL_NOT_FOUND", unknown.text("error"));
+    }
+
+    // TC-API-21: UC3 step 4: unknown customer (404, 4a), overdue customer (409, BR-12), new customer (201, 4a.3)
+    @Test
+    void customer() {
+        String rental = newRental();
+        ApiTestServer.Answer unknown = server.send("PUT", rental + "/customer", "{\"customerID\": \"R01-C999999\"}");
+        assertEquals(404, unknown.status());
+        assertEquals("UNKNOWN_CUSTOMER", unknown.text("error"));
+        ApiTestServer.Answer overdue = server.send("PUT", rental + "/customer", "{\"customerID\": \"R01-C000001\"}");
+        assertEquals(409, overdue.status());
+        assertEquals("OVERDUE_RENTAL", overdue.text("error"));
+        assertEquals(400, server.send("PUT", rental + "/customer", "{}").status());
+        ApiTestServer.Answer created = server.send("POST", rental + "/customer", null);
+        assertEquals(201, created.status());
+        assertTrue(created.text("customerID").startsWith("R01-C"));
+    }
+}
