@@ -1,0 +1,128 @@
+package com.newera.pos.application;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.newera.pos.application.interfaces.CustomerResult;
+import com.newera.pos.application.interfaces.DrawerStatus;
+import com.newera.pos.application.interfaces.HoldResult;
+import com.newera.pos.application.interfaces.RentalsResult;
+import com.newera.pos.application.interfaces.StoreDatabaseSync;
+import com.newera.pos.application.interfaces.TaxCalculator;
+import com.newera.pos.domain.payments.TenderType;
+import com.newera.pos.domain.shared.Money;
+import com.newera.pos.domain.store.CashierSession;
+import com.newera.pos.domain.store.Employee;
+import com.newera.pos.domain.store.EmployeeRole;
+import com.newera.pos.domain.transactions.RentalTotals;
+import com.newera.pos.technical.devices.ReceiptPrinterDriver;
+import com.newera.pos.technical.external.stub.TaxCalculatorStub;
+import com.newera.pos.technical.storage.SqliteDatabase;
+import com.newera.pos.technical.storage.SqliteItemRepository;
+import com.newera.pos.technical.storage.SqliteSettingsRepository;
+import com.newera.pos.technical.storage.SqliteTransactionRepository;
+import java.lang.reflect.Proxy;
+import java.time.Clock;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Integration tests of UC3 Process Rental: the real RentalHandler with the real SQLite repositories, the real cash payment
+ * method and the test data of register R01 (the kayak KY-0001 rented to R01-C000001 until 6 Dec 2026, the kayak KY-0002
+ * available, fee 25.00 per day, deposit 100.00). Each test checks what UC3 saved in the local database, which the unit tests
+ * of RentalHandler with fakes cannot show. The store database is a fake that can be down (DC-01).
+ */
+class RentalWithSqliteTest {
+
+    SqliteDatabase db;
+    RegisterFixture register;
+    boolean storeDown;
+    final List<String> removedHolds = new ArrayList<>();
+
+    @BeforeEach
+    void setUp() {
+        db = SqliteDatabase.inMemory();
+        db.createSchema();
+        db.runScript("/db/test_data_local.sql");
+        register = new RegisterFixture(db, storeDatabase());
+    }
+
+    @AfterEach
+    void tearDown() {
+        db.close();
+    }
+
+    /** The store database knows no other customer or rental and holds every item; when it is down it answers NOT_AVAILABLE. */
+    private StoreDatabaseSync storeDatabase() {
+        return (StoreDatabaseSync) Proxy.newProxyInstance(StoreDatabaseSync.class.getClassLoader(),
+                new Class<?>[] {StoreDatabaseSync.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "putHold" -> storeDown ? HoldResult.NOT_AVAILABLE : HoldResult.HELD;
+                    case "removeHold" -> {
+                        removedHolds.add((String) args[0]);
+                        yield null;
+                    }
+                    case "findCustomer" -> storeDown ? CustomerResult.notAvailable() : CustomerResult.notFound();
+                    case "findOpenRentalsOfCustomer" -> storeDown ? RentalsResult.notAvailable() : RentalsResult.found(List.of());
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+    }
+
+    /** A rental handler of the same register with another clock or another Tax Calculator. */
+    private RentalHandler handler(Clock clock, TaxCalculator tax) {
+        CashierSession session = new CashierSession("R01-S0001", new Employee("E-100", "Test Cashier",
+                EmployeeRole.CASHIER, true), clock.instant(), Money.ofCents(20000));
+        PaymentMethods methods = new PaymentMethods(List.of(new CashPaymentMethod(
+                (reason, employeeID) -> DrawerStatus.OPENED, () -> "E-100", clock)));
+        return new RentalHandler(session, new SqliteTransactionRepository(db, "R01"), new SqliteItemRepository(db),
+                storeDatabase(), tax, new SqliteSettingsRepository(db), methods, new ReceiptPrinterDriver(), clock);
+    }
+
+    // TC-UC3-INT-01: UC3 main success scenario on 4 Dec 2026: a new customer rents the kayak KY-0002 for 3 days and pays
+    // 200.00 in cash; the rental, its line, the payment, the customer, the Accounting record and the record for the store
+    // database are saved together, and the kayak is Rented
+    @Test
+    void aNewCustomerRentsTheKayakForThreeDaysWithCash() {
+        RentalHandler rental = register.rentalHandler();
+        String id = rental.makeNewRental();
+        assertEquals("R01-000003", id);
+        String customerID = rental.registerCustomer();
+        assertEquals("R01-C000002", customerID);
+        RentalLineResult line = rental.enterRentalItem("KY-0002");
+        assertEquals(RentalLineResult.Status.ADDED, line.status());
+        assertEquals(RentalLineResult.Status.PERIOD_SET, rental.selectRentalPeriod(line.lineNumber(), 3).status());
+        RentalTotals totals = rental.endRental();
+        assertEquals(Money.ofCents(18119), totals.total());           // 75.00 + 6.19 tax + 100.00 deposit
+        PaymentOutcome paid = rental.makePayment(Money.ofCents(20000), TenderType.CASH);
+        assertEquals(PaymentOutcome.Status.APPROVED, paid.status());
+        assertEquals(Money.ofCents(1881), paid.changeDue());
+        assertEquals(id, paid.receiptNumber());
+
+        assertEquals("RENTAL", register.text("SELECT type FROM pos_transaction WHERE transaction_id = ?", id));
+        assertEquals(customerID, register.text("SELECT customer_id FROM pos_transaction WHERE transaction_id = ?", id));
+        assertEquals(7500, register.count("SELECT subtotal_cents FROM pos_transaction WHERE transaction_id = ?", id));
+        assertEquals(619, register.count("SELECT tax_cents FROM pos_transaction WHERE transaction_id = ?", id));
+        assertEquals(18119, register.count("SELECT total_cents FROM pos_transaction WHERE transaction_id = ?", id));
+        assertEquals(0, register.count("SELECT tax_to_correct FROM pos_transaction WHERE transaction_id = ?", id));
+
+        assertEquals(3, register.count("SELECT rental_period_days FROM rental_line WHERE transaction_id = ?", id));
+        assertEquals(7500, register.count("SELECT rental_fee_cents FROM rental_line WHERE transaction_id = ?", id));
+        assertEquals(10000, register.count("SELECT deposit_cents FROM rental_line WHERE transaction_id = ?", id));
+        assertEquals("2026-12-07", register.text("SELECT due_date FROM rental_line WHERE transaction_id = ?", id));
+        assertEquals("KY-0002", register.text("SELECT serial_number FROM rental_line WHERE transaction_id = ?", id));
+
+        assertEquals("CASH", register.text("SELECT tender FROM payment WHERE transaction_id = ?", id));
+        assertEquals(18119, register.count("SELECT amount_cents FROM payment WHERE transaction_id = ?", id));
+        assertEquals(20000, register.count("SELECT cash_tendered_cents FROM payment WHERE transaction_id = ?", id));
+        assertEquals(1881, register.count("SELECT change_due_cents FROM payment WHERE transaction_id = ?", id));
+
+        assertEquals(1, register.count("SELECT count(*) FROM customer WHERE customer_id = ?", customerID));
+        assertEquals("RENTED", register.text("SELECT status FROM item WHERE serial_number = 'KY-0002'"));
+        assertEquals(1, register.count("SELECT count(*) FROM accounting_queue WHERE transaction_id = ?", id));
+        assertEquals(1, register.count("SELECT count(*) FROM store_sync_list WHERE record_id = ? AND sent_at IS NULL", id));
+        assertTrue(rental.currentRental().isEmpty());
+    }
+}
