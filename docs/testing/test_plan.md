@@ -11,6 +11,7 @@ Team D · Software Engineering · BUAA · Increment 3 (Implementation and test)
 | 0.1.4 | 2026-12-08 | Alfonso | Unit test cases of UC5 (section 5.4) |
 | 0.1.5 | 2026-12-12 | Avni | Unit test cases of UC3 (section 5.5.1) |
 | 0.1.6 | 2026-12-12 | Avni | System API and SQLite integration test cases of UC3 (sections 5.5.2 and 5.5.3) |
+| 0.1.7 | 2026-12-12 | Avni | Acceptance test cases AC-01 to AC-05 of SRS §4.1 with the test data and the stubs (section 5.6) |
 
 > **Status: v0.1 (W13).** This is the first version of the plan. The list of test cases per requirement (section 6.2) is completed in v0.2 (W14); the results go into the test report (W15).
 
@@ -517,6 +518,88 @@ The real `RentalHandler`, the real SQLite repositories, the real cash payment me
 | TC-UC3-INT-04 | Store database down: the customer of the local copy can rent, KY-0002 is held in `local_hold` for the rental, the rental is saved and waits in `store_sync_list` | AD-05, DC-05, FR-33 | Pass |
 | TC-UC3-INT-05 | Tax Calculator down (adapter with the stub offline): the default tax rate of the settings is used on the fee and the rental is saved with `tax_to_correct` | FR-35, IR-05, BR-10 | Pass |
 | TC-UC3-INT-06 | The saved rental is read back as an open rental of its customer and of its kayak, with due date, fee and deposit; the kayak cannot be rented again and the customer can rent again | FR-38, BR-11, BR-12 | Pass |
+
+### 5.6 Acceptance test cases of SRS §4.1 (AC-01 to AC-05)
+
+Owner: Avni. The acceptance criteria AC-01 to AC-05 of SRS §4.1 (UC1) are written below as test cases in the template of section 5. The SRS examples use items 1001 and 1002 and a tax of 10 %; the cases use the test data and the stubs of the project instead, so the expected amounts are different but the criteria are the same. They are run on the whole POS (screens or system API, real handlers, SQLite, stubs). The behaviour of a stub is set as written in the case (card reader `CardReaderDriver.presentCard`, `PaymentServiceStub.setDelay`). The column *Covered today by* lists the automated cases that already check part of the criterion; the acceptance run is planned for W15 and its result goes into the test report.
+
+| ID | Case | UC1 flow | Covered today by |
+|---|---|---|---|
+| AC-01 | Normal sale, credit card approved | Main scenario | TC-UC1-15, TC-UC1-16, TC-API-01 |
+| AC-02 | Invalid item identifier | Ext. 4a | TC-UC1-17, TC-API-02 |
+| AC-03 | Cash payment with change | Ext. 9a | TC-UC1-10, TC-UC1-20, TC-API-01 |
+| AC-04 | Credit card declined | Ext. 9b2a | TC-UC1-13 |
+| AC-05 | Payment Service not available | Ext. 9b2b | TC-UC1-14, TC-UC1-21 |
+
+#### AC-01 – Normal sale, credit card approved
+
+| Field | Content |
+|---|---|
+| ID | AC-01 |
+| Title | A sale of two items paid by credit card and approved |
+| Requirements | FR-01, FR-02, FR-04, FR-08, FR-10, FR-13 to FR-16, BR-01, BR-13, BR-14 |
+| Level | Acceptance |
+| Preconditions | POS started with the wiring of `PosApplication` and the stubs (DC-01); cashier session `R01-S0001` open (UC4); local test data: `P-1001` Tent 2 persons 89.99 (stock 4), `P-1002` Camping stove 34.50 (stock 10); Tax Calculator stub 8.25 % per line; the card reader presents the demo card (`tok-demo-4242`), the Payment Service stub approves it |
+| Steps | 1. New sale. 2. Enter `P-1001`, quantity 1. 3. Enter `P-1002`, quantity 2. 4. End the sale. 5. Pay by credit card 172.10 |
+| Expected result | After step 2 the line shows Tent 2 persons 89.99 and subtotal 89.99; after step 3 Camping stove 2 x 34.50 = 69.00 and subtotal 158.99. After step 4: tax 13.11 (7.42 + 5.69), total 172.10. After step 5: APPROVED with authorization code and last 4 digits 4242; the sale is saved with its lines, tax, total, tender, authorization code and cashier; stock of `P-1001` is 3 and of `P-1002` is 8; the receipt is printed with only the last 4 digits; an Accounting record is queued |
+| Data | Amounts 89.99, 69.00, 158.99, 13.11, 172.10; card token `tok-demo-4242` |
+| Status | Not run (W15) |
+
+#### AC-02 – Invalid item identifier
+
+| Field | Content |
+|---|---|
+| ID | AC-02 |
+| Title | An item identifier that is not in the catalog is rejected and the sale goes on |
+| Requirements | FR-03 |
+| Level | Acceptance |
+| Preconditions | POS started with the wiring of `PosApplication` and the stubs (DC-01); cashier session `R01-S0001` open (UC4); local test data: `P-1001` Tent 2 persons 89.99 (stock 4), `P-1002` Camping stove 34.50 (stock 10); Tax Calculator stub 8.25 % per line; a sale is open with `P-1001` (subtotal 89.99) |
+| Steps | 1. Enter item `P-9999`, quantity 1. 2. Enter `P-1002`, quantity 1 |
+| Expected result | Step 1: error *Unknown item P-9999* (404 `UNKNOWN_ITEM`), no line is added, the subtotal stays 89.99. Step 2: the line is added and the subtotal is 124.49; the sale can be ended and paid |
+| Data | `P-9999` (not in the catalog) |
+| Status | Not run (W15) |
+
+#### AC-03 – Cash payment with change
+
+| Field | Content |
+|---|---|
+| ID | AC-03 |
+| Title | Cash lower than the total is refused; then cash with change completes the sale |
+| Requirements | FR-09, BR-06 |
+| Level | Acceptance |
+| Preconditions | POS started with the wiring of `PosApplication` and the stubs (DC-01); cashier session `R01-S0001` open (UC4); local test data: `P-1001` Tent 2 persons 89.99 (stock 4), `P-1002` Camping stove 34.50 (stock 10); Tax Calculator stub 8.25 % per line; the sale of AC-01 is ended (total 172.10) |
+| Steps | 1. Pay cash 100.00. 2. Pay cash 200.00 |
+| Expected result | Step 1: refused (422 `WRONG_AMOUNT`), the sale is not completed and nothing is saved. Step 2: APPROVED, change due 27.90, the cash drawer opens; the cash payment is saved with the amount tendered and the change, the sale is completed and the receipt is printed |
+| Data | 100.00, 200.00, change 27.90 |
+| Status | Not run (W15) |
+
+#### AC-04 – Credit card declined
+
+| Field | Content |
+|---|---|
+| ID | AC-04 |
+| Title | A declined card keeps the sale open; cash completes it |
+| Requirements | FR-11, BR-05 |
+| Level | Acceptance |
+| Preconditions | POS started with the wiring of `PosApplication` and the stubs (DC-01); cashier session `R01-S0001` open (UC4); local test data: `P-1001` Tent 2 persons 89.99 (stock 4), `P-1002` Camping stove 34.50 (stock 10); Tax Calculator stub 8.25 % per line; the sale of AC-01 is ended (total 172.10); the card reader presents a card whose token starts with `DECLINE`, which the Payment Service stub declines |
+| Steps | 1. Pay by credit card 172.10. 2. Pay cash 200.00 |
+| Expected result | Step 1: DECLINED with the reason *insufficient funds*; the sale stays open: no sale saved, stock unchanged (`P-1001` 4, `P-1002` 10), no receipt, no Accounting record. Step 2: as AC-03 step 2 |
+| Data | Card token `DECLINE-0001` |
+| Status | Not run (W15) |
+
+#### AC-05 – Payment Service not available
+
+| Field | Content |
+|---|---|
+| ID | AC-05 |
+| Title | No answer of the Payment Service within 10 s: the sale stays open; retry or cash |
+| Requirements | FR-11, IR-02, IR-10, BR-05, NFR-19 |
+| Level | Acceptance |
+| Preconditions | POS started with the wiring of `PosApplication` and the stubs (DC-01); cashier session `R01-S0001` open (UC4); local test data: `P-1001` Tent 2 persons 89.99 (stock 4), `P-1002` Camping stove 34.50 (stock 10); Tax Calculator stub 8.25 % per line; the sale of AC-01 is ended (total 172.10); `PaymentServiceStub.setDelay` longer than the 10 s timeout of `PaymentServiceAdapter` |
+| Steps | 1. Pay by credit card 172.10. 2. Set the delay back to 0 and retry the card payment. 3. (Other run) After step 1, pay cash 200.00 instead |
+| Expected result | Step 1: after 10 s the answer is NOT_AVAILABLE and the cashier sees *Card payment not available*; the failed call is in the event log without card data or other personal data; no card payment is completed. Step 2: the retry uses the same transaction ID and is APPROVED once (no double charge). Step 3: the card authorization is voided first, then the cash payment completes the sale as in AC-03 |
+| Data | Delay 11 s |
+| Status | Not run (W15) |
 
 ## 6. Traceability
 
