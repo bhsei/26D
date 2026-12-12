@@ -167,4 +167,28 @@ class RentalWithSqliteTest {
         assertEquals("R01-C000001", overdue.customer().getCustomerID());
         assertEquals(CustomerResult.Status.NOT_FOUND, late.enterCustomerID("R01-C999999").status());
     }
+
+    // TC-UC3-INT-04: the store database is down (AD-05): the customer of the local copy can rent, the kayak is held in
+    // local_hold for this rental and the rental is saved; the hold stays until the return or the next start-up (contract 16)
+    @Test
+    void whenTheStoreDatabaseIsDownTheKayakIsHeldLocally() {
+        storeDown = true;
+        RentalHandler rental = register.rentalHandler();
+        String id = rental.makeNewRental();
+        assertEquals(CustomerResult.Status.NOT_FOUND, rental.enterCustomerID("R01-C999999").status());
+        assertEquals(CustomerResult.Status.FOUND, rental.enterCustomerID("R01-C000001").status());
+        RentalLineResult line = rental.enterRentalItem("KY-0002");
+        assertEquals(RentalLineResult.Status.ADDED, line.status());
+        assertEquals(id, register.text("SELECT transaction_id FROM local_hold WHERE serial_number = 'KY-0002'"));
+
+        rental.selectRentalPeriod(line.lineNumber(), 1);
+        RentalTotals totals = rental.endRental();
+        assertEquals(Money.ofCents(12706), totals.total());           // 25.00 + 2.06 tax + 100.00 deposit
+        assertEquals(PaymentOutcome.Status.APPROVED, rental.makePayment(totals.total(), TenderType.CASH).status());
+
+        assertEquals("R01-C000001", register.text("SELECT customer_id FROM pos_transaction WHERE transaction_id = ?", id));
+        assertEquals("RENTED", register.text("SELECT status FROM item WHERE serial_number = 'KY-0002'"));
+        assertEquals(id, register.text("SELECT transaction_id FROM local_hold WHERE serial_number = 'KY-0002'"));
+        assertEquals(1, register.count("SELECT count(*) FROM store_sync_list WHERE record_id = ? AND sent_at IS NULL", id));
+    }
 }
