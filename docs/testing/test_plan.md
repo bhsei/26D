@@ -10,6 +10,7 @@ Team D · Software Engineering · BUAA · Increment 3 (Implementation and test)
 | 0.1.3 | 2026-12-08 | Yasmine | Unit test cases of UC2 (section 5.3) and traceability of UC2 (section 6.5); the example of section 5 is renumbered TC-UC2-40 |
 | 0.1.4 | 2026-12-08 | Alfonso | Unit test cases of UC5 (section 5.4) |
 | 0.1.5 | 2026-12-12 | Avni | Unit test cases of UC3 (section 5.5.1) |
+| 0.1.6 | 2026-12-12 | Avni | System API and SQLite integration test cases of UC3 (sections 5.5.2 and 5.5.3) |
 
 > **Status: v0.1 (W13).** This is the first version of the plan. The list of test cases per requirement (section 6.2) is completed in v0.2 (W14); the results go into the test report (W15).
 
@@ -491,6 +492,31 @@ Owner: Avni. The unit cases below are in the tests of the UC3 code (the case num
 | TC-UC3-47 | End refused while a line has no period | Contract 15 | `RentalHandlerTest` | Pass |
 | TC-UC3-48 | Main success scenario until the end: known customer, two items with 1 and 3 days, totals | FR-30 to FR-35 | `RentalHandlerTest` | Pass |
 | TC-UC3-49 | Cancel: the holds are removed, the item stays Available, the rental is dropped | FR-36 | `RentalHandlerTest` | Pass |
+
+#### 5.5.2 System API cases (level: integration)
+
+The routes of `RentalController` (system_interfaces.md §3.4) with the real `RentalHandler`, the local database with the test data (SQLite in memory), the Tax Calculator stub and a fake store database. Test class `RentalControllerTest`.
+
+| ID | Title and expected result | Requirements | Status |
+|---|---|---|---|
+| TC-API-20 | `POST /api/rentals` answers 201 with the rental ID; a second rental while one is open is 409; an unknown rental in the path is 404 | Contract 10, FR-30 | Pass |
+| TC-API-21 | `PUT …/customer`: unknown customer 404 (4a), customer with an overdue rental 409 (5a), missing ID 400; `POST …/customer` answers 201 with a new customer ID (4a.3) | FR-31, BR-12, DR-18 | Pass |
+| TC-API-22 | `POST …/lines`: unknown serial number 404 (7a), rented kayak 409 (7b), the available kayak gives description, fee per day and deposit; the same kayak twice is 409. `PUT …/lines/{n}/period`: 5 days, a wrong line or a line number that is not a number is 400; 3 days gives fee 75.00, due date and deposit 100.00 | FR-32 to FR-34, BR-11, BR-15 | Pass |
+| TC-API-23 | Main success scenario through the API: new customer, kayak for 3 days, `POST …/end` (fee 75.00, tax 6.19, deposit 100.00, total 181.19), cash 100.00 is 422, an unknown tender is 400, cash 200.00 is APPROVED with change 18.81 and a receipt number | FR-30 to FR-35, FR-37, BR-10 | Pass |
+| TC-API-24 | `POST …/end` without lines or with a line without period is 409; payment before the end is 409; `DELETE /api/rentals/{id}` answers 204, removes the hold and keeps the kayak Available | FR-35, FR-36, BR-18 | Pass |
+
+#### 5.5.3 Integration cases with SQLite (level: integration)
+
+The real `RentalHandler`, the real SQLite repositories, the real cash payment method and the test data of register R01 (`RegisterFixture`); the store database is a fake that can be down. Each case checks what UC3 saved in the local database. Test class `RentalWithSqliteTest`.
+
+| ID | Title and expected result | Requirements | Status |
+|---|---|---|---|
+| TC-UC3-INT-01 | A new customer rents the kayak KY-0002 for 3 days and pays 200.00 in cash: `pos_transaction` (type RENTAL, customer, subtotal 75.00, tax 6.19, total 181.19), `rental_line` (3 days, due date, deposit), `payment` (tendered 200.00, change 18.81), `customer`, `accounting_queue` and `store_sync_list` are saved; the kayak is Rented | FR-37, FR-38, DR-07, DR-18 | Pass |
+| TC-UC3-INT-02 | An unknown customer, a rented kayak and a cancelled rental save nothing: no transaction, line or Accounting record; KY-0002 stays Available and its hold is removed | FR-31, FR-33, FR-36 | Pass |
+| TC-UC3-INT-03 | The customer of the test data can rent on 4 Dec 2026 but not on 16 Dec 2026, when the kayak KY-0001 saved in the local database (due 6 Dec) is overdue | FR-31, BR-12 | Pass |
+| TC-UC3-INT-04 | Store database down: the customer of the local copy can rent, KY-0002 is held in `local_hold` for the rental, the rental is saved and waits in `store_sync_list` | AD-05, DC-05, FR-33 | Pass |
+| TC-UC3-INT-05 | Tax Calculator down (adapter with the stub offline): the default tax rate of the settings is used on the fee and the rental is saved with `tax_to_correct` | FR-35, IR-05, BR-10 | Pass |
+| TC-UC3-INT-06 | The saved rental is read back as an open rental of its customer and of its kayak, with due date, fee and deposit; the kayak cannot be rented again and the customer can rent again | FR-38, BR-11, BR-12 | Pass |
 
 ## 6. Traceability
 
