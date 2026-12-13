@@ -1,15 +1,20 @@
 package com.newera.pos.application;
 
 import com.newera.pos.application.interfaces.DrawerStatus;
+import com.newera.pos.application.interfaces.PaymentResult;
+import com.newera.pos.application.interfaces.PaymentService;
 import com.newera.pos.application.interfaces.PrinterStatus;
 import com.newera.pos.application.interfaces.QuantitiesResult;
+import com.newera.pos.application.interfaces.RefundRecord;
 import com.newera.pos.application.interfaces.ReceiptPrinter;
 import com.newera.pos.application.interfaces.StoreDatabaseSync;
 import com.newera.pos.application.interfaces.TransactionRepository;
 import com.newera.pos.application.interfaces.TransactionResult;
 import com.newera.pos.domain.catalog.ItemCondition;
 import com.newera.pos.domain.payments.Payment;
+import com.newera.pos.domain.payments.Refund;
 import com.newera.pos.domain.payments.RefundOutcome;
+import com.newera.pos.domain.payments.RefundState;
 import com.newera.pos.domain.payments.TenderType;
 import com.newera.pos.domain.shared.Money;
 import com.newera.pos.domain.store.CashierSession;
@@ -39,16 +44,21 @@ public class ReturnHandler {
     private final Clock clock;
     private final PaymentMethods paymentMethods;
     private final ReceiptPrinter printer;
+    private final ManagerApproval approval;
+    private final PaymentService payment;
     private Return ret;
 
     public ReturnHandler(CashierSession session, TransactionRepository transactions, StoreDatabaseSync sync,
-                         Clock clock, PaymentMethods paymentMethods, ReceiptPrinter printer) {
+                         Clock clock, PaymentMethods paymentMethods, ReceiptPrinter printer,
+                         ManagerApproval approval, PaymentService payment) {
         this.session = session;
         this.transactions = transactions;
         this.sync = sync;
         this.clock = clock;
         this.paymentMethods = paymentMethods;
         this.printer = printer;
+        this.approval = approval;
+        this.payment = payment;
     }
 
     /** Contract 5: a new return of this session; nothing is saved before it is confirmed. */
@@ -154,12 +164,88 @@ public class ReturnHandler {
         return ConfirmResult.saved(outcome.state(), receiptNumber, printed, drawerStatusOf(outcome));
     }
 
-    public RefundOutcome approveCashRefund(String managerID, String pin, String reason) {
-        throw new UnsupportedOperationException("TODO: ReturnHandler.approveCashRefund");
+    /**
+     * Contract 9 (9b2a, 9c, dsd_uc2_approveCashRefund): a store manager approves a cash refund of a refund that waits
+     * for approval. Before the save (card declined or check at confirmReturn) the return is completed and saved as in
+     * Contract 8, with the approval in its CASH_PAID row; after the save (a PENDING card refund that then failed) only
+     * a new CASH_PAID row is added. The cash drawer opens in both cases (IR-14). A refund that does not wait for
+     * approval throws IllegalStateException (409); a wrong manager or PIN gives NOT_APPROVED and nothing changes.
+     */
+    public ConfirmResult approveCashRefund(String returnID, String managerID, String pin, String reason) {
+        if (reason == null || reason.isBlank()) {
+            throw new IllegalArgumentException("the approval of a cash refund needs a reason");
+        }
+        if (ret != null && ret.transactionID().equals(returnID)) {
+            return approveBeforeTheSave(managerID, pin, reason);
+        }
+        RefundRecord saved = savedRefund(returnID);
+        if (saved.state() != RefundState.NEEDS_APPROVAL) {
+            throw new IllegalStateException("this refund does not need an approval");
+        }
+        ApprovalResult check = approval.check(managerID, pin);
+        if (check.status() != ApprovalResult.Status.OK) {
+            return ConfirmResult.notApproved();
+        }
+        RefundOutcome cash = paymentMethods.get(TenderType.CASH).refund(null, saved.amount(),
+                session.getCashier().getEmployeeID());
+        transactions.addRefundStatus(saved.refundID(), RefundState.CASH_PAID, null,
+                check.manager().getEmployeeID(), reason);
+        // the return and its receipt were saved before; a copy is printed with reprintReceipt (FR-29)
+        return ConfirmResult.saved(RefundState.CASH_PAID, returnID, null, drawerStatusOf(cash));
     }
 
-    public RefundOutcome checkRefundStatus() {
-        throw new UnsupportedOperationException("TODO: ReturnHandler.checkRefundStatus");
+    private ConfirmResult approveBeforeTheSave(String managerID, String pin, String reason) {
+        Refund refund = ret.refund();
+        if (refund == null || refund.getState() != RefundState.NEEDS_APPROVAL) {
+            throw new IllegalStateException("this refund does not need an approval");
+        }
+        ApprovalResult check = approval.check(managerID, pin);
+        if (check.status() != ApprovalResult.Status.OK) {
+            return ConfirmResult.notApproved();
+        }
+        refund.approve(check.manager(), reason);
+        RefundOutcome cash = paymentMethods.get(TenderType.CASH).refund(ret.originalPayment(), refund.getAmount(),
+                session.getCashier().getEmployeeID());
+        ret.setDateTime(clock.instant());
+        AccountingRecord record = ret.complete();
+        transactions.saveCompleted(ret, record);
+        PrinterStatus printed = printer.print(ret.getReceipt());
+        String receiptNumber = ret.getReceiptNumber();
+        ret = null;
+        return ConfirmResult.saved(RefundState.CASH_PAID, receiptNumber, printed, drawerStatusOf(cash));
+    }
+
+    /**
+     * 9b2b (dsd_uc2_checkRefundStatus, §3.7): the Payment Service is asked again for a card refund that was saved as
+     * PENDING, with the same transaction ID; only a confirmed result changes the state (a new row of refund_status).
+     * An unknown or unfinished result stays PENDING and never leads to cash.
+     */
+    public RefundOutcome checkRefundStatus(String returnID) {
+        RefundRecord saved = savedRefund(returnID);
+        if (saved.state() != RefundState.PENDING) {
+            return new RefundOutcome(saved.state(), saved.reference(), null, null);
+        }
+        PaymentResult answer = payment.refundStatus(returnID);
+        return switch (answer.status()) {
+            case APPROVED -> {
+                transactions.addRefundStatus(saved.refundID(), RefundState.CARD_REFUNDED, answer.paymentReference());
+                yield RefundOutcome.cardRefunded(answer.paymentReference());
+            }
+            case DECLINED -> {
+                transactions.addRefundStatus(saved.refundID(), RefundState.NEEDS_APPROVAL, null);
+                yield RefundOutcome.needsApproval(answer.reason());
+            }
+            default -> RefundOutcome.pending();
+        };
+    }
+
+    /** The refund of a saved return; a return without a saved refund is not allowed (409). */
+    private RefundRecord savedRefund(String returnID) {
+        Optional<RefundRecord> saved = transactions.findRefund(returnID);
+        if (saved.isEmpty() || !"RETURN".equals(saved.get().transactionType())) {
+            throw new IllegalStateException("the return " + returnID + " has no saved refund");
+        }
+        return saved.get();
     }
 
     /** Contract 36: the return and its lines are discarded; stock, sale and refund are not changed (FR-24). */

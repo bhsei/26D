@@ -7,15 +7,22 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.newera.pos.application.interfaces.CashDrawer;
 import com.newera.pos.application.interfaces.DrawerStatus;
+import com.newera.pos.application.interfaces.EmployeeCheck;
+import com.newera.pos.application.interfaces.EmployeeList;
+import com.newera.pos.application.interfaces.HRSystem;
+import com.newera.pos.application.interfaces.PaymentResult;
+import com.newera.pos.application.interfaces.PaymentService;
 import com.newera.pos.application.interfaces.PrinterStatus;
 import com.newera.pos.application.interfaces.QuantitiesResult;
 import com.newera.pos.application.interfaces.ReceiptPrinter;
+import com.newera.pos.application.interfaces.RefundRecord;
 import com.newera.pos.application.interfaces.StoreDatabaseSync;
 import com.newera.pos.application.interfaces.TransactionRepository;
 import com.newera.pos.application.interfaces.TransactionResult;
 import com.newera.pos.domain.catalog.ItemCondition;
 import com.newera.pos.domain.catalog.ProductDescription;
 import com.newera.pos.domain.payments.CashPayment;
+import com.newera.pos.domain.payments.CreditCardPayment;
 import com.newera.pos.domain.payments.Payment;
 import com.newera.pos.domain.payments.RefundOutcome;
 import com.newera.pos.domain.payments.RefundState;
@@ -24,6 +31,7 @@ import com.newera.pos.domain.shared.Money;
 import com.newera.pos.domain.store.CashierSession;
 import com.newera.pos.domain.store.Employee;
 import com.newera.pos.domain.store.EmployeeRole;
+import com.newera.pos.domain.store.Store;
 import com.newera.pos.domain.transactions.AccountingRecord;
 import com.newera.pos.domain.transactions.Receipt;
 import com.newera.pos.domain.transactions.Return;
@@ -60,6 +68,12 @@ class ReturnHandlerTest {
 
     /** 3 notebooks at 10.00 and 2 pens at 5.00 with a tax of 10 %: a notebook is refunded 11.00, a pen 5.50. */
     static Sale saleOf(LocalDate day) {
+        Sale sale = saleWithoutPayment(day);
+        sale.setPayment(new CashPayment(sale.getTotal(), sale.getDateTime(), sale.getTotal()));
+        return sale;
+    }
+
+    static Sale saleWithoutPayment(LocalDate day) {
         Sale sale = new Sale("R01-000042", day.atStartOfDay(ZONE).toInstant());
         sale.addLineItem(new ProductDescription("1001", "Notebook", Money.ofCents(1000), 25, 5, false, Money.ZERO,
                 Money.ZERO), 3);
@@ -67,7 +81,6 @@ class ReturnHandlerTest {
                 Money.ZERO), 2);
         sale.applyDefaultTaxRate(new BigDecimal("0.10"));
         sale.complete();
-        sale.setPayment(new CashPayment(sale.getTotal(), sale.getDateTime(), sale.getTotal()));
         return sale;
     }
 
@@ -81,6 +94,11 @@ class ReturnHandlerTest {
         DrawerStatus drawerAnswer = DrawerStatus.OPENED;
         PrinterStatus printerAnswer = PrinterStatus.READY;
         PaymentMethod methodOfTheSale;
+        /** The method of a sale paid by card (its refund is a fake), next to the real cash method. */
+        PaymentMethod cardMethod;
+        Optional<RefundRecord> savedRefund = Optional.empty();
+        PaymentResult refundStatusAnswer = PaymentResult.processing();
+        List<String> refundStatuses = new ArrayList<>();
         List<String> drawerOpenings = new ArrayList<>();
         List<Receipt> printed = new ArrayList<>();
         List<Transaction> saved = new ArrayList<>();
@@ -91,6 +109,12 @@ class ReturnHandlerTest {
                     "nextTransactionID", a -> "R01-000007",
                     "find", a -> Optional.ofNullable(localSale),
                     "returnedQuantities", a -> localReturned,
+                    "findRefund", a -> savedRefund.filter(f -> f.transactionID().equals(a[0])),
+                    "addRefundStatus", a -> {
+                        refundStatuses.add(a[0] + "/" + a[1] + "/" + a[2]
+                                + (a.length > 3 ? "/" + a[3] + "/" + a[4] : ""));
+                        return null;
+                    },
                     "saveCompleted", a -> {
                         saved.add((Transaction) a[0]);
                         records.add((AccountingRecord) a[1]);
@@ -109,7 +133,17 @@ class ReturnHandlerTest {
                 printed.add(receipt);
                 return printerAnswer;
             };
-            return new ReturnHandler(session, transactions, sync, CLOCK, new PaymentMethods(List.of(cash)), printer);
+            List<PaymentMethod> methods = new ArrayList<>(List.of(cash));
+            if (cardMethod != null) {
+                methods.add(cardMethod);
+            }
+            HRSystem hr = fake(HRSystem.class, Map.of("checkEmployee", a -> "1234".equals(a[1])
+                    ? EmployeeCheck.valid("M1", "Maria", EmployeeRole.STORE_MANAGER)
+                    : EmployeeCheck.invalid((String) a[0])));
+            ManagerApproval approval = new ManagerApproval(hr, fake(EmployeeList.class, Map.of()), new Store("NewEra"));
+            PaymentService payment = fake(PaymentService.class, Map.of("refundStatus", a -> refundStatusAnswer));
+            return new ReturnHandler(session, transactions, sync, CLOCK, new PaymentMethods(methods), printer,
+                    approval, payment);
         }
     }
 
@@ -394,6 +428,147 @@ class ReturnHandlerTest {
         assertTrue(s.saved.isEmpty());
         assertTrue(s.printed.isEmpty());
         assertEquals(25, s.localSale.findLine("1001").getProduct().getStockLevel());
+    }
+
+    /** A sale paid by card, 2 days ago; its refund is answered by the fake card method of the setup. */
+    private static ReturnHandler foundCardSale(Setup s, RefundOutcome outcome) {
+        s.cardMethod = new PaymentMethod() {
+            @Override
+            public TenderType tenderType() {
+                return TenderType.CREDIT_CARD;
+            }
+
+            @Override
+            public PaymentOutcome pay(Transaction t, Money amount) {
+                throw new AssertionError("not used");
+            }
+
+            @Override
+            public RefundOutcome refund(Payment original, Money amount, String employeeID) {
+                return outcome;
+            }
+
+            @Override
+            public void giveUp(Transaction t) {
+            }
+        };
+        s.localSale = saleWithoutPayment(TODAY.minusDays(2));
+        s.localSale.setPayment(new CreditCardPayment(s.localSale.getTotal(), s.localSale.getDateTime(), "4242",
+                "AUTH-1", "PAY-1"));
+        ReturnHandler handler = s.handler();
+        handler.makeNewReturn();
+        assertTrue(handler.findSale("R01-000042").isFound());
+        return handler;
+    }
+
+    // TC-UC2-40: 9b2a a card refund that was declined: a store manager approves the cash refund before the save; the
+    // return is saved once with the approval in its CASH_PAID refund, the drawer opens, the receipt is printed (FR-25)
+    @Test
+    void cashRefundApprovedBeforeTheSave() {
+        Setup s = new Setup();
+        ReturnHandler handler = foundCardSale(s, RefundOutcome.needsApproval("card closed"));
+        handler.enterReturnItem("1001", 2, ItemCondition.RESELLABLE);
+        assertThrows(IllegalStateException.class, () -> handler.approveCashRefund("R01-000007", "M1", "1234", "ok"));
+        assertEquals(ConfirmResult.Status.NEEDS_APPROVAL, handler.confirmReturn().status());
+        assertTrue(s.saved.isEmpty());
+
+        ConfirmResult approved = handler.approveCashRefund("R01-000007", "M1", "1234", "card closed");
+
+        assertTrue(approved.isSaved());
+        assertEquals(RefundState.CASH_PAID, approved.refund());
+        assertEquals("R01-000007", approved.receiptNumber());
+        assertEquals(List.of("CASH_REFUND:C7"), s.drawerOpenings);
+        assertEquals(1, s.saved.size());
+        Return saved = (Return) s.saved.get(0);
+        assertEquals("M1", saved.refund().getApprovedBy().getEmployeeID());
+        assertEquals("card closed", saved.refund().getApprovalReason());
+        assertEquals(Money.ofCents(2200), saved.cashRefunded());
+        assertEquals(27, s.localSale.findLine("1001").getProduct().getStockLevel());
+        assertEquals(1, s.printed.size());
+        assertEquals(1, s.records.size());
+    }
+
+    // TC-UC2-41: 9b2a a wrong PIN or a blank reason approves nothing: no cash, nothing saved, the refund still waits
+    @Test
+    void wrongPinOrBlankReasonApprovesNothing() {
+        Setup s = new Setup();
+        ReturnHandler handler = foundCardSale(s, RefundOutcome.needsApproval("card closed"));
+        handler.enterReturnItem("1001", 1, ItemCondition.RESELLABLE);
+        handler.confirmReturn();
+
+        assertEquals(ConfirmResult.Status.NOT_APPROVED,
+                handler.approveCashRefund("R01-000007", "M1", "0000", "card closed").status());
+        assertThrows(IllegalArgumentException.class, () -> handler.approveCashRefund("R01-000007", "M1", "1234", " "));
+        assertTrue(s.drawerOpenings.isEmpty());
+        assertTrue(s.saved.isEmpty());
+        assertTrue(handler.approveCashRefund("R01-000007", "M1", "1234", "card closed").isSaved());
+    }
+
+    // TC-UC2-42: 9b2b a card refund saved as PENDING: still PROCESSING, then APPROVED (a new CARD_REFUNDED row)
+    @Test
+    void pendingCardRefundBecomesRefunded() {
+        Setup s = new Setup();
+        s.savedRefund = Optional.of(new RefundRecord("R01-000007-R", "R01-000007", "RETURN", TenderType.CREDIT_CARD,
+                Money.ofCents(2200), RefundState.PENDING, null));
+        ReturnHandler handler = s.handler();
+
+        assertEquals(RefundState.PENDING, handler.checkRefundStatus("R01-000007").state());
+        assertTrue(s.refundStatuses.isEmpty());
+        s.refundStatusAnswer = PaymentResult.approved(null, "REF-77", null);
+        RefundOutcome done = handler.checkRefundStatus("R01-000007");
+
+        assertEquals(RefundState.CARD_REFUNDED, done.state());
+        assertEquals(List.of("R01-000007-R/CARD_REFUNDED/REF-77"), s.refundStatuses);
+    }
+
+    // TC-UC2-43: 9b2b then 9b2a: the pending card refund is DECLINED; the store manager approves the cash refund of the
+    // saved return: only a CASH_PAID row with the approval, nothing is saved again
+    @Test
+    void pendingRefundDeclinedThenCash() {
+        Setup s = new Setup();
+        s.savedRefund = Optional.of(new RefundRecord("R01-000007-R", "R01-000007", "RETURN", TenderType.CREDIT_CARD,
+                Money.ofCents(2200), RefundState.PENDING, null));
+        ReturnHandler handler = s.handler();
+        s.refundStatusAnswer = PaymentResult.declined("card closed");
+        assertEquals(RefundState.NEEDS_APPROVAL, handler.checkRefundStatus("R01-000007").state());
+
+        s.savedRefund = Optional.of(new RefundRecord("R01-000007-R", "R01-000007", "RETURN", TenderType.CREDIT_CARD,
+                Money.ofCents(2200), RefundState.NEEDS_APPROVAL, null));
+        ConfirmResult approved = handler.approveCashRefund("R01-000007", "M1", "1234", "card closed");
+
+        assertEquals(RefundState.CASH_PAID, approved.refund());
+        assertEquals(List.of("R01-000007-R/NEEDS_APPROVAL/null", "R01-000007-R/CASH_PAID/null/M1/card closed"),
+                s.refundStatuses);
+        assertEquals(List.of("CASH_REFUND:C7"), s.drawerOpenings);
+        assertTrue(s.saved.isEmpty());
+    }
+
+    // TC-UC2-44: a PROCESSING or unknown answer never leads to cash, and a refund that is not PENDING is not asked again
+    @Test
+    void unfinishedRefundStaysPending() {
+        Setup s = new Setup();
+        s.savedRefund = Optional.of(new RefundRecord("R01-000007-R", "R01-000007", "RETURN", TenderType.CREDIT_CARD,
+                Money.ofCents(2200), RefundState.PENDING, null));
+        ReturnHandler handler = s.handler();
+        s.refundStatusAnswer = PaymentResult.notAvailable("timeout");
+
+        assertEquals(RefundState.PENDING, handler.checkRefundStatus("R01-000007").state());
+        assertTrue(s.refundStatuses.isEmpty());
+        assertTrue(s.drawerOpenings.isEmpty());
+    }
+
+    // TC-UC2-45: an approval or a status check of a return without a saved refund, or of a refund that is not waiting,
+    // is a conflict (409)
+    @Test
+    void approvalOfAnotherRefundIsRefused() {
+        Setup s = new Setup();
+        ReturnHandler handler = s.handler();
+        assertThrows(IllegalStateException.class, () -> handler.checkRefundStatus("R01-000099"));
+        assertThrows(IllegalStateException.class, () -> handler.approveCashRefund("R01-000099", "M1", "1234", "ok"));
+        s.savedRefund = Optional.of(new RefundRecord("R01-000007-R", "R01-000007", "RETURN", TenderType.CASH,
+                Money.ofCents(2200), RefundState.CASH_PAID, null));
+        assertThrows(IllegalStateException.class, () -> handler.approveCashRefund("R01-000007", "M1", "1234", "ok"));
+        assertEquals(RefundState.CASH_PAID, handler.checkRefundStatus("R01-000007").state());
     }
 
     private static ReturnHandler foundSale(Setup s) {

@@ -68,7 +68,8 @@ public final class RegisterFixture {
     }
 
     public ReturnHandler returnHandler() {
-        return new ReturnHandler(session, transactions, sync, CLOCK, methods, new ReceiptPrinterDriver());
+        return new ReturnHandler(session, transactions, sync, CLOCK, methods, new ReceiptPrinterDriver(),
+                approval, new PaymentServiceStub());
     }
 
     public RentalHandler rentalHandler() {

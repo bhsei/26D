@@ -179,7 +179,7 @@ public class PosApplication {
         SessionScoped<SaleHandler> saleHandler = new SessionScoped<>(register, session -> new SaleHandler(session,
                 transactions, catalog, tax, settings, paymentMethods, printer, approval));
         SessionScoped<ReturnHandler> returnHandler = new SessionScoped<>(register, session -> new ReturnHandler(session,
-                transactions, sync, clock, paymentMethods, printer));
+                transactions, sync, clock, paymentMethods, printer, approval, payment));
         SessionScoped<RentalHandler> rentalHandler = new SessionScoped<>(register, session -> new RentalHandler(session,
                 transactions, items, sync, tax, settings, paymentMethods, printer, clock));
         SessionScoped<RentalReturnHandler> rentalReturnHandler = new SessionScoped<>(register,

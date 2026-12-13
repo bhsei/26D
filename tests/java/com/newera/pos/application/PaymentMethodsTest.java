@@ -18,6 +18,7 @@ import com.newera.pos.domain.catalog.ProductDescription;
 import com.newera.pos.domain.payments.CashPayment;
 import com.newera.pos.domain.payments.CheckPayment;
 import com.newera.pos.domain.payments.CreditCardPayment;
+import com.newera.pos.domain.payments.RefundState;
 import com.newera.pos.domain.payments.TenderType;
 import com.newera.pos.domain.shared.Money;
 import com.newera.pos.domain.transactions.Sale;
@@ -193,6 +194,21 @@ class PaymentMethodsTest {
         assertEquals(TenderType.CHECK, service.requests.get(0).tender());
         assertNull(service.requests.get(0).cardToken());
         assertEquals("CHK9", ((CheckPayment) sale.getPayment()).getAuthorizationCode());
+    }
+
+    // TC-UC2-46: 9c a check is never sent back: its refund waits for a store manager, no call to the Payment Service
+    @Test
+    void checkRefundNeedsApproval() {
+        FakePaymentService service = new FakePaymentService();
+        CheckPaymentMethod check = new CheckPaymentMethod(service, "R01", CLOCK);
+        Sale sale = endedSale();
+        sale.setPayment(new CheckPayment(Money.ofCents(1000), sale.getDateTime(), "CHK9"));
+
+        var outcome = check.refund(sale.getPayment(), Money.ofCents(1000), "C7");
+
+        assertEquals(RefundState.NEEDS_APPROVAL, outcome.state());
+        assertFalse(outcome.canBeSaved());
+        assertTrue(service.requests.isEmpty());
     }
 
     // getAvailableTenders: the tenders of the configuration; a tender that is not enabled is refused (AD-08)
