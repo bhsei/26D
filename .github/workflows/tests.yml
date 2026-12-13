@@ -1,0 +1,40 @@
+# NewEra POS, Team D: the tests run on every push and pull request (W14).
+# A PostgreSQL service is the store database, so the tests of JdbcStoreDatabaseSync and RegisterToStoreFlowTest
+# run too (StoreTestDb). Without it they are skipped, as on a laptop without PostgreSQL.
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: newera_test
+          POSTGRES_PASSWORD: postgres
+          # the register connects as pos_register without a password (store_permissions.sql)
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - name: Build and test
+        run: mvn -B test
+        env:
+          POS_TEST_PG_URL: jdbc:postgresql://localhost:5432/newera_test
+          POS_TEST_PG_USER: postgres
+          POS_TEST_PG_PASSWORD: postgres
