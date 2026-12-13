@@ -61,6 +61,11 @@ public class ReturnHandler {
         this.payment = payment;
     }
 
+    /** The return in progress, if there is one (for the controller and the tests). */
+    public Optional<Return> currentReturn() {
+        return Optional.ofNullable(ret);
+    }
+
     /** Contract 5: a new return of this session; nothing is saved before it is confirmed. */
     public String makeNewReturn() {
         if (!session.isOpen()) {
