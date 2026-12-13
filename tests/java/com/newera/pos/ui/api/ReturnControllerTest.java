@@ -77,7 +77,7 @@ class ReturnControllerTest {
         db.close();
     }
 
-    // TC-API-12: UC2 main scenario through the system API: sale, wrong lines (409), a line removed and entered again,
+    // TC-API-30: UC2 main scenario through the system API: sale, wrong lines (409), a line removed and entered again,
     // confirm: the refund is paid in cash and the receipt number comes back
     @Test
     void returnRefundedInCash() {
@@ -116,7 +116,7 @@ class ReturnControllerTest {
         assertEquals(404, server.send("DELETE", path, null).status());   // no longer in progress
     }
 
-    // TC-API-13: a return that is not confirmed is cancelled (204); an unknown return is 404
+    // TC-API-31: a return that is not confirmed is cancelled (204); an unknown return is 404
     @Test
     void cancelAndUnknownReturn() {
         String id = server.send("POST", "/api/returns", null).text("returnID");
@@ -126,7 +126,7 @@ class ReturnControllerTest {
         assertEquals(404, server.send("DELETE", "/api/returns/" + id, null).status());
     }
 
-    // TC-API-14: the approval and the status of a return without a saved refund are conflicts (409); the reason is
+    // TC-API-32: the approval and the status of a return without a saved refund are conflicts (409); the reason is
     // required (400)
     @Test
     void approvalAndStatusOfAnotherReturn() {
