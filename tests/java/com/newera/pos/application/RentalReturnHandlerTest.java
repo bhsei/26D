@@ -76,6 +76,7 @@ class RentalReturnHandlerTest {
     final List<String> drawer = new ArrayList<>();
     Optional<Rental> localRental = Optional.empty();
     RentalResult storeAnswer = RentalResult.notFound();
+    List<Rental> storeRentals = List.of();
     TaxResult taxAnswer = TaxResult.notAvailable();
     Optional<RefundRecord> savedRefund = Optional.empty();
     PaymentResult refundStatusAnswer = PaymentResult.processing();
@@ -87,9 +88,14 @@ class RentalReturnHandlerTest {
 
     /** A rental of the drill KY-0001 for 3 days (due 4 Dec), deposit 50.00, paid in cash. */
     static Rental cashRental(LocalDate rentedOn, String... serials) {
+        return cashRental("R01-000010", rentedOn, serials);
+    }
+
+    /** The same rental with another receipt number (a rental of another register). */
+    static Rental cashRental(String rentalID, LocalDate rentedOn, String... serials) {
         ProductDescription drill = new ProductDescription("P-2001", "Drill", Money.ofCents(9900), 2, 1, true,
                 Money.ofCents(500), Money.ofCents(5000));
-        Rental r = new Rental("R01-000010", rentedOn);
+        Rental r = new Rental(rentalID, rentedOn);
         r.setCustomer(new Customer("C-000001"));
         for (String serial : serials) {
             r.addLine(new Item(serial, ItemStatus.AVAILABLE, drill));
@@ -124,7 +130,7 @@ class RentalReturnHandlerTest {
         StoreDatabaseSync sync = fake(StoreDatabaseSync.class, Map.of(
                 "findOpenRentalOfItem", args -> storeAnswer,
                 "findOpenRentalsOfCustomer", args -> storeAnswer.status() == RentalResult.Status.NOT_AVAILABLE
-                        ? RentalsResult.notAvailable() : RentalsResult.found(List.of()),
+                        ? RentalsResult.notAvailable() : RentalsResult.found(storeRentals),
                 "findTransaction", args -> storeAnswer.status() == RentalResult.Status.NOT_AVAILABLE
                         ? TransactionResult.notAvailable() : TransactionResult.notFound()));
         TaxCalculator tax = fake(TaxCalculator.class, Map.of("calculateTax", args -> taxAnswer));
@@ -315,6 +321,21 @@ class RentalReturnHandlerTest {
         assertEquals(OpenRentalsResult.Status.STORE_NOT_AVAILABLE, list.status());
         assertEquals(List.of("Drill KY-0001", "Drill KY-0002"), list.rentals().get(0).items());
         assertEquals(FindRentalResult.Status.SERIAL_NUMBER_NEEDED, handler.selectRental("R01-000010").status());
+    }
+
+    // TC-UC5-26: 5b the customer also has a rental made at another register: the store database answers it and it
+    // is listed and selected; the rental of this register, also sent up, is listed once
+    @Test
+    void rentalsOfCustomerAtAnotherRegister() {
+        localRental = Optional.of(rental);
+        storeRentals = List.of(cashRental(RENTED, "KY-0001"), cashRental("R02-000020", RENTED, "KY-0003"));
+        handler.makeNewRentalReturn();
+        OpenRentalsResult list = handler.findRentalsOfCustomer("C-000001");
+        assertEquals(OpenRentalsResult.Status.FOUND, list.status());
+        assertEquals(List.of("R01-000010", "R02-000020"), list.rentals().stream().map(OpenRental::rentalID).toList());
+        FindRentalResult selected = handler.selectRental("R02-000020");
+        assertEquals(FindRentalResult.Status.FOUND, selected.status());
+        assertEquals("KY-0003", selected.rental().serialNumber());
     }
 
     // TC-UC5-14: 6a damaged item: pending until a store manager confirms it; then no refund, item under maintenance
