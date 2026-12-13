@@ -17,5 +17,7 @@ dist/
 build/
 target/
 *.log
+# Local database of the POS (created by mvn exec:java)
+*.db
 # Office temp files
 ~$*
