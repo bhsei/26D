@@ -144,8 +144,9 @@ public class RentalReturnHandler {
 
     /**
      * Contract 24 (5b): the open rentals of the customer, when there is neither a receipt nor a readable serial number.
-     * The store database is asked first, so its read-only copies are in the local database; then the repository
-     * merges the rentals of this register and those copies (dsd_uc5_find_rental).
+     * The rentals of this register come from the local database and those of the other registers from the answer of
+     * the store database (no local copy, as in findRental); a rental already sent up is in both and is listed once
+     * (dsd_uc5_find_rental).
      */
     public OpenRentalsResult findRentalsOfCustomer(String customerID) {
         requireRentalReturn();
@@ -157,7 +158,13 @@ public class RentalReturnHandler {
             return OpenRentalsResult.customerNotFound();
         }
         RentalsResult remote = sync.findOpenRentalsOfCustomer(customerID);
-        List<Rental> openRentals = transactions.findOpenRentalsOfCustomer(customerID);
+        List<Rental> openRentals = new ArrayList<>(transactions.findOpenRentalsOfCustomer(customerID));
+        for (Rental other : remote.rentals()) {
+            boolean listed = openRentals.stream().anyMatch(r -> r.transactionID().equals(other.transactionID()));
+            if (!listed) {
+                openRentals.add(other);
+            }
+        }
         rentalReturn.setCustomer(customer.get(), openRentals);
         List<OpenRental> result = new ArrayList<>();
         for (Rental rental : openRentals) {
