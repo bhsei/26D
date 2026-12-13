@@ -5,6 +5,7 @@ import com.newera.pos.application.interfaces.CardReader;
 import com.newera.pos.application.interfaces.PaymentRequest;
 import com.newera.pos.application.interfaces.PaymentResult;
 import com.newera.pos.application.interfaces.PaymentService;
+import com.newera.pos.application.interfaces.RefundRequest;
 import com.newera.pos.application.interfaces.TransactionRepository;
 import com.newera.pos.domain.payments.CreditCardPayment;
 import com.newera.pos.domain.payments.Payment;
@@ -77,8 +78,27 @@ public class CreditCardPaymentMethod implements PaymentMethod {
     }
 
     @Override
-    public RefundOutcome refund(Payment original, Money amount, String employeeID) {
-        throw new UnsupportedOperationException("TODO: CreditCardPaymentMethod.refund");
+    public RefundOutcome refund(String transactionID, Payment original, Money amount, String employeeID) {
+        if (!(original instanceof CreditCardPayment cardPayment)) {
+            throw new IllegalArgumentException("the original payment is not a card payment");
+        }
+        // the Payment Service gets the transaction ID and the payment reference of the sale, never the card number
+        PaymentResult result = paymentService.refund(new RefundRequest(transactionID, cardPayment.getPaymentReference(),
+                amount));
+        return switch (result.status()) {
+            case APPROVED -> RefundOutcome.cardRefunded(result.paymentReference());
+            case DECLINED -> RefundOutcome.needsApproval(result.reason());
+            // 9b2b: no answer or not finished: ask once with the same transaction ID; only a confirmed result counts
+            default -> outcomeOfStatus(paymentService.refundStatus(transactionID));
+        };
+    }
+
+    private static RefundOutcome outcomeOfStatus(PaymentResult status) {
+        return switch (status.status()) {
+            case APPROVED -> RefundOutcome.cardRefunded(status.paymentReference());
+            case DECLINED -> RefundOutcome.needsApproval(status.reason());
+            default -> RefundOutcome.pending();
+        };
     }
 
     /** AD-07, IR-15: after NOT_AVAILABLE the cashier uses another tender or cancels; the authorization is voided. */

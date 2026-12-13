@@ -155,7 +155,7 @@ public class ReturnHandler {
             throw new IllegalStateException("the original sale has no payment");
         }
         PaymentMethod method = paymentMethods.get(original.tender());
-        RefundOutcome outcome = method.refund(original, amount, session.getCashier().getEmployeeID());
+        RefundOutcome outcome = method.refund(ret.transactionID(), original, amount, session.getCashier().getEmployeeID());
         ret.addRefund(outcome);
         if (!outcome.canBeSaved()) {
             return ConfirmResult.needsApproval(outcome.reason());
@@ -191,7 +191,7 @@ public class ReturnHandler {
         if (check.status() != ApprovalResult.Status.OK) {
             return ConfirmResult.notApproved();
         }
-        RefundOutcome cash = paymentMethods.get(TenderType.CASH).refund(null, saved.amount(),
+        RefundOutcome cash = paymentMethods.get(TenderType.CASH).refund(returnID, null, saved.amount(),
                 session.getCashier().getEmployeeID());
         transactions.addRefundStatus(saved.refundID(), RefundState.CASH_PAID, null,
                 check.manager().getEmployeeID(), reason);
@@ -209,7 +209,8 @@ public class ReturnHandler {
             return ConfirmResult.notApproved();
         }
         refund.approve(check.manager(), reason);
-        RefundOutcome cash = paymentMethods.get(TenderType.CASH).refund(ret.originalPayment(), refund.getAmount(),
+        RefundOutcome cash = paymentMethods.get(TenderType.CASH).refund(ret.transactionID(), ret.originalPayment(),
+                refund.getAmount(),
                 session.getCashier().getEmployeeID());
         ret.setDateTime(clock.instant());
         AccountingRecord record = ret.complete();

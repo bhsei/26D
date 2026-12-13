@@ -156,7 +156,7 @@ package "application" {
   interface PaymentMethod <<payment>> {
     + tenderType() : TenderType
     + pay(t : Transaction, amount : Money) : PaymentOutcome
-    + refund(original : Payment, amount : Money, employeeID : String) : RefundOutcome «new»
+    + refund(transactionID : String, original : Payment, amount : Money, employeeID : String) : RefundOutcome «new»
     + giveUp(t : Transaction) : void «new»
   }
   class CashPaymentMethod <<payment>> {

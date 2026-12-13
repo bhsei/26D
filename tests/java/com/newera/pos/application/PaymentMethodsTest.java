@@ -51,6 +51,10 @@ class PaymentMethodsTest {
         final List<PaymentResult> answers = new ArrayList<>();
         final List<PaymentRequest> requests = new ArrayList<>();
         final List<String> voided = new ArrayList<>();
+        final List<com.newera.pos.application.interfaces.RefundRequest> refunds = new ArrayList<>();
+        final List<PaymentResult> refundAnswers = new ArrayList<>();
+        final List<String> statusChecks = new ArrayList<>();
+        final List<PaymentResult> statusAnswers = new ArrayList<>();
 
         @Override
         public PaymentResult authorize(PaymentRequest request) {
@@ -60,12 +64,14 @@ class PaymentMethodsTest {
 
         @Override
         public PaymentResult refund(com.newera.pos.application.interfaces.RefundRequest request) {
-            throw new UnsupportedOperationException();
+            refunds.add(request);
+            return refundAnswers.remove(0);
         }
 
         @Override
         public PaymentResult refundStatus(String transactionID) {
-            throw new UnsupportedOperationException();
+            statusChecks.add(transactionID);
+            return statusAnswers.remove(0);
         }
 
         @Override
@@ -204,11 +210,111 @@ class PaymentMethodsTest {
         Sale sale = endedSale();
         sale.setPayment(new CheckPayment(Money.ofCents(1000), sale.getDateTime(), "CHK9"));
 
-        var outcome = check.refund(sale.getPayment(), Money.ofCents(1000), "C7");
+        var outcome = check.refund("R01-000009", sale.getPayment(), Money.ofCents(1000), "C7");
 
         assertEquals(RefundState.NEEDS_APPROVAL, outcome.state());
         assertFalse(outcome.canBeSaved());
         assertTrue(service.requests.isEmpty());
+    }
+
+    /** A card method and a sale paid by it (authorization AUTH1, payment reference REF1); the refund is still to answer. */
+    private CreditCardPaymentMethod cardWithPaidSale(FakePaymentService service, Sale[] paid) {
+        service.answers.add(PaymentResult.approved("AUTH1", "REF1", "4242"));
+        CreditCardPaymentMethod card = new CreditCardPaymentMethod(() -> CardReadResult.ok(CARD), service,
+                repoRecordingAuthorizations(new ArrayList<>()), "R01", CLOCK);
+        paid[0] = endedSale();
+        assertTrue(card.pay(paid[0], Money.ofCents(1000)).isApproved());
+        return card;
+    }
+
+    // TC-UC2-47: card refund approved: the Payment Service gets the transaction ID of the return and the payment
+    // reference of the sale (no card number); the state is CARD_REFUNDED with the reference; no status check
+    @Test
+    void cardRefundApproved() {
+        FakePaymentService service = new FakePaymentService();
+        Sale[] paid = new Sale[1];
+        CreditCardPaymentMethod card = cardWithPaidSale(service, paid);
+        service.refundAnswers.add(PaymentResult.approved("RFND1", "REF1", null));
+
+        var outcome = card.refund("R01-000009", paid[0].getPayment(), Money.ofCents(400), "C7");
+
+        assertEquals(RefundState.CARD_REFUNDED, outcome.state());
+        assertEquals("REF1", outcome.reference());
+        assertTrue(outcome.canBeSaved());
+        assertEquals(1, service.refunds.size());
+        assertEquals("R01-000009", service.refunds.get(0).transactionID());
+        assertEquals("REF1", service.refunds.get(0).paymentReference());
+        assertEquals(Money.ofCents(400), service.refunds.get(0).amount());
+        assertTrue(service.statusChecks.isEmpty());
+    }
+
+    // TC-UC2-48: 9b2a card refund declined (confirmed failure): NEEDS_APPROVAL with the reason, nothing can be saved
+    @Test
+    void cardRefundDeclined() {
+        FakePaymentService service = new FakePaymentService();
+        Sale[] paid = new Sale[1];
+        CreditCardPaymentMethod card = cardWithPaidSale(service, paid);
+        service.refundAnswers.add(PaymentResult.declined("card closed"));
+
+        var outcome = card.refund("R01-000009", paid[0].getPayment(), Money.ofCents(400), "C7");
+
+        assertEquals(RefundState.NEEDS_APPROVAL, outcome.state());
+        assertEquals("card closed", outcome.reason());
+        assertFalse(outcome.canBeSaved());
+        assertTrue(service.statusChecks.isEmpty());
+    }
+
+    // TC-UC2-49: 9b2b no answer: the status is asked once with the same transaction ID; only a confirmed result
+    // counts: APPROVED, DECLINED; PROCESSING or no answer is PENDING (saved, nothing paid)
+    @Test
+    void cardRefundWithoutAnswer() {
+        FakePaymentService service = new FakePaymentService();
+        Sale[] paid = new Sale[1];
+        CreditCardPaymentMethod card = cardWithPaidSale(service, paid);
+        service.refundAnswers.add(PaymentResult.notAvailable("timeout"));
+        service.statusAnswers.add(PaymentResult.processing());
+        var pending = card.refund("R01-000009", paid[0].getPayment(), Money.ofCents(400), "C7");
+        assertEquals(RefundState.PENDING, pending.state());
+        assertTrue(pending.canBeSaved());
+        assertEquals(List.of("R01-000009"), service.statusChecks);
+
+        service.refundAnswers.add(PaymentResult.notAvailable("timeout"));
+        service.statusAnswers.add(PaymentResult.approved("RFND1", "REF1", null));
+        var late = card.refund("R01-000009", paid[0].getPayment(), Money.ofCents(400), "C7");
+        assertEquals(RefundState.CARD_REFUNDED, late.state());
+        assertEquals("REF1", late.reference());
+
+        service.refundAnswers.add(PaymentResult.notAvailable("timeout"));
+        service.statusAnswers.add(PaymentResult.declined("card closed"));
+        assertEquals(RefundState.NEEDS_APPROVAL,
+                card.refund("R01-000009", paid[0].getPayment(), Money.ofCents(400), "C7").state());
+
+        service.refundAnswers.add(PaymentResult.notAvailable("timeout"));
+        service.statusAnswers.add(PaymentResult.notAvailable("timeout"));
+        assertEquals(RefundState.PENDING,
+                card.refund("R01-000009", paid[0].getPayment(), Money.ofCents(400), "C7").state());
+    }
+
+    // TC-UC2-50: a retry of the same return uses the same transaction ID (the Payment Service never refunds twice,
+    // IR-02); a payment that is not a card payment is refused
+    @Test
+    void cardRefundRetryUsesTheSameTransactionID() {
+        FakePaymentService service = new FakePaymentService();
+        Sale[] paid = new Sale[1];
+        CreditCardPaymentMethod card = cardWithPaidSale(service, paid);
+        service.refundAnswers.add(PaymentResult.notAvailable("timeout"));
+        service.statusAnswers.add(PaymentResult.processing());
+        service.refundAnswers.add(PaymentResult.approved("RFND1", "REF1", null));
+
+        card.refund("R01-000009", paid[0].getPayment(), Money.ofCents(400), "C7");
+        card.refund("R01-000009", paid[0].getPayment(), Money.ofCents(400), "C7");
+
+        assertEquals(2, service.refunds.size());
+        assertEquals(service.refunds.get(0), service.refunds.get(1));
+        Sale cashSale = endedSale();
+        cashSale.setPayment(new CheckPayment(Money.ofCents(1000), cashSale.getDateTime(), "CHK9"));
+        assertThrows(IllegalArgumentException.class,
+                () -> card.refund("R01-000010", cashSale.getPayment(), Money.ofCents(400), "C7"));
     }
 
     // getAvailableTenders: the tenders of the configuration; a tender that is not enabled is refused (AD-08)

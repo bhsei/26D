@@ -499,7 +499,7 @@ One subsection per decision, with this template. AD-01 to AD-03 were proposed in
   public interface PaymentMethod {
       TenderType tenderType();                                  // CASH, CREDIT_CARD, CHECK
       PaymentOutcome pay(Transaction transaction, Money amount); // APPROVED with a new Payment, DECLINED or NOT_AVAILABLE
-      RefundOutcome refund(Payment original, Money amount, String employeeID); // same tender as the original payment (BR-08); get(CASH).refund after a manager approval; employeeID = cashier of the session, for the cash drawer (IR-14)
+      RefundOutcome refund(String transactionID, Payment original, Money amount, String employeeID); // same tender as the original payment (BR-08); transactionID = the return or rental return (IR-02, W14); get(CASH).refund after a manager approval; employeeID = cashier of the session, for the cash drawer (IR-14)
       void giveUp(Transaction transaction);                     // after NOT_AVAILABLE: void with the same transaction ID (IR-15, AD-07)
   }
   ```

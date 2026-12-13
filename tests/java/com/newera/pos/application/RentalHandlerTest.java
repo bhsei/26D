@@ -143,7 +143,7 @@ class RentalHandlerTest {
         }
 
         @Override
-        public RefundOutcome refund(Payment original, Money amount, String employeeID) {
+        public RefundOutcome refund(String transactionID, Payment original, Money amount, String employeeID) {
             throw new UnsupportedOperationException();
         }
 

@@ -16,7 +16,11 @@ public interface PaymentMethod {
 
     PaymentOutcome pay(Transaction t, Money amount);
 
-    RefundOutcome refund(Payment original, Money amount, String employeeID);
+    /**
+     * Refunds {@code amount} in the tender of the original payment (BR-08). The transaction ID is the one of the
+     * return or rental return: a retry or a status check of the same refund uses the same ID (IR-02, AD-07).
+     */
+    RefundOutcome refund(String transactionID, Payment original, Money amount, String employeeID);
 
     void giveUp(Transaction t);
 }

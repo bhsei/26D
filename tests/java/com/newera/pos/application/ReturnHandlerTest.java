@@ -410,7 +410,7 @@ class ReturnHandlerTest {
             }
 
             @Override
-            public RefundOutcome refund(Payment original, Money amount, String employeeID) {
+            public RefundOutcome refund(String transactionID, Payment original, Money amount, String employeeID) {
                 return RefundOutcome.needsApproval("DECLINED");
             }
 
@@ -444,7 +444,7 @@ class ReturnHandlerTest {
             }
 
             @Override
-            public RefundOutcome refund(Payment original, Money amount, String employeeID) {
+            public RefundOutcome refund(String transactionID, Payment original, Money amount, String employeeID) {
                 return outcome;
             }
 

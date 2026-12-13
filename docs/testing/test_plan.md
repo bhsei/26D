@@ -13,7 +13,8 @@ Team D · Software Engineering · BUAA · Increment 3 (Implementation and test)
 | 0.1.6 | 2026-12-12 | Avni | System API and SQLite integration test cases of UC3 (sections 5.5.2 and 5.5.3) |
 | 0.1.7 | 2026-12-12 | Avni | Acceptance test cases AC-01 to AC-05 of SRS §4.1 with the test data and the stubs (section 5.6) |
 | 0.1.8 | 2026-12-12 | Avni | Traceability of UC3 (section 6.6) |
-| 0.1.9 | 2026-12-13 | Yasmine | UC2 W14: cases TC-UC2-40 to TC-UC2-46 (approval of a cash refund, refund status, check) and the system API cases TC-API-30 to TC-API-32 written and passing; the card refund cases are renumbered TC-UC2-47 to TC-UC2-51 (still planned); traceability of UC2 updated |
+| 0.1.9 | 2026-12-13 | Yasmine | UC2 W14: cases TC-UC2-40 to TC-UC2-46 (approval of a cash refund, refund status, check) and the system API cases TC-API-30 to TC-API-32 written and passing; traceability of UC2 updated |
+| 0.1.10 | 2026-12-13 | Yasmine | UC2 W14: card refund cases TC-UC2-47 to TC-UC2-50 written and passing (the transaction ID is a parameter of `PaymentMethod.refund`); the acceptance case is TC-UC2-51 (planned) |
 
 > **Status: v0.1 (W13).** This is the first version of the plan. The list of test cases per requirement (section 6.2) is completed in v0.2 (W14); the results go into the test report (W15).
 
@@ -356,7 +357,7 @@ Owner: Alfonso. The unit cases below are in the tests of the W13 code (the case 
 
 ### 5.3 Test cases of UC2 Handle Returns (Yasmine)
 
-Owner: Yasmine. The unit cases below are in the tests of the W13 code (the case number is in the comment above the test method). They use fakes for the repositories, the store database, the cash drawer and the printer (DC-01), and the real `Sale` of UC1 for the domain tests. Contracts 5, 6, 7, 8 (cash refund), 9 (approval of a cash refund), 36 and 37, the status check of a pending card refund (Contract 30, extension 9b2b) and the extensions 4a, 5a, 6a, 9b2a and 9c are covered, and the routes of `ReturnController` (section 5.3.2). The refund of a card payment itself (`CreditCardPaymentMethod.refund`, Contract 8 with a card) waits for the decision about the transaction ID in `PaymentMethod.refund` and is planned in section 5.3.3.
+Owner: Yasmine. The unit cases below are in the tests of the W13 code (the case number is in the comment above the test method). They use fakes for the repositories, the store database, the cash drawer and the printer (DC-01), and the real `Sale` of UC1 for the domain tests. Contracts 5, 6, 7, 8 (cash refund), 9 (approval of a cash refund), 36 and 37, the status check of a pending card refund (Contract 30, extension 9b2b) and the extensions 4a, 5a, 6a, 9b2a and 9c are covered, and the routes of `ReturnController` (section 5.3.2). The card refund (`CreditCardPaymentMethod.refund`, Contract 8 with a card, extensions 9b2a and 9b2b) is covered by TC-UC2-47 to TC-UC2-50; the acceptance case with the simulators is planned in section 5.3.3.
 
 #### 5.3.1 Unit cases (level: unit)
 
@@ -408,6 +409,10 @@ Owner: Yasmine. The unit cases below are in the tests of the W13 code (the case 
 | TC-UC2-44 | An answer that is not known (`NOT_AVAILABLE`) never leads to cash: the refund stays `PENDING` and nothing is written | FR-26, FR-77 | `ReturnHandlerTest` | Pass |
 | TC-UC2-45 | A status check or an approval of a return without a saved refund, or of a refund that does not wait for approval, is refused (409); a refund that is already final is answered as it is | FR-25, FR-77 | `ReturnHandlerTest` | Pass |
 | TC-UC2-46 | 9c: the sale was paid by check: the refund needs a store manager and the Payment Service is not called | FR-25 | `PaymentMethodsTest` | Pass |
+| TC-UC2-47 | Card refund approved: the Payment Service gets the transaction ID of the return and the payment reference of the sale, never the card number; the state is `CARD_REFUNDED` with the reference and no status check is needed | FR-26, IR-03, NFR-11 | `PaymentMethodsTest` | Pass |
+| TC-UC2-48 | 9b2a: card refund declined (confirmed failure): `NEEDS_APPROVAL` with the reason, nothing is paid or saved | FR-25, FR-26 | `PaymentMethodsTest` | Pass |
+| TC-UC2-49 | 9b2b: no answer: the status is asked once with the same transaction ID; `APPROVED` gives `CARD_REFUNDED`, a confirmed failure gives `NEEDS_APPROVAL`, `PROCESSING` or no answer gives `PENDING` (saved, nothing paid) | FR-26, FR-77 | `PaymentMethodsTest` | Pass |
+| TC-UC2-50 | A retry of the same return sends the same refund request (same transaction ID, same payment reference), so the Payment Service never refunds twice (IR-02); a payment that is not a card payment is refused | FR-26, IR-02 | `PaymentMethodsTest` | Pass |
 
 #### 5.3.2 System API cases (level: integration)
 
@@ -419,15 +424,11 @@ The routes of `ReturnController` are tested with the real `ReturnHandler`, the l
 | TC-API-31 | `DELETE /api/returns/{id}` answers 204 and a second call is 404; a return that is not in progress is 404 | FR-24, Contract 36 | Pass |
 | TC-API-32 | `POST …/refund-status` and `POST …/cash-approval` of a return without a saved refund are 409; a cash approval without a reason is 400 | FR-25, FR-77, Contracts 9 and 30 | Pass |
 
-#### 5.3.3 Cases planned for W14 (card refund, not written yet)
+#### 5.3.3 Cases planned for W15 (not written yet)
 
 | ID | Title and expected result | Requirements | Level |
 |---|---|---|---|
-| TC-UC2-47 | Card refund approved: the Payment Service gets the transaction ID and the payment reference, never the card number; the state is `CARD_REFUNDED` with the reference | FR-26, IR-03, NFR-11 | Unit |
-| TC-UC2-48 | 9b2a: card refund declined (confirmed failure): `NEEDS_APPROVAL`, nothing is paid or saved | FR-25, FR-26 | Unit |
-| TC-UC2-49 | 9b2b: no answer: the status is asked once with the same transaction ID; `PROCESSING` or no answer gives `PENDING`, nothing is paid | FR-26, FR-77 | Unit |
-| TC-UC2-50 | A second call for the same return uses the same transaction ID (a retry never refunds twice, IR-02) | FR-26, IR-02 | Unit |
-| TC-UC2-51 | Acceptance: the return of a sale paid in cash and of a sale paid by card, through the API with the simulators | AC of UC2 | Acceptance |
+| TC-UC2-51 | Acceptance: the return of a sale paid in cash and of a sale paid by card, through the API with the simulators (real `CreditCardPaymentMethod` and `PaymentServiceStub`) | AC of UC2 | Acceptance |
 
 ### 5.4 Test cases of UC5 Return Rental (Alfonso)
 
@@ -736,7 +737,7 @@ Every FR of UC4 (FR-40 to FR-49, FR-60 to FR-63, FR-74, FR-75) has at least one 
 
 ### 6.5 Traceability of UC2 (Yasmine)
 
-Every FR of UC2 (FR-20 to FR-29) has at least one case. The approval of a cash refund (Contract 9), the status check of a pending card refund (Contract 30) and the check (9c) are covered by TC-UC2-40 to TC-UC2-46 and the routes by TC-API-30 to TC-API-32. The refund of the card payment itself (FR-26) is covered only at the level of the types (TC-UC2-32) and, through the pending-refund cases, by the status check; its own cases TC-UC2-47 to TC-UC2-51 are planned (section 5.3.3). FR-28 (sending to the Accounting System) is covered up to the creation of the record and its saving with the return (TC-UC2-36); the sending is tested with the `AccountingSender`. FR-29 is covered without the receipt number of the original sale: the `Receipt` has no field for it yet (to be decided with Alfonso).
+Every FR of UC2 (FR-20 to FR-29) has at least one case. The approval of a cash refund (Contract 9), the status check of a pending card refund (Contract 30) and the check (9c) are covered by TC-UC2-40 to TC-UC2-46 and the routes by TC-API-30 to TC-API-32. The card refund (FR-26) is covered by TC-UC2-47 to TC-UC2-50; the acceptance case TC-UC2-51 is planned (section 5.3.3). FR-28 (sending to the Accounting System) is covered up to the creation of the record and its saving with the return (TC-UC2-36); the sending is tested with the `AccountingSender`. FR-29 is covered without the receipt number of the original sale: the `Receipt` has no field for it yet (to be decided with Alfonso).
 
 | Requirement | Test cases |
 |---|---|
@@ -745,12 +746,12 @@ Every FR of UC2 (FR-20 to FR-29) has at least one case. The approval of a cash r
 | FR-22 | TC-UC2-04, TC-UC2-09, TC-UC2-10, TC-UC2-17, TC-UC2-18, TC-UC2-19, TC-UC2-20, TC-UC2-21, TC-UC2-29, TC-UC2-30, TC-UC2-31, TC-UC2-38 |
 | FR-23 | TC-UC2-01, TC-UC2-02, TC-UC2-03, TC-UC2-17, TC-UC2-29, TC-UC2-36 |
 | FR-24 | TC-UC2-12, TC-UC2-13, TC-API-31 |
-| FR-25 | TC-UC2-32, TC-UC2-34, TC-UC2-35, TC-UC2-36, TC-UC2-39, TC-UC2-40, TC-UC2-41, TC-UC2-43, TC-UC2-45, TC-UC2-46, TC-API-30, TC-API-32; TC-UC2-48 (planned) |
-| FR-26 | TC-UC2-32, TC-UC2-42, TC-UC2-44; TC-UC2-47, TC-UC2-48, TC-UC2-49, TC-UC2-50 (planned) |
+| FR-25 | TC-UC2-32, TC-UC2-34, TC-UC2-35, TC-UC2-36, TC-UC2-39, TC-UC2-40, TC-UC2-41, TC-UC2-43, TC-UC2-45, TC-UC2-46, TC-UC2-48, TC-API-30, TC-API-32 |
+| FR-26 | TC-UC2-32, TC-UC2-42, TC-UC2-44, TC-UC2-47, TC-UC2-48, TC-UC2-49, TC-UC2-50; TC-UC2-51 (planned) |
 | FR-27 | TC-UC2-36 |
 | FR-28 | TC-UC2-36 |
 | FR-29 | TC-UC2-36, TC-UC2-37, TC-UC2-40, TC-API-30 |
-| FR-77 (pending refunds) | TC-UC2-33, TC-UC2-42, TC-UC2-43, TC-UC2-44, TC-UC2-45, TC-API-32; TC-UC2-49 (planned) |
+| FR-77 (pending refunds) | TC-UC2-33, TC-UC2-42, TC-UC2-43, TC-UC2-44, TC-UC2-45, TC-UC2-49, TC-API-32 |
 
 ### 6.6 Traceability of UC3 (Avni)
 

@@ -58,7 +58,7 @@ public class CheckPaymentMethod implements PaymentMethod {
     }
 
     @Override
-    public RefundOutcome refund(Payment original, Money amount, String employeeID) {
+    public RefundOutcome refund(String transactionID, Payment original, Money amount, String employeeID) {
         // 9c: a check cannot be sent back; the refund is paid in cash only when a store manager approves it (FR-25),
         // with approveCashRefund. Nothing is paid and nothing is saved here.
         return RefundOutcome.needsApproval("a check is refunded in cash only with a store manager");

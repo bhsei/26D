@@ -45,7 +45,7 @@ public class CashPaymentMethod implements PaymentMethod {
     }
 
     @Override
-    public RefundOutcome refund(Payment original, Money amount, String employeeID) {
+    public RefundOutcome refund(String transactionID, Payment original, Money amount, String employeeID) {
         DrawerStatus drawerStatus = drawer.open(DrawerReason.CASH_REFUND, employeeID);
         return RefundOutcome.cashPaid(drawerStatus == DrawerStatus.OPENED);
     }

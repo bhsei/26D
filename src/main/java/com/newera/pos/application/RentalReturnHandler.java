@@ -278,7 +278,7 @@ public class RentalReturnHandler {
         if (!amount.equals(Money.ZERO)) {
             Payment original = rentalReturn.rentalPayment();
             PaymentMethod method = paymentMethods.get(original.tender());
-            outcome = method.refund(original, amount, session.getCashier().getEmployeeID());
+            outcome = method.refund(rentalReturn.transactionID(), original, amount, session.getCashier().getEmployeeID());
             rentalReturn.addRefund(outcome);
             if (!outcome.canBeSaved()) {
                 return ConfirmResult.needsApproval(outcome.reason());
@@ -315,7 +315,7 @@ public class RentalReturnHandler {
         if (check.status() != ApprovalResult.Status.OK) {
             return ConfirmResult.notApproved();
         }
-        RefundOutcome cash = paymentMethods.get(TenderType.CASH).refund(null, saved.amount(),
+        RefundOutcome cash = paymentMethods.get(TenderType.CASH).refund(rentalReturnID, null, saved.amount(),
                 session.getCashier().getEmployeeID());
         transactions.addRefundStatus(saved.refundID(), RefundState.CASH_PAID, null,
                 check.manager().getEmployeeID(), reason);
@@ -333,7 +333,7 @@ public class RentalReturnHandler {
             return ConfirmResult.notApproved();
         }
         refund.approve(check.manager(), reason);
-        RefundOutcome cash = paymentMethods.get(TenderType.CASH).refund(rentalReturn.rentalPayment(),
+        RefundOutcome cash = paymentMethods.get(TenderType.CASH).refund(rentalReturn.transactionID(), rentalReturn.rentalPayment(),
                 refund.getAmount(), session.getCashier().getEmployeeID());
         AccountingRecord record = rentalReturn.complete();
         transactions.saveCompleted(rentalReturn, record);

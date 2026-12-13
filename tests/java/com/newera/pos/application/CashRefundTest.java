@@ -27,7 +27,7 @@ class CashRefundTest {
         };
         CashPaymentMethod cash = new CashPaymentMethod(drawer, () -> "E-017", Clock.systemUTC());
 
-        RefundOutcome outcome = cash.refund(null, Money.ofCents(2750), "E-017");
+        RefundOutcome outcome = cash.refund("R01-000009", null, Money.ofCents(2750), "E-017");
 
         assertEquals(RefundState.CASH_PAID, outcome.state());
         assertTrue(outcome.drawerOpened());
@@ -40,7 +40,7 @@ class CashRefundTest {
         CashDrawer drawer = (reason, employeeID) -> DrawerStatus.ERROR;
         CashPaymentMethod cash = new CashPaymentMethod(drawer, () -> "E-017", Clock.systemUTC());
 
-        RefundOutcome outcome = cash.refund(null, Money.ofCents(100), "E-017");
+        RefundOutcome outcome = cash.refund("R01-000009", null, Money.ofCents(100), "E-017");
 
         assertEquals(RefundState.CASH_PAID, outcome.state());
         assertEquals(Boolean.FALSE, outcome.drawerOpened());
