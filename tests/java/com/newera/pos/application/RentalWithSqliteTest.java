@@ -202,9 +202,6 @@ class RentalWithSqliteTest {
     // saved with tax_to_correct, so the tax can be corrected later; the deposit is not taxed (BR-10)
     @Test
     void whenTheTaxCalculatorIsDownTheDefaultRateIsUsedAndMarked() {
-        db.inTransaction(c -> SqliteDatabase.update(c,
-                "INSERT INTO settings (setting_key, setting_value, updated_at) VALUES ('default_tax_rate', '0.0825', ?)",
-                "2026-12-04T07:00:00Z"));
         TaxCalculatorStub offline = new TaxCalculatorStub();
         offline.setOffline(true);
         RentalHandler rental = handler(RegisterFixture.CLOCK,

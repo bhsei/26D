@@ -1,5 +1,5 @@
 -- Test data of one small store: register R01, three products, two rentable items, one open session, one sale paid in cash
--- and one rental that is open. Used by the repository tests (W13). Same data, written for each database product.
+-- and one rental that is open, and the default tax rate of the settings (IR-05). Used by the repository tests (W13). Same data, written for each database product.
 INSERT INTO register (register_id) VALUES ('R01'), ('R02');
 INSERT INTO customer (customer_id) VALUES ('R01-C000001');
 INSERT INTO product (item_id, name, price_cents, stock_level, reorder_threshold, is_rentable, rental_fee_per_day_cents, deposit_cents, is_active) VALUES
@@ -27,6 +27,7 @@ INSERT INTO employee_copy (employee_id, name, role, is_active, pin_hash, pin_sal
     ('E-200', 'Test Manager', 'STORE_MANAGER', 1, 'not-a-real-hash', 'not-a-real-salt', '2026-12-03T07:00:00Z');
 INSERT INTO register_state (register_id, transaction_counter, customer_counter, last_transaction_id, last_synced_at, employee_list_updated_at) VALUES
     ('R01', 2, 1, 'R01-000002', '2026-12-03T08:00:00Z', '2026-12-03T07:00:00Z');
+INSERT INTO settings (setting_key, setting_value, updated_at) VALUES ('default_tax_rate', '0.0825', '2026-12-03T07:00:00Z');
 INSERT INTO local_hold (serial_number, transaction_id, held_since) VALUES ('KY-0001', 'R01-000002', '2026-12-03T09:00:00Z');
 INSERT INTO accounting_queue (transaction_id, payload, queued_at, attempts, last_attempt_at, status, rejected_reason) VALUES
     ('R01-000001', '{"transactionID":"R01-000001","type":"SALE","dateTime":"2026-12-03T08:15:00Z","subtotalCents":12449,"taxCents":1027,"totalCents":13476,"taxToBeCorrected":false,"tender":"CASH","authorizationCode":null}', '2026-12-03T08:15:31Z', 0, NULL, 'WAITING', NULL),
