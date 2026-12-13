@@ -97,6 +97,18 @@ Roles were confirmed by the team in W05 (see the [W05 report](weekly-reports/W05
 | W10  | [Weekly_Report_W10.pptx](weekly-reports/W10/Weekly_Report_W10.pptx) | User interface design: 15 screens and a manager dialog with their system operations, navigation of UC1 to UC5, UI rules, UI class diagram (22 classes), navigation sequence diagram of UC1, prototype of all the screens; AD-05 local storage and store database, AD-06 Accounting queue, AD-08 payment methods; data model (E/R); storage interfaces; open questions 6 and 8 decided (SRS v1.3); internal reviews #57 to #61 |
 | W11  | [Weekly_Report_W11.pptx](weekly-reports/W11/Weekly_Report_W11.pptx) | Design milestone, end of increment 2: detailed design v1.0 (design sequence diagrams of UC1 to UC5, design class diagram, activity and state diagrams); architecture, system interfaces, UI design and data model at v1.0; AD-04 to AD-10 accepted; SRS v1.4 with every open question decided; seven internal reviews (#63 to #69) |
 
+## Run the POS
+
+Java 17 and Maven are needed.
+
+| What | Command |
+| --- | --- |
+| Run the tests | `mvn test` (the tests of the store database run only with the `POS_TEST_PG_*` variables, see `src/main/resources/db/README.md`; GitHub Actions runs them on every push) |
+| Start the POS with the demo data | `mvn compile exec:java -Dpos.demo=true`, then open http://localhost:7070 |
+| Log in | Cashier `E-100`, PIN `1234`; store manager `E-200`, PIN `9999` (HR System stub) |
+
+The demo data has 6 products to sell, 2 kayaks and 2 bikes to rent, and the rental of the kayak `KY-0001` by the customer `R01-C000001`, 2 days late, to show UC5. The local database is the file `newera-pos-R01.db` (not committed); delete it to start again.
+
 ## Working rules
 
 The full rules (Git workflow, file naming, branches and reviews with GitHub Issues) are in [CONTRIBUTING.md](CONTRIBUTING.md). In short:
