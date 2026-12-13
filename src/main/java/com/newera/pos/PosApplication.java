@@ -86,6 +86,8 @@ import java.util.concurrent.TimeUnit;
  *   <li>{@code pos.storeDatabase.url}, {@code pos.storeDatabase.user} and the environment variable
  *       {@code NEWERA_STORE_PASSWORD}: the store database (PostgreSQL). When it cannot be reached the POS goes on
  *       with its local copy (AD-05).</li>
+ *   <li>{@code pos.demo=true}: loads the demo data (db/demo_data.sql) into a local database without products, so the
+ *       POS can be shown in the browser: {@code mvn compile exec:java -Dpos.demo=true}.</li>
  * </ul>
  * The real external systems are out of scope of the project (DC-01): only the stubs are wired.
  */
@@ -142,6 +144,9 @@ public class PosApplication {
                 "newera-pos-" + registerID + ".db")));
         db.createSchema();
         db.ensureRegister(registerID);
+        if (Boolean.getBoolean("pos.demo")) {
+            loadDemoData(db);
+        }
         TransactionRepository transactions = new SqliteTransactionRepository(db, registerID);
         ItemRepository items = new SqliteItemRepository(db);
         SessionRepository sessions = new SqliteSessionRepository(db, registerID);
@@ -233,6 +238,15 @@ public class PosApplication {
             Thread.currentThread().interrupt();
         }
         db.close();
+    }
+
+    /** The demo data is loaded only once: into a local database that has no product yet (register R01). */
+    private static void loadDemoData(SqliteDatabase db) {
+        boolean empty = db.inTransaction(c -> SqliteDatabase.query(c, "SELECT count(*) FROM product",
+                r -> r.getInt(1)).get(0) == 0);
+        if (empty) {
+            db.runScript("/db/demo_data.sql");
+        }
     }
 
     /** The employee ID of the cashier of the open session, logged with each opening of the cash drawer (IR-14). */
