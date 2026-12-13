@@ -14,8 +14,12 @@ import com.newera.pos.domain.payments.RefundState;
 import com.newera.pos.domain.payments.TenderType;
 import com.newera.pos.domain.shared.Money;
 import com.newera.pos.domain.transactions.RentalTotals;
+import com.newera.pos.technical.external.TaxCalculatorAdapter;
+import com.newera.pos.technical.external.stub.TaxCalculatorStub;
+import com.newera.pos.technical.logging.EventLog;
 import com.newera.pos.technical.storage.SqliteDatabase;
 import java.lang.reflect.Proxy;
+import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -128,6 +132,23 @@ class HandlersWithSqliteTest {
         assertEquals(4, register.count("SELECT stock_level FROM product WHERE item_id = 'P-1001'"));
         assertEquals("R01-000004", sellStoves(1));
         assertEquals(1, register.count("SELECT count(*) FROM pos_transaction WHERE transaction_id = 'R01-000004'"));
+    }
+
+    // UC1 with the Tax Calculator down (IR-05): the default tax rate of the settings is used (8.25 % of 34.50 = 2.85), and the sale
+    // is saved with tax_to_correct and goes to the store database with the same flag
+    @Test
+    void aSaleWithTheTaxCalculatorDownUsesTheDefaultRateAndIsMarkedToCorrect() {
+        TaxCalculatorStub offline = new TaxCalculatorStub();
+        offline.setOffline(true);
+        SaleHandler sale = register.saleHandler(new TaxCalculatorAdapter(offline, new EventLog(), Duration.ofMillis(500)));
+        String id = sale.makeNewSale();
+        sale.enterItem("P-1002", 1);
+        TotalResult totals = sale.endSale();
+        assertTrue(totals.taxToBeCorrected());
+        assertEquals(Money.ofCents(285), totals.tax());
+        assertEquals(PaymentOutcome.Status.APPROVED, sale.makePayment(totals.total(), TenderType.CASH).status());
+        assertEquals(1, register.count("SELECT tax_to_correct FROM pos_transaction WHERE transaction_id = ?", id));
+        assertEquals(285, register.count("SELECT tax_cents FROM pos_transaction WHERE transaction_id = ?", id));
     }
 
     /** UC3: the customer R01-C000001 rents the kayak KY-0002 for 1 day and pays in cash; answers the rental number. */

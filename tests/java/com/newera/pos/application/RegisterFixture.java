@@ -2,6 +2,7 @@ package com.newera.pos.application;
 
 import com.newera.pos.application.interfaces.DrawerStatus;
 import com.newera.pos.application.interfaces.StoreDatabaseSync;
+import com.newera.pos.application.interfaces.TaxCalculator;
 import com.newera.pos.domain.catalog.ProductCatalog;
 import com.newera.pos.domain.shared.Money;
 import com.newera.pos.domain.store.CashierSession;
@@ -57,7 +58,12 @@ public final class RegisterFixture {
     }
 
     public SaleHandler saleHandler() {
-        return new SaleHandler(session, transactions, catalog, new TaxCalculatorStub(), settings, methods,
+        return saleHandler(new TaxCalculatorStub());
+    }
+
+    /** A sale handler with another Tax Calculator, for example one that does not answer. */
+    public SaleHandler saleHandler(TaxCalculator tax) {
+        return new SaleHandler(session, transactions, catalog, tax, settings, methods,
                 new ReceiptPrinterDriver(), approval);
     }
 
