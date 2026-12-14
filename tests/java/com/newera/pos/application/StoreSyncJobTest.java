@@ -11,6 +11,7 @@ import com.newera.pos.application.Uc4Fakes.RecordingLog;
 import com.newera.pos.application.interfaces.StoreDatabaseSync;
 import com.newera.pos.application.interfaces.SyncResult;
 import com.newera.pos.technical.logging.EventLog;
+import com.newera.pos.technical.logging.MemorySystemStatusBoard;
 import java.lang.reflect.Proxy;
 import java.time.Clock;
 import java.time.Instant;
@@ -86,6 +87,7 @@ class StoreSyncJobTest {
     private StoreDatabaseSync sync;
     private FailedAttemptLog log;
     private CountingSender sender;
+    private MemorySystemStatusBoard board;
 
     @BeforeEach
     void setUp() {
@@ -125,10 +127,11 @@ class StoreSyncJobTest {
                 }));
         log = new FailedAttemptLog();
         sender = new CountingSender();
+        board = new MemorySystemStatusBoard();
     }
 
     private StoreSyncJob job() {
-        return new StoreSyncJob(executor, sync, sender, log, CLOCK);
+        return new StoreSyncJob(executor, sync, sender, log, CLOCK, board);
     }
 
     // TC-UC4-110: start schedules the copy down and the sending up with a fixed DELAY, not a fixed rate (AD-05, rules 1, 3)
@@ -275,6 +278,28 @@ class StoreSyncJobTest {
     void TC_UC4_121_missing_dependency_is_refused() {
         assertNotNull(job());
         org.junit.jupiter.api.Assertions.assertThrows(NullPointerException.class,
-                () -> new StoreSyncJob(null, sync, sender, log, CLOCK));
+                () -> new StoreSyncJob(null, sync, sender, log, CLOCK, board));
+    }
+
+    // TC-UC4-122: every run reports the store database to the board: reachable for OK and FAILED, not reachable for NOT_AVAILABLE or an error (NFR-15)
+    @Test
+    void TC_UC4_122_runs_report_the_store_database_to_the_board() {
+        job().start();
+
+        scheduled.get(0).task().run();
+        assertTrue(board.last("Store database").orElseThrow().available());
+
+        downAnswer = SyncResult.notAvailable("no connection");
+        scheduled.get(0).task().run();
+        assertFalse(board.last("Store database").orElseThrow().available());
+        assertEquals(CLOCK.instant(), board.last("Store database").orElseThrow().lastSuccess());   // the last good call is kept
+
+        upAnswer = SyncResult.failed(1, "record refused");              // the store answered: it is reachable
+        scheduled.get(1).task().run();
+        assertTrue(board.last("Store database").orElseThrow().available());
+
+        downThrows = new IllegalStateException("boom");
+        scheduled.get(0).task().run();
+        assertFalse(board.last("Store database").orElseThrow().available());
     }
 }

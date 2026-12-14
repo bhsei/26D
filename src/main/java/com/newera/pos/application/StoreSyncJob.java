@@ -2,6 +2,7 @@ package com.newera.pos.application;
 
 import com.newera.pos.application.interfaces.StoreDatabaseSync;
 import com.newera.pos.application.interfaces.SyncResult;
+import com.newera.pos.application.interfaces.SystemStatusBoard;
 import com.newera.pos.technical.logging.EventLog;
 import java.time.Clock;
 import java.util.ArrayList;
@@ -42,17 +43,20 @@ public class StoreSyncJob {
     private final AccountingSender accountingSender;
     private final EventLog log;
     private final Clock clock;
+    private final SystemStatusBoard board;
 
     private final List<ScheduledFuture<?>> jobs = new ArrayList<>();
     private boolean started;
 
     public StoreSyncJob(ScheduledExecutorService executor, StoreDatabaseSync sync, AccountingSender accountingSender,
-                        EventLog log, Clock clock) {
+                        EventLog log, Clock clock,
+                        SystemStatusBoard board) {
         this.executor = Objects.requireNonNull(executor);
         this.sync = Objects.requireNonNull(sync);
         this.accountingSender = Objects.requireNonNull(accountingSender);
         this.log = Objects.requireNonNull(log);
         this.clock = Objects.requireNonNull(clock);
+        this.board = Objects.requireNonNull(board);
     }
 
     /**
@@ -102,6 +106,8 @@ public class StoreSyncJob {
     private void runSafely(String what, Supplier<SyncResult> job) {
         try {
             SyncResult result = job.get();
+            // FAILED means that the store database answered and refused a record: it is reachable (system_interfaces.md §3.8)
+            reportStoreDatabase(result != null && result.status() != SyncResult.Status.NOT_AVAILABLE);
             if (result == null) {
                 logProblem(what, "no answer");
             } else if (!result.isOk()) {
@@ -109,7 +115,17 @@ public class StoreSyncJob {
                 logProblem(what, result.status() + (result.message() == null ? "" : ": " + result.message()));
             }
         } catch (Throwable t) {
+            reportStoreDatabase(false);
             logProblem(what, "error " + t.getClass().getSimpleName());
+        }
+    }
+
+    /** The status of the store database for getSystemStatus(); it must not stop the job either. */
+    private void reportStoreDatabase(boolean reachable) {
+        try {
+            board.report(STORE_DATABASE, reachable, clock.instant());
+        } catch (Throwable ignored) {
+            // nothing else can be done here
         }
     }
 
