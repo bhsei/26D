@@ -1,5 +1,6 @@
-// NewEra POS - prototype data and helpers
-// All data is fake. Nothing is sent to a real system.
+// NewEra POS - screen helpers
+// The sale screens (S-04, S-05, S-06) call the system API of the POS (system_interfaces.md §3.2).
+// The other screens still use the fake data below until their routes exist (W14).
 
 var REGISTER = "R03";         // register ID, first part of every transaction ID (AD-05)
 var TAX_RATE = 0.21;          // rate returned by the Tax Calculator (fake)
@@ -44,6 +45,48 @@ function parseAmount(s) {
 
 function round2(n) {
   return Math.round(n * 100) / 100;
+}
+
+// amounts of the API are strings with two decimals ("37.90", system_interfaces.md §2)
+function num(s) {
+  return s === null || s === undefined ? 0 : parseFloat(s);
+}
+
+function apiAmount(n) {
+  return round2(n).toFixed(2);
+}
+
+// ---------- system API (system_interfaces.md §2, §3) ----------
+// api("POST", "/api/sales", body) gives a Promise of the JSON answer (null for 204).
+// An answer that is not 2xx rejects with { status, error, message }: message is the text for the cashier.
+function api(method, path, body) {
+  var options = { method: method, headers: {} };
+  if (body !== undefined) {
+    options.headers["Content-Type"] = "application/json";
+    options.body = JSON.stringify(body);
+  }
+  return fetch(path, options).then(function (response) {
+    if (response.status === 204) return null;
+    return response.text().then(function (text) {
+      var data = null;
+      try { data = text ? JSON.parse(text) : null; } catch (e) {}
+      if (response.ok) return data;
+      throw {
+        status: response.status,
+        error: data && data.error,
+        message: (data && data.message) || "The POS did not answer (" + response.status + ")."
+      };
+    });
+  }, function () {
+    throw { status: 0, error: "OFFLINE", message: "The POS application does not answer. Check that it is running." };
+  });
+}
+
+// 409 without an open cashier session: the routes of UC4 log the cashier in first
+function noSessionText(e) {
+  return e.status === 409 && e.error !== "NOT_ENDED" && e.error !== "ALREADY_PAID" && e.error !== "NO_LINES"
+    ? "No open cashier session. Log in and enter the opening cash first. (" + e.message + ")"
+    : e.message;
 }
 
 // ---------- values kept between pages (sessionStorage) ----------
@@ -124,6 +167,10 @@ function addPendingRefund(p) {
 
 // subtotal, tax, deposit and total of a transaction
 function computeTotals(tx) {
+  if (tx.totals) {
+    // calculated by the POS at endSale (Tax Calculator or default rate)
+    return { subtotal: tx.totals.subtotal, tax: tx.totals.tax, deposit: 0, total: tx.totals.total };
+  }
   if (tx.amountDue) {
     // rental return: rest of the late fee and its tax, already calculated (FR-73)
     return { subtotal: tx.amountDue, tax: 0, deposit: 0, total: tx.amountDue };
@@ -165,8 +212,10 @@ document.addEventListener("DOMContentLoaded", fillTopbar);
 // ---------- D-01 manager approval (dialog) ----------
 // Asks for the employee ID and the PIN of a store manager and, when needed, a reason.
 // opts: { title, text, reason: true/false, extra: "label of an extra field" }
-// onOk({ id, name, reason, extra }) is called when a store manager approves.
-// Prototype: the PIN is not checked, but the role is (only E-2001 is a store manager).
+// onOk({ id, name, pin, reason, extra }) is called when a store manager approves.
+// opts.remote: the POS checks the store manager and the PIN (HR System or local list), so the dialog
+// only checks that the fields are filled; the PIN goes only in the request (NFR-08).
+// Prototype screens: the PIN is not checked, but the role is (only E-2001 is a store manager).
 function managerApproval(opts, onOk) {
   closeOverlay();
 
@@ -180,7 +229,7 @@ function managerApproval(opts, onOk) {
       "<div id='d-error' class='msg msg-error hidden'></div>" +
       (opts.extra ? "<div class='field'><label for='d-extra'>" + opts.extra + "</label><input id='d-extra' type='text'></div>" : "") +
       "<div class='row'>" +
-        "<div class='field'><label for='d-id'>Store manager ID</label><input id='d-id' type='text' placeholder='E-2001'></div>" +
+        "<div class='field'><label for='d-id'>Store manager ID</label><input id='d-id' type='text' placeholder='" + (opts.remote ? "E-200" : "E-2001") + "'></div>" +
         "<div class='field'><label for='d-pin'>PIN</label><input id='d-pin' type='password'></div>" +
       "</div>" +
       (opts.reason ? "<div class='field'><label for='d-reason'>Reason</label><input id='d-reason' type='text'></div>" : "") +
@@ -188,7 +237,7 @@ function managerApproval(opts, onOk) {
         "<button class='btn btn-primary' id='d-ok'>Approve</button>" +
         "<button class='btn' id='d-cancel'>Cancel</button>" +
       "</div>" +
-      "<p class='scan-hint'>Prototype: store manager E-2001 (Ana Torres), any PIN. E-1042 shows the refusal.</p>" +
+      (opts.remote ? "" : "<p class='scan-hint'>Prototype: store manager E-2001 (Ana Torres), any PIN. E-1042 shows the refusal.</p>") +
     "</div>";
   document.body.appendChild(overlay);
   document.getElementById(opts.extra ? "d-extra" : "d-id").focus();
@@ -202,7 +251,8 @@ function managerApproval(opts, onOk) {
     var err = document.getElementById("d-error");
     var problem = "";
     if (opts.extra && extra === "") problem = "Enter the " + opts.extra.toLowerCase() + ".";
-    else if (!MANAGERS[id]) problem = (id || "This employee") + " is not an active store manager. Ask a store manager to approve.";
+    else if (opts.remote && id === "") problem = "Enter the ID of the store manager.";
+    else if (!opts.remote && !MANAGERS[id]) problem = (id || "This employee") + " is not an active store manager. Ask a store manager to approve.";
     else if (pin === "") problem = "Enter the PIN of the store manager.";
     else if (opts.reason && reason === "") problem = "Enter the reason.";
     if (problem) {
@@ -211,7 +261,7 @@ function managerApproval(opts, onOk) {
       return;
     }
     closeOverlay();
-    onOk({ id: id, name: MANAGERS[id], reason: reason, extra: extra });
+    onOk({ id: id, name: MANAGERS[id] || id, pin: pin, reason: reason, extra: extra });
   });
 }
 
