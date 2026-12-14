@@ -21,11 +21,11 @@
           <div class="row">
             <div class="field">
               <label for="customer">Customer ID</label>
-              <input id="customer" type="text" value="C-105" oninput="checkCustomer()">
+              <input id="customer" type="text" placeholder="e.g. R01-C000002" onchange="enterCustomer()">
             </div>
             <div class="field">
               <label for="days">Rental period</label>
-              <select id="days" onchange="update()">
+              <select id="days" onchange="changePeriod()">
                 <option value="1">1 day</option>
                 <option value="3" selected>3 days</option>
                 <option value="7">7 days</option>
@@ -46,7 +46,7 @@
           <div class="row">
             <div class="field">
               <label for="serial">Serial number (scan or type)</label>
-              <input id="serial" type="text" placeholder="e.g. SN-2001-01">
+              <input id="serial" type="text" placeholder="e.g. KY-0002">
             </div>
             <div class="field" style="flex:0">
               <button class="btn btn-primary" onclick="enterSerial()">Enter</button>
@@ -77,10 +77,10 @@
           The Tax Calculator does not answer. The default tax rate is used and the rental will be corrected later.
         </div>
         <div class="panel totals">
-          <div><span>Item</span><span id="sel-name">-</span></div>
+          <div><span>Items</span><span id="sel-name">-</span></div>
           <div><span>Due date</span><span id="due"></span></div>
           <div><span>Rental fee</span><span id="fee"></span></div>
-          <div><span>Tax (21%)</span><span id="tax"></span></div>
+          <div><span>Tax</span><span id="tax"></span></div>
           <div><span>Deposit (no tax)</span><span id="deposit"></span></div>
           <div class="total"><span>Total</span><span id="total"></span></div>
         </div>
@@ -89,169 +89,204 @@
         <div style="flex:1"></div>
 
         <button id="pay" class="btn btn-ok btn-big" onclick="pay()" disabled>Pay</button>
-        <a class="btn btn-big" href="menu.html" onclick="clearTx()">Cancel rental</a>
+        <button class="btn btn-big" onclick="cancelRental()">Cancel rental</button>
       </div>
     </div>
 
     <div class="demo">
       <strong>Prototype:</strong>
-      <span style="white-space:nowrap">C-105 OK · C-200 overdue · other IDs unknown</span>
-      <span id="demo-items" style="flex:1"></span>
+      <span>Connected to the POS. Demo data: customer R01-C000002 can rent, R01-C000001 has a kayak 2 days late. Items KY-0002, BK-0001, BK-0002 are available, KY-0001 is rented.</span>
       <span style="white-space:nowrap">Screen S-08</span>
     </div>
   </div>
 
   <script src="app.js"></script>
   <script>
-    var CUSTOMERS = { "C-105": "ok", "C-200": "overdue" };
-    var selected = null;
+    // S-08 Rental: UC3 through the system API (system_interfaces.md §3.4)
+    var tx = loadTx();
+
+    function show(id, text) {
+      var el = document.getElementById(id);
+      if (text !== undefined) el.textContent = text;
+      el.classList.remove("hidden");
+    }
+
+    function hide(id) {
+      document.getElementById(id).classList.add("hidden");
+    }
+
+    function days() {
+      return parseInt(document.getElementById("days").value, 10);
+    }
+
+    // due date of the API ("2026-12-17") as on the receipt
+    function dateText(iso) {
+      return iso ? new Date(iso + "T00:00:00").toLocaleDateString("en-GB") : "";
+    }
 
     function badge(status) {
-      var cls = status === "Available" ? "badge-available" :
-                status === "Rented" ? "badge-rented" : "badge-maintenance";
-      return "<span class='badge " + cls + "'>" + status + "</span>";
+      var text = { AVAILABLE: "Available", RENTED: "Rented", UNDER_MAINTENANCE: "Under maintenance" }[status] || status;
+      var cls = status === "AVAILABLE" ? "badge-available" : status === "RENTED" ? "badge-rented" : "badge-maintenance";
+      return "<span class='badge " + cls + "'>" + text + "</span>";
     }
 
-    // demo help only: the real POS has no list of all items (FR-32, IR-11)
-    function drawDemoItems() {
-      var groups = {};
-      Object.keys(RENTAL_ITEMS).forEach(function (sn) {
-        var item = RENTAL_ITEMS[sn];
-        var key = item.heldBy ? "On hold at " + item.heldBy : item.status;
-        (groups[key] = groups[key] || []).push(sn);
+    // makeNewRental (Contract 10): a new rental when the page opens, unless one is already in progress
+    function start() {
+      if (tx && tx.type === "Rental" && tx.rentalID) {
+        document.getElementById("customer").value = tx.customer || "";
+        render();
+        return;
+      }
+      api("POST", "/api/rentals").then(function (r) {
+        tx = { type: "Rental", rentalID: r.rentalID, apiPath: "/api/rentals/" + r.rentalID, lines: [] };
+        render();
+      }, function (e) {
+        tx = { type: "Rental", lines: [] };
+        render();
+        show("scan-err", noSessionText(e));
       });
-      document.getElementById("demo-items").textContent = Object.keys(groups).map(function (k) {
-        return k + ": " + groups[k].join(", ");
-      }).join(" · ");
     }
 
-    // the item that was entered, after the checks of pick()
-    function drawItems() {
-      var body = document.getElementById("items");
-      body.innerHTML = "";
-      document.getElementById("item-box").classList.toggle("hidden", !selected);
-      [selected].filter(Boolean).forEach(function (sn) {
-        var item = RENTAL_ITEMS[sn];
-        var p = CATALOG[item.product];
-        var tr = document.createElement("tr");
-        tr.innerHTML =
-          "<td>" + sn + "</td>" +
-          "<td>" + p.name + "</td>" +
-          "<td>" + badge(item.status) + "</td>" +
-          "<td class='num'>" + money(p.fee) + "</td>" +
-          "<td class='num'>" + money(p.deposit) + "</td>";
-        body.appendChild(tr);
+    // enterCustomerID (Contract 11): 404 unknown customer (4a), 409 overdue rental (BR-12)
+    function enterCustomer() {
+      var c = document.getElementById("customer").value.trim().toUpperCase();
+      ["overdue", "unknown", "new-cust"].forEach(hide);
+      tx.customer = null;
+      render();
+      if (c === "" || !tx.rentalID) return;
+      api("PUT", tx.apiPath + "/customer", { customerID: c }).then(function (r) {
+        tx.customer = r.customerID;
+        render();
+      }, function (e) {
+        if (e.status === 404 && e.error === "UNKNOWN_CUSTOMER") show("unknown");
+        else if (e.status === 409 && e.error === "OVERDUE_RENTAL") show("overdue");
+        else show("scan-err", noSessionText(e));
       });
+    }
+
+    // registerCustomer (Contract 12): the POS gives the new customer ID; no personal data (DR-18)
+    function registerCustomer() {
+      api("POST", tx.apiPath + "/customer").then(function (r) {
+        tx.customer = r.customerID;
+        document.getElementById("customer").value = r.customerID;
+        hide("unknown");
+        show("new-cust", "New customer " + r.customerID + ". Give the customer this ID; it is printed on the rental receipt.");
+        render();
+      }, function (e) { show("scan-err", noSessionText(e)); });
     }
 
     function scanSerial() {
-      var codes = Object.keys(RENTAL_ITEMS).map(function (sn) {
-        return { code: sn, label: CATALOG[RENTAL_ITEMS[sn].product].name };
-      });
-      codes.push({ code: "SN-9999-99", label: "Unknown barcode" });
+      var codes = [
+        { code: "KY-0002", label: "Kayak" },
+        { code: "BK-0001", label: "Mountain bike" },
+        { code: "BK-0002", label: "Mountain bike" },
+        { code: "KY-0001", label: "Kayak (rented)" },
+        { code: "SN-9999-99", label: "Unknown barcode" }
+      ];
       openScanner("Scan rental item", codes, function (sn) {
         document.getElementById("serial").value = sn;
-        pick(sn);
+        enterSerial();
       });
     }
 
     // UC3 step 6: scanner or keyboard, so a damaged label still works (IR-11)
     function enterSerial() {
       var sn = document.getElementById("serial").value.trim().toUpperCase();
-      if (sn !== "") pick(sn);
+      if (sn === "" || !tx.rentalID) return;
+      hide("scan-err");
+      // enterRentalItem (Contract 13): 404 unknown, 409 not Available or held by another register (BR-11, AD-05)
+      api("POST", tx.apiPath + "/lines", { serialNumber: sn }).then(function (r) {
+        var line = { lineNumber: r.lineNumber, serial: sn, name: r.description, status: r.itemStatus,
+                     price: num(r.feePerDay), deposit: num(r.deposit), qty: 0 };
+        tx.lines.push(line);
+        document.getElementById("serial").value = "";
+        return setPeriod(line);
+      }, function (e) {
+        show("scan-err", e.status === 404 ? "Item " + sn + " not found. Check the serial number."
+          : e.status === 409 ? e.message + ". Choose another item." : noSessionText(e));
+      });
     }
 
-    // enterRentalItem(serialNumber): FR-32, FR-33, and the hold of AD-05 (UC3 ext. 7b)
-    function pick(sn) {
-      var err = document.getElementById("scan-err");
-      var item = RENTAL_ITEMS[sn];
-      var problem = "";
-      if (!item) problem = "Item " + sn + " not found. Check the serial number.";
-      else if (item.status !== "Available") problem = "This item is " + item.status.toLowerCase() + ". Choose another item.";
-      else if (item.heldBy) problem = "Item " + sn + " is being rented at " + item.heldBy + " right now. Choose another item.";
-      err.textContent = problem;
-      err.classList.toggle("hidden", problem === "");
-      selected = problem ? null : sn;
-      drawItems();
-      update();
+    // selectRentalPeriod (Contract 14): rental fee and due date of the line (1, 3 or 7 days, BR-15)
+    function setPeriod(line) {
+      return api("PUT", tx.apiPath + "/lines/" + line.lineNumber + "/period", { days: days() }).then(function (r) {
+        line.qty = days();
+        line.rentalFee = num(r.rentalFee);
+        line.due = r.dueDate;
+        delete tx.totals;
+        render();
+      }, function (e) { show("scan-err", noSessionText(e)); });
     }
 
-    // FR-31: overdue check and unknown customer
-    function checkCustomer() {
-      var c = document.getElementById("customer").value.trim().toUpperCase();
-      var state = CUSTOMERS[c];
-      document.getElementById("overdue").classList.toggle("hidden", state !== "overdue");
-      document.getElementById("unknown").classList.toggle("hidden", !!state || c === "");
-      if (state !== "new") document.getElementById("new-cust").classList.add("hidden");
-      update();
-      return state === "ok" || state === "new";
+    // 8a: another period for every item of the rental
+    function changePeriod() {
+      tx.lines.forEach(setPeriod);
     }
 
-    // registerCustomer(): customer_id is built like transaction_id, register ID and a counter
-    // (data_model.md, AD-05); no personal data (DR-18)
-    function registerCustomer() {
-      var n = parseInt(getSetting("customer_counter", "11"), 10) + 1;
-      setSetting("customer_counter", String(n));
-      var id = REGISTER + "-" + ("000000" + n).slice(-6);
-      CUSTOMERS[id] = "new";
-      document.getElementById("customer").value = id;
-      checkCustomer();
-      var msg = document.getElementById("new-cust");
-      msg.textContent = "New customer " + id + ". Give the customer this ID; it is printed on the rental receipt.";
-      msg.classList.remove("hidden");
-    }
+    function render() {
+      var body = document.getElementById("items");
+      body.innerHTML = "";
+      tx.lines.forEach(function (l) {
+        var tr = document.createElement("tr");
+        tr.innerHTML =
+          "<td>" + l.serial + "</td>" +
+          "<td>" + l.name + "</td>" +
+          "<td>" + badge(l.status) + "</td>" +
+          "<td class='num'>" + money(l.price) + "</td>" +
+          "<td class='num'>" + money(l.deposit) + "</td>";
+        body.appendChild(tr);
+      });
+      document.getElementById("item-box").classList.toggle("hidden", tx.lines.length === 0);
 
-    function dueDate(days) {
-      var d = new Date();
-      d.setDate(d.getDate() + days);
-      return d.toLocaleDateString("en-GB");
-    }
-
-    function buildTx() {
-      var days = parseInt(document.getElementById("days").value, 10);
-      if (!selected) return null;
-      var p = CATALOG[RENTAL_ITEMS[selected].product];
-      return {
-        type: "Rental",
-        lines: [{ id: RENTAL_ITEMS[selected].product, serial: selected, name: p.name + " - rental, " + days + " day(s)", price: p.fee, qty: days }],
-        deposit: p.deposit,
-        dueDate: dueDate(days)
-      };
-    }
-
-    function update() {
-      var days = parseInt(document.getElementById("days").value, 10);
-      var tx = buildTx();
-      var t = tx ? computeTotals(tx) : { subtotal: 0, tax: 0, deposit: 0, total: 0 };
-
-      document.getElementById("sel-name").textContent = selected ? selected : "-";
-      document.getElementById("due").textContent = dueDate(days);
-      document.getElementById("fee").textContent = money(t.subtotal);
-      document.getElementById("tax").textContent = money(t.tax);
-      document.getElementById("deposit").textContent = money(t.deposit);
-      document.getElementById("total").textContent = money(t.total);
-      document.getElementById("tax-warn").classList.toggle("hidden", !taxOffline());
-
-      var c = document.getElementById("customer").value.trim().toUpperCase();
-      var okCustomer = CUSTOMERS[c] === "ok" || CUSTOMERS[c] === "new";
-      document.getElementById("pay").disabled = !tx || !okCustomer;
-    }
-
-    function pay() {
-      if (!checkCustomer()) return;
-      var tx = buildTx();
-      tx.customer = document.getElementById("customer").value.trim().toUpperCase();
+      var fee = 0, deposit = 0, due = "";
+      tx.lines.forEach(function (l) {
+        fee += l.rentalFee || 0;
+        deposit += l.deposit;
+        if (l.due && l.due > due) due = l.due;
+      });
+      // the tax is calculated by the POS at endRental (Pay), on the fee only (BR-10)
+      document.getElementById("sel-name").textContent = tx.lines.map(function (l) { return l.serial; }).join(", ") || "-";
+      document.getElementById("due").textContent = dateText(due);
+      document.getElementById("fee").textContent = money(fee);
+      document.getElementById("tax").textContent = tx.totals ? money(tx.totals.tax) : "at Pay";
+      document.getElementById("deposit").textContent = money(deposit);
+      document.getElementById("total").textContent = money(tx.totals ? tx.totals.total : fee + deposit);
+      document.getElementById("tax-warn").classList.toggle("hidden", !(tx.totals && tx.totals.taxToBeCorrected));
+      document.getElementById("pay").disabled = !tx.rentalID || !tx.customer || tx.lines.length === 0 ||
+        tx.lines.some(function (l) { return !l.due; });
+      tx.dueDate = dateText(due);
       saveTx(tx);
-      window.location.href = "payment.html";
+    }
+
+    // endRental (Contract 15): fee, tax, deposit (not taxed) and total, then S-05 Payment
+    function pay() {
+      hide("scan-err");
+      api("POST", tx.apiPath + "/end").then(function (r) {
+        tx.totals = { subtotal: num(r.fee), tax: num(r.tax), deposit: num(r.deposit), total: num(r.total),
+                      taxToBeCorrected: r.taxToBeCorrected };
+        tx.taxToCorrect = r.taxToBeCorrected;
+        saveTx(tx);
+        window.location.href = "payment.html";
+      }, function (e) { show("scan-err", noSessionText(e)); });
+    }
+
+    // cancelRental (FR-36): the holds are removed, the item status does not change
+    function cancelRental() {
+      var leave = function () { clearTx(); window.location.href = "menu.html"; };
+      if (!tx.rentalID) return leave();
+      api("DELETE", tx.apiPath).then(leave, function (e) {
+        if (e.status === 404) leave(); else show("scan-err", e.message);
+      });
     }
 
     document.getElementById("serial").addEventListener("keydown", function (e) {
       if (e.key === "Enter") enterSerial();
     });
+    document.getElementById("customer").addEventListener("keydown", function (e) {
+      if (e.key === "Enter") enterCustomer();
+    });
 
-    drawDemoItems();
-    drawItems();
-    update();
+    start();
   </script>
 </body>
 </html>
