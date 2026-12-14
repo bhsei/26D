@@ -86,7 +86,7 @@
       });
       html += "<hr>";
       html += line("Subtotal", money(t.subtotal));
-      html += line("Tax 21%" + (tx.taxToCorrect ? " **" : ""), money(t.tax));
+      html += line("Tax" + (tx.taxToCorrect ? " **" : ""), money(t.tax));
       if (t.deposit > 0) html += line("Deposit (refundable)", money(t.deposit));
       html += line("TOTAL", money(t.total), "bold");
       html += "<hr>";
@@ -178,8 +178,10 @@
       if (!noPaper) window.print();
     }
 
+    // a sale paid through the POS: the printer status of the answer (IR-13); NO_PAPER or ERROR shows the message
+    var printerFailed = tx.printerStatus === "NO_PAPER" || tx.printerStatus === "ERROR";
     document.getElementById("paper-toggle").checked = flag("no_paper");
-    document.getElementById("paper").classList.toggle("hidden", !flag("no_paper"));
+    document.getElementById("paper").classList.toggle("hidden", !flag("no_paper") && !printerFailed);
   </script>
 </body>
 </html>
