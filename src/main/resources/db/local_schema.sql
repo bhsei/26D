@@ -252,7 +252,8 @@ CREATE TABLE register_state (
     FOREIGN KEY (last_transaction_id) REFERENCES pos_transaction (transaction_id)
 );
 
--- The only setting with a value in the data model (data_model.md §4.1, review #70 E-6). The other keys (default tax rate, currency code,
+-- The settings with a value in the data model (data_model.md §4.1, review #70 E-6, FR-76). The other keys (default tax rate, currency code,
 -- reorder threshold, timeouts) are written at installation or by the test data; the catalog import writes catalog_file_name and catalog_file_date.
 INSERT INTO settings (setting_key, setting_value, updated_at) VALUES
-    ('employee_list_max_age_hours', '24', strftime('%Y-%m-%dT%H:%M:%SZ','now'));
+    ('employee_list_max_age_hours', '24', strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+    ('accounting_warning_hours', '1', strftime('%Y-%m-%dT%H:%M:%SZ','now'));
