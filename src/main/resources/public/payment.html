@@ -93,12 +93,13 @@
 
         <div class="panel totals">
           <div id="sub-row"><span id="sub-label">Subtotal</span><span id="subtotal"></span></div>
-          <div id="tax-row"><span>Tax (21%)</span><span id="tax"></span></div>
+          <div id="tax-row"><span>Tax</span><span id="tax"></span></div>
           <div id="dep-row" class="hidden"><span>Deposit (no tax)</span><span id="deposit"></span></div>
           <div class="total"><span id="total-label">Total</span><span id="total"></span></div>
         </div>
         <p style="font-size:13px; color:#52606d">Check the amount with the customer before you complete the payment.</p>
         <div id="choose-msg" class="msg msg-info hidden">Choose how the customer pays.</div>
+        <div id="pay-error" class="msg msg-error hidden"></div>
 
         <div style="flex:1"></div>
 
@@ -107,7 +108,7 @@
       </div>
     </div>
 
-    <div class="demo">
+    <div class="demo" id="demo">
       <strong>Prototype:</strong>
       <span>Payment Service result (card and check):</span>
       <label><input type="radio" name="cardres" value="ok" checked> approved</label>
@@ -128,6 +129,59 @@
     var tender = "cash";
     var authCode = "";
     var BACK = { "Sale": "sale.html", "Rental": "rental.html", "Rental return": "return-rental.html" };
+
+    // a sale of S-04 is paid through the system API (makePayment, Contract 4); rentals and rental
+    // returns still use the prototype until their screens call the API
+    var LIVE = tx.type === "Sale" && !!tx.saleID;
+    var API_TENDER = { cash: "CASH", card: "CREDIT_CARD", check: "CHECK" };
+
+    if (LIVE) {
+      document.getElementById("demo").innerHTML =
+        "<strong>Connected to the POS:</strong><span>the Payment Service stub approves the demo card; " +
+        "a check over 1000.00 is declined.</span><span>Screen S-05</span>";
+      // getAvailableTenders (AD-08): only the tenders of the configuration are shown
+      api("GET", "/api/tenders").then(function (list) {
+        list.forEach(function (t) {
+          var key = Object.keys(API_TENDER).filter(function (k) { return API_TENDER[k] === t.tender; })[0];
+          if (key && !t.available) document.getElementById("t-" + key).classList.add("hidden");
+        });
+      }, function () {});
+    }
+
+    function payError(text) {
+      var el = document.getElementById("pay-error");
+      el.textContent = text;
+      el.classList.toggle("hidden", !text);
+    }
+
+    // makePayment(amount, tenderType): APPROVED opens the receipt; DECLINED, NOT_AVAILABLE and CARD_NOT_READ
+    // are answers, not errors (system_interfaces.md §2). A retry keeps the transaction ID (IR-02).
+    function livePay(kind, amount) {
+      payError("");
+      return api("POST", "/api/sales/" + tx.saleID + "/payment",
+                 { amount: apiAmount(amount), tenderType: API_TENDER[kind] }).then(function (r) {
+        if (r.result === "APPROVED") {
+          tx.tender = kind;
+          tx.total = totals.total;
+          tx.paid = kind === "cash" ? amount : totals.total;
+          tx.change = num(r.changeDue);
+          tx.auth = r.authorizationCode || "";
+          tx.last4 = r.last4 || "";
+          if (kind === "check") tx.checkNo = document.getElementById("check-no").value;
+          tx.number = r.receiptNumber;
+          tx.printerStatus = r.printerStatus;
+          tx.drawerStatus = r.drawerStatus;
+          tx.date = new Date().toLocaleString("en-GB");
+          if (kind === "cash") recordCash(totals.total); else recordCash(0);
+          saveTx(tx);
+          window.location.href = "receipt.html";
+        }
+        return r;
+      }, function (e) {
+        payError(noSessionText(e));
+        return null;
+      });
+    }
 
     document.getElementById("title").textContent = tx.type + " - payment";
     document.getElementById("back").href = BACK[tx.type] || "sale.html";
@@ -195,6 +249,24 @@
       document.getElementById(kind + "-busy").classList.remove("hidden");
       document.getElementById(kind + "-authorize").disabled = true;
 
+      if (LIVE) {
+        livePay(kind, totals.total).then(function (r) {
+          document.getElementById(kind + "-busy").classList.add("hidden");
+          document.getElementById(kind + "-authorize").disabled = false;
+          if (!r || r.result === "APPROVED") return;
+          if (r.result === "NOT_AVAILABLE") {
+            document.getElementById(kind + "-down").classList.remove("hidden");
+          } else {
+            var declined = document.getElementById(kind + "-declined");
+            declined.textContent = r.result === "CARD_NOT_READ"
+              ? "The card could not be read. Read the card again or choose another way to pay."
+              : "Declined" + (r.reason ? " (" + r.reason + ")" : "") + ". Choose another way to pay.";
+            declined.classList.remove("hidden");
+          }
+        });
+        return;
+      }
+
       var result = document.querySelector("input[name=cardres]:checked").value;
       setTimeout(function () {
         document.getElementById(kind + "-busy").classList.add("hidden");
@@ -219,11 +291,24 @@
     }
 
     function cancelTx() {
+      if (LIVE) {
+        // cancelSale (Contract 33); the POS voids a card request without answer (IR-15)
+        api("DELETE", "/api/sales/" + tx.saleID).then(function () {
+          clearTx();
+          window.location.href = "menu.html";
+        }, function (e) { payError(e.message); });
+        return;
+      }
       clearTx();
       window.location.href = "menu.html";
     }
 
     function complete() {
+      if (LIVE) {
+        // Complete is the cash payment; card and check are paid with their own button
+        livePay("cash", parseAmount(document.getElementById("tendered").value));
+        return;
+      }
       tx.tender = tender;
       tx.total = totals.total;
       if (tender === "cash") {
