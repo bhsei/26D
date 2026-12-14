@@ -158,6 +158,6 @@
   - Gave every UC3 unit test its case number (TC-UC3-01 to TC-UC3-49) and wrote the test plan v0.1.5 to v0.1.8: UC3 unit, API and integration cases (section 5.5), the acceptance test cases AC-01 to AC-05 of SRS §4.1 with our test data and stubs (section 5.6) and the traceability of UC3 (section 6.6).
 - **Hours:** 6 h
 - **Problems:**
-  - The test data has no `default_tax_rate` setting, so the default tax rate cannot be read when the Tax Calculator is down; my integration test adds it itself (told Borja).
+  - The test data had no `default_tax_rate` setting, so the default tax rate could not be read when the Tax Calculator was down; I told Borja and he added it to the test data on Sun 13 Dec (my integration test no longer adds it itself).
   - The card and check payment of a rental (FR-64, FR-65, FR-67) have no rental test case yet; they use the payment methods of UC1, which are tested there.
 - **Next:** Run the acceptance test cases AC-01 to AC-05 and write their results in the test report (W15), and prepare the release and the investment pitch (W16).
