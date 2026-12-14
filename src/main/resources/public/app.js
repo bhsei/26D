@@ -1,5 +1,5 @@
 // NewEra POS - screen helpers
-// The sale screens (S-04, S-05, S-06) call the system API of the POS (system_interfaces.md §3.2).
+// The sale and rental screens (S-04, S-05, S-06, S-08) call the system API of the POS (system_interfaces.md §3.2, §3.4).
 // The other screens still use the fake data below until their routes exist (W14).
 
 var REGISTER = "R03";         // register ID, first part of every transaction ID (AD-05)
@@ -168,8 +168,8 @@ function addPendingRefund(p) {
 // subtotal, tax, deposit and total of a transaction
 function computeTotals(tx) {
   if (tx.totals) {
-    // calculated by the POS at endSale (Tax Calculator or default rate)
-    return { subtotal: tx.totals.subtotal, tax: tx.totals.tax, deposit: 0, total: tx.totals.total };
+    // calculated by the POS at endSale or endRental (Tax Calculator or default rate); the deposit is not taxed
+    return { subtotal: tx.totals.subtotal, tax: tx.totals.tax, deposit: tx.totals.deposit || 0, total: tx.totals.total };
   }
   if (tx.amountDue) {
     // rental return: rest of the late fee and its tax, already calculated (FR-73)

@@ -130,9 +130,10 @@
     var authCode = "";
     var BACK = { "Sale": "sale.html", "Rental": "rental.html", "Rental return": "return-rental.html" };
 
-    // a sale of S-04 is paid through the system API (makePayment, Contract 4); rentals and rental
-    // returns still use the prototype until their screens call the API
-    var LIVE = tx.type === "Sale" && !!tx.saleID;
+    // a sale of S-04 and a rental of S-08 are paid through the system API (makePayment, Contract 4);
+    // rental returns still use the prototype until their screen calls the API
+    var API_PATH = tx.apiPath || (tx.type === "Sale" && tx.saleID ? "/api/sales/" + tx.saleID : null);
+    var LIVE = !!API_PATH;
     var API_TENDER = { cash: "CASH", card: "CREDIT_CARD", check: "CHECK" };
 
     if (LIVE) {
@@ -158,7 +159,7 @@
     // are answers, not errors (system_interfaces.md §2). A retry keeps the transaction ID (IR-02).
     function livePay(kind, amount) {
       payError("");
-      return api("POST", "/api/sales/" + tx.saleID + "/payment",
+      return api("POST", API_PATH + "/payment",
                  { amount: apiAmount(amount), tenderType: API_TENDER[kind] }).then(function (r) {
         if (r.result === "APPROVED") {
           tx.tender = kind;
@@ -189,7 +190,7 @@
     document.getElementById("subtotal").textContent = money(totals.subtotal);
     document.getElementById("tax").textContent = money(totals.tax);
     document.getElementById("total").textContent = money(totals.total);
-    document.getElementById("tax-warn").classList.toggle("hidden", !taxOffline());
+    document.getElementById("tax-warn").classList.toggle("hidden", LIVE ? !tx.taxToCorrect : !taxOffline());
     if (totals.deposit > 0) {
       document.getElementById("dep-row").classList.remove("hidden");
       document.getElementById("deposit").textContent = money(totals.deposit);
@@ -292,8 +293,8 @@
 
     function cancelTx() {
       if (LIVE) {
-        // cancelSale (Contract 33); the POS voids a card request without answer (IR-15)
-        api("DELETE", "/api/sales/" + tx.saleID).then(function () {
+        // cancelSale (Contract 33) or cancelRental; the POS voids a card request without answer (IR-15)
+        api("DELETE", API_PATH).then(function () {
           clearTx();
           window.location.href = "menu.html";
         }, function (e) { payError(e.message); });
