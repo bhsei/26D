@@ -7,6 +7,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.newera.pos.application.Uc4Fakes.FakeEmployeeList;
 import com.newera.pos.application.Uc4Fakes.FakeHR;
+import com.newera.pos.application.Uc4Fakes.FakeSettings;
+import com.newera.pos.application.Uc4Fakes.RecordingLog;
+import com.newera.pos.application.interfaces.AccountingQueue;
+import com.newera.pos.application.interfaces.CatalogSource;
+import com.newera.pos.application.interfaces.EmployeeList;
+import com.newera.pos.application.interfaces.ItemRepository;
 import com.newera.pos.application.interfaces.SessionLookup;
 import com.newera.pos.application.interfaces.StoreDatabaseSync;
 import com.newera.pos.application.interfaces.StoreResult;
@@ -40,7 +46,9 @@ class ManagerHandlerTest {
                 "findSessionToReview", a -> { lookups.add((String) a[0]); return lookup; },
                 "recordSessionReview", a -> { recorded.add(a[0] + "/" + a[1] + "/" + a[2]); return writeAnswer; }));
         ManagerApproval approval = new ManagerApproval(hr, new FakeEmployeeList(), new Store("NewEra"));
-        handler = new ManagerHandler(approval, sync);
+        handler = new ManagerHandler(approval, sync, fake(ItemRepository.class, answers()),
+                fake(EmployeeList.class, answers()), fake(AccountingQueue.class, answers()),
+                fake(CatalogSource.class, answers()), new FakeSettings(), new RecordingLog());
     }
 
     // TC-UC4-50: a store manager reviews a session that is to review: the review is recorded with who and why (FR-75)

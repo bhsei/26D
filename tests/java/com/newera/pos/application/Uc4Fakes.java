@@ -83,6 +83,18 @@ final class Uc4Fakes {
         return map;
     }
 
+    static Map<String, Function<Object[], Object>> answers(String n1, Function<Object[], Object> f1,
+                                                           String n2, Function<Object[], Object> f2,
+                                                           String n3, Function<Object[], Object> f3,
+                                                           String n4, Function<Object[], Object> f4,
+                                                           String n5, Function<Object[], Object> f5,
+                                                           String n6, Function<Object[], Object> f6) {
+        Map<String, Function<Object[], Object>> map = answers(n1, f1, n2, f2, n3, f3, n4, f4);
+        map.put(n5, f5);
+        map.put(n6, f6);
+        return map;
+    }
+
     /** The salted hash entry of an employee of the local list, in the format of the HR System. */
     static EmployeeEntry entry(String id, String name, EmployeeRole role, boolean active, String pin) {
         String salt = "c2FsdC1mb3ItdGVzdHM=";
@@ -226,7 +238,8 @@ final class Uc4Fakes {
                             fake(com.newera.pos.application.interfaces.AccountingQueue.class, answers()),
                             fake(com.newera.pos.application.interfaces.AccountingSystem.class, answers()),
                             new EventLog(), java.time.Clock.systemUTC()),
-                    new EventLog(), java.time.Clock.systemUTC());
+                    new EventLog(), java.time.Clock.systemUTC(),
+                    com.newera.pos.application.interfaces.SystemStatusBoard.NONE);
         }
 
         @Override

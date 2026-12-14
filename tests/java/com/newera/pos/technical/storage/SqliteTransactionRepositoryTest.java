@@ -275,6 +275,7 @@ class SqliteTransactionRepositoryTest {
         List<PendingRefund> pending = repo.findPendingRefunds(20, 0);
         assertEquals(1, pending.size());
         assertEquals("R01-000004", pending.get(0).transactionID());
+        assertEquals("RETURN", pending.get(0).kind());
         assertEquals("R01-000004-R", pending.get(0).refundID());
         assertEquals(Money.ofCents(ret.refundTotal().cents()), pending.get(0).amount());
 

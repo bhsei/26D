@@ -27,6 +27,7 @@ import com.newera.pos.application.interfaces.ReceiptPrinter;
 import com.newera.pos.application.interfaces.SessionRepository;
 import com.newera.pos.application.interfaces.SettingsRepository;
 import com.newera.pos.application.interfaces.StoreDatabaseSync;
+import com.newera.pos.application.interfaces.SystemStatusBoard;
 import com.newera.pos.application.interfaces.TaxCalculator;
 import com.newera.pos.application.interfaces.TransactionRepository;
 import com.newera.pos.domain.catalog.ProductCatalog;
@@ -47,6 +48,7 @@ import com.newera.pos.technical.external.stub.HRSystemStub;
 import com.newera.pos.technical.external.stub.PaymentServiceStub;
 import com.newera.pos.technical.external.stub.TaxCalculatorStub;
 import com.newera.pos.technical.logging.EventLog;
+import com.newera.pos.technical.logging.MemorySystemStatusBoard;
 import com.newera.pos.technical.storage.JdbcStoreDatabaseSync;
 import com.newera.pos.technical.storage.SqliteAccountingQueue;
 import com.newera.pos.technical.storage.SqliteDatabase;
@@ -72,6 +74,7 @@ import java.util.List;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Start of the POS: a small local web server (AD-02, AD-03). The screens are served from
@@ -129,10 +132,13 @@ public class PosApplication {
         });
 
         // external systems: the stubs behind their adapters, which apply the timeouts (DC-01, AD-04, AD-07)
-        PaymentService payment = new PaymentServiceAdapter(new PaymentServiceStub(), log);
-        TaxCalculator tax = new TaxCalculatorAdapter(new TaxCalculatorStub(), log);
-        HRSystem hr = new HRSystemAdapter(new HRSystemStub(), log);
-        AccountingSystem accounting = new AccountingSystemAdapter(new AccountingSystemStub(), log);
+        // the adapters report the result of every call to the board that getSystemStatus() reads (NFR-15)
+        SystemStatusBoard board = new MemorySystemStatusBoard();
+        PaymentService payment = new PaymentServiceAdapter(new PaymentServiceStub(), log, PaymentServiceAdapter.TIMEOUT, board);
+        TaxCalculator tax = new TaxCalculatorAdapter(new TaxCalculatorStub(), log, TaxCalculatorAdapter.TIMEOUT, board);
+        HRSystem hr = new HRSystemAdapter(new HRSystemStub(), log, HRSystemAdapter.TIMEOUT, board);
+        AccountingSystem accounting = new AccountingSystemAdapter(new AccountingSystemStub(), log,
+                AccountingSystemAdapter.TIMEOUT, board);
         CatalogSource catalogSource = new CatalogSourceAdapter(new CatalogSourceStub(), log);
 
         // devices (AD-10)
@@ -173,10 +179,13 @@ public class PosApplication {
 
         // handlers: SessionHandler and ManagerHandler for the register, the others for the open cashier session
         AccountingSender accountingSender = new AccountingSender(executor, queue, accounting, log, clock);
-        StoreSyncJob storeSyncJob = new StoreSyncJob(executor, sync, accountingSender, log, clock);
+        StoreSyncJob storeSyncJob = new StoreSyncJob(executor, sync, accountingSender, log, clock, board);
         SessionHandler sessionHandler = new SessionHandler(register, store, catalog, hr, employees, sessions,
-                transactions, items, settings, sync, payment, catalogSource, drawer, storeSyncJob, log, clock, executor);
-        ManagerHandler managerHandler = new ManagerHandler(approval, sync);
+                transactions, items, settings, sync, payment, catalogSource, drawer, storeSyncJob, log, clock, executor,
+                queue, board, printer);
+        ManagerHandler managerHandler = new ManagerHandler(approval, sync, items, employees, queue, catalogSource,
+                settings, log);
+        AtomicReference<StartUpResult> startUpResult = new AtomicReference<>();       // shown by S-01 (system_interfaces.md §3.1)
         SessionScoped<SaleHandler> saleHandler = new SessionScoped<>(register, session -> new SaleHandler(session,
                 transactions, catalog, tax, settings, paymentMethods, printer, approval));
         SessionScoped<ReturnHandler> returnHandler = new SessionScoped<>(register, session -> new ReturnHandler(session,
@@ -194,7 +203,7 @@ public class PosApplication {
         });
         ApiErrors.addTo(app);
         app.get("/api/health", ctx -> ctx.result("OK"));
-        new SessionController(sessionHandler).addRoutes(app);
+        new SessionController(sessionHandler, startUpResult::get).addRoutes(app);
         new SaleController(saleHandler).addRoutes(app);
         new ReturnController(returnHandler).addRoutes(app);
         new RentalController(rentalHandler).addRoutes(app);
@@ -207,6 +216,7 @@ public class PosApplication {
 
         // Contract 16: the POS program runs the start-up once, before any login (system_interfaces.md §3.1)
         pos.startUp = sessionHandler.startUp();
+        startUpResult.set(pos.startUp);
         return pos;
     }
 

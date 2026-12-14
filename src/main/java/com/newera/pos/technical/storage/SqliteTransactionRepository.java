@@ -336,11 +336,12 @@ public class SqliteTransactionRepository implements TransactionRepository {
     @Override
     public List<PendingRefund> findPendingRefunds(int limit, int offset) {
         return db.inTransaction(c -> SqliteDatabase.query(c,
-                "SELECT r.refund_id, r.transaction_id, r.amount_cents, s.reference, s.changed_at FROM refund r"
+                "SELECT r.refund_id, r.transaction_id, t.type, r.amount_cents, s.reference, s.changed_at FROM refund r"
+                        + " JOIN pos_transaction t ON t.transaction_id = r.transaction_id"
                         + " JOIN refund_status s ON s.refund_id = r.refund_id"
                         + " AND s.status_no = (SELECT max(status_no) FROM refund_status WHERE refund_id = r.refund_id)"
                         + " WHERE s.status = 'PENDING' ORDER BY s.changed_at, r.refund_id LIMIT ? OFFSET ?",
-                r -> new PendingRefund(r.getString("transaction_id"), r.getString("refund_id"),
+                r -> new PendingRefund(r.getString("transaction_id"), r.getString("type"), r.getString("refund_id"),
                         SqliteDatabase.money(r, "amount_cents"), r.getString("reference"), SqliteDatabase.instant(r, "changed_at")),
                 limit, offset));
     }

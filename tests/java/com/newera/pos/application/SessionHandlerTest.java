@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.newera.pos.application.Uc4Fakes.CountingSyncJob;
@@ -52,6 +53,17 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import com.newera.pos.application.interfaces.AccountingQueue;
+import com.newera.pos.application.interfaces.PendingRefund;
+import com.newera.pos.application.interfaces.PrinterStatus;
+import com.newera.pos.application.interfaces.QueueStatus;
+import com.newera.pos.application.interfaces.ReceiptPrinter;
+import com.newera.pos.domain.transactions.Receipt;
+import com.newera.pos.domain.transactions.RentalReturn;
+import com.newera.pos.domain.transactions.Return;
+import com.newera.pos.domain.transactions.Sale;
+import com.newera.pos.technical.logging.MemorySystemStatusBoard;
+import java.util.NoSuchElementException;
 
 /**
  * Unit tests of SessionHandler (UC4: contracts 16 to 21). Every external system and every repository is a fake
@@ -89,6 +101,13 @@ class SessionHandlerTest {
     Optional<Rental> openRentalOfItem;
     CatalogImport importAnswer;
     StoreResult writeAnswer;
+    MemorySystemStatusBoard board;
+    QueueStatus queueStatus;
+    List<Transaction> savedTransactions;
+    List<PendingRefund> pendingRefunds;
+    List<String> printed;                       // receipt numbers sent to the printer
+    PrinterStatus printerAnswer;
+    Receipt lastReceipt;
 
     @BeforeEach
     void setUp() {
@@ -114,6 +133,21 @@ class SessionHandlerTest {
         openRentalOfItem = Optional.empty();
         importAnswer = CatalogImport.noNewFile();
         writeAnswer = StoreResult.OK;
+        board = new MemorySystemStatusBoard();
+        queueStatus = new QueueStatus(0, null, false, null, null);
+        savedTransactions = new ArrayList<>();
+        pendingRefunds = new ArrayList<>();
+        printed = new ArrayList<>();
+        printerAnswer = PrinterStatus.READY;
+        lastReceipt = null;
+    }
+
+    AccountingQueue queue() {
+        return fake(AccountingQueue.class, answers("status", a -> queueStatus));
+    }
+
+    ReceiptPrinter printer() {
+        return fake(ReceiptPrinter.class, answers("print", a -> { printed.add(((Receipt) a[0]).getNumber()); return printerAnswer; }));
     }
 
     /** Builds the handler with the fakes of this test. */
@@ -121,7 +155,10 @@ class SessionHandlerTest {
         TransactionRepository transactions = fake(TransactionRepository.class, answers(
                 "findOpenAuthorizations", a -> new ArrayList<>(authorizationsOnDisk),
                 "deleteOpenAuthorization", a -> { deletedAuthorizations.add((String) a[0]); return null; },
-                "findOpenRentalOfItem", a -> openRentalOfItem));
+                "findOpenRentalOfItem", a -> openRentalOfItem,
+                "find", a -> savedTransactions.stream().filter(t -> t.transactionID().equals(a[0])).findFirst(),
+                "lastReceipt", a -> Optional.ofNullable(lastReceipt),
+                "findPendingRefunds", a -> pendingRefunds));
         ItemRepository items = fake(ItemRepository.class, answers(
                 "localHolds", a -> localHolds,
                 "removeLocalHold", a -> { removedLocalHolds.add((String) a[0]); return null; }));
@@ -138,7 +175,8 @@ class SessionHandlerTest {
                 }));
         CatalogSource source = fake(CatalogSource.class, answers("importCatalog", a -> importAnswer));
         return new SessionHandler(register, store, catalog, hr, employees, sessions, transactions, items, settings,
-                sync, payment, source, drawer, syncJob, log, CLOCK, Runnable::run);
+                sync, payment, source, drawer, syncJob, log, CLOCK, Runnable::run,
+                queue(), board, printer());
     }
 
     /** Log in as the test cashier and open the session with 100.00. */
@@ -318,7 +356,7 @@ class SessionHandlerTest {
                 fake(ItemRepository.class, answers("localHolds", a -> List.of())),
                 settings,
                 fake(StoreDatabaseSync.class, answers("copyMasterDataDown", a -> null, "sendWaitingRecordsUp", a -> null)),
-                fake(PaymentService.class, answers()), source, drawer, syncJob, log, CLOCK, Runnable::run);
+                fake(PaymentService.class, answers()), source, drawer, syncJob, log, CLOCK, Runnable::run, queue(), board, printer());
 
         handler.startUp();
 
@@ -373,7 +411,7 @@ class SessionHandlerTest {
                 settings,
                 fake(StoreDatabaseSync.class, answers("copyMasterDataDown", a -> null, "sendWaitingRecordsUp", a -> null)),
                 broken, fake(CatalogSource.class, answers("importCatalog", a -> CatalogImport.noNewFile())),
-                drawer, syncJob, log, CLOCK, Runnable::run);
+                drawer, syncJob, log, CLOCK, Runnable::run, queue(), board, printer());
 
         StartUpResult result = handler.startUp();
 
@@ -808,5 +846,174 @@ class SessionHandlerTest {
         public Money cashRefunded() {
             return refunded;
         }
+    }
+
+    // =============================== W14: system status, pending refunds, reprints ===============================
+
+    private static Instant ago(Duration age) {
+        return NOW.minus(age);
+    }
+
+    // TC-UC4-150: before any call every external system is UNKNOWN with no time, and the tax default is not in use (NFR-15)
+    @Test
+    void TC_UC4_150_status_is_unknown_before_the_first_call() {
+        SystemStatus status = handler().getSystemStatus();
+
+        assertEquals(List.of("Payment Service", "Tax Calculator", "Accounting System", "HR System"),
+                status.externalSystems().stream().map(SystemStatus.External::name).toList());
+        assertTrue(status.externalSystems().stream().allMatch(e -> e.status() == SystemStatus.Availability.UNKNOWN
+                && e.lastCall() == null));
+        assertEquals(SystemStatus.Availability.UNKNOWN, status.storeDatabase().status());
+        assertFalse(status.defaultTaxRateInUse());
+        assertFalse(status.accountingWarning());
+    }
+
+    // TC-UC4-151: the status is the result of the last call, with its time, and a failed call is NOT_AVAILABLE (NFR-15, NFR-18)
+    @Test
+    void TC_UC4_151_status_shows_the_last_call_of_each_system() {
+        board.report("Payment Service", true, ago(Duration.ofSeconds(20)));
+        board.report("Accounting System", true, ago(Duration.ofMinutes(2)));
+        board.report("Accounting System", false, ago(Duration.ofSeconds(30)));
+        board.report("HR System", true, ago(Duration.ofSeconds(5)));
+
+        SystemStatus status = handler().getSystemStatus();
+
+        SystemStatus.External payment = status.externalSystems().get(0);
+        assertEquals(SystemStatus.Availability.AVAILABLE, payment.status());
+        assertEquals(ago(Duration.ofSeconds(20)), payment.lastCall());
+        assertEquals(SystemStatus.Availability.NOT_AVAILABLE, status.externalSystems().get(2).status());
+        assertEquals(SystemStatus.Availability.AVAILABLE, status.externalSystems().get(3).status());
+        assertEquals(SystemStatus.Availability.UNKNOWN, status.externalSystems().get(1).status());
+    }
+
+    // TC-UC4-152: a status older than 5 minutes is UNKNOWN (system_interfaces.md §3.8)
+    @Test
+    void TC_UC4_152_old_status_is_unknown() {
+        board.report("Payment Service", true, ago(Duration.ofMinutes(5).plusSeconds(1)));
+        board.report("HR System", true, ago(Duration.ofMinutes(5)));
+
+        SystemStatus status = handler().getSystemStatus();
+
+        assertEquals(SystemStatus.Availability.UNKNOWN, status.externalSystems().get(0).status());
+        assertEquals(SystemStatus.Availability.AVAILABLE, status.externalSystems().get(3).status());
+    }
+
+    // TC-UC4-153: when the Tax Calculator is NOT_AVAILABLE the screens must warn that the default tax rate is used (IR-05, NFR-15)
+    @Test
+    void TC_UC4_153_default_tax_rate_in_use_when_tax_calculator_is_down() {
+        board.report("Tax Calculator", false, ago(Duration.ofSeconds(10)));
+
+        assertTrue(handler().getSystemStatus().defaultTaxRateInUse());
+
+        board.report("Tax Calculator", true, ago(Duration.ofSeconds(1)));
+        assertFalse(handler().getSystemStatus().defaultTaxRateInUse());
+    }
+
+    // TC-UC4-154: the store database shows if it is reachable and the time of the last call that reached it (AD-05)
+    @Test
+    void TC_UC4_154_store_database_status_and_last_synchronisation() {
+        board.report("Store database", true, ago(Duration.ofMinutes(3)));
+        board.report("Store database", false, ago(Duration.ofSeconds(10)));
+
+        SystemStatus.Store store = handler().getSystemStatus().storeDatabase();
+
+        assertEquals(SystemStatus.Availability.NOT_AVAILABLE, store.status());
+        assertEquals(ago(Duration.ofMinutes(3)), store.lastSync());
+    }
+
+    // TC-UC4-155: the accounting warning is true only when the oldest waiting record is older than 1 hour (FR-76)
+    @Test
+    void TC_UC4_155_accounting_warning_after_the_limit() {
+        queueStatus = new QueueStatus(3, ago(Duration.ofMinutes(59)), false, null, "T-1");
+        assertFalse(handler().getSystemStatus().accountingWarning());
+
+        queueStatus = new QueueStatus(3, ago(Duration.ofMinutes(61)), false, null, "T-1");
+        assertTrue(handler().getSystemStatus().accountingWarning());
+    }
+
+    // TC-UC4-162: the limit of the accounting warning is the setting accounting_warning_hours (FR-76)
+    @Test
+    void TC_UC4_162_accounting_warning_limit_comes_from_the_settings() {
+        settings.settings = new Settings(BigDecimal.ZERO, null, null, Duration.ofHours(24), Duration.ofHours(3));
+
+        queueStatus = new QueueStatus(1, ago(Duration.ofHours(2)), false, null, "T-1");
+        assertFalse(handler().getSystemStatus().accountingWarning());
+
+        queueStatus = new QueueStatus(1, ago(Duration.ofHours(4)), false, null, "T-1");
+        assertTrue(handler().getSystemStatus().accountingWarning());
+    }
+
+    // TC-UC4-156: a queue that cannot be read gives no warning and does not make the status fail (NFR-02)
+    @Test
+    void TC_UC4_156_unreadable_queue_gives_no_warning() {
+        SessionHandler handler = handlerWithQueue(fake(AccountingQueue.class, answers("status", a -> {
+            throw new StorageException("locked");
+        })));
+
+        assertFalse(handler.getSystemStatus().accountingWarning());
+    }
+
+    // TC-UC4-157: the pending refunds come with the kind of their transaction, RETURN or RENTAL_RETURN (FR-77)
+    @Test
+    void TC_UC4_157_pending_refunds_have_their_kind() {
+        pendingRefunds.add(new PendingRefund("RET-1", "RETURN", "F-1", Money.ofCents(2_500), "REF-1", NOW));
+        pendingRefunds.add(new PendingRefund("RR-1", "RENTAL_RETURN", "F-2", Money.ofCents(4_000), null, NOW));
+
+        List<PendingRefund> list = handler().listPendingRefunds();
+
+        assertEquals(List.of("RETURN", "RENTAL_RETURN"), list.stream().map(PendingRefund::kind).toList());
+        assertEquals("RR-1", list.get(1).transactionID());
+    }
+
+    // TC-UC4-158: a wrong page (limit 0 or more than 100, negative offset) is refused
+    @Test
+    void TC_UC4_158_wrong_page_is_refused() {
+        SessionHandler handler = handler();
+
+        assertThrows(IllegalArgumentException.class, () -> handler.listPendingRefunds(0, 0));
+        assertThrows(IllegalArgumentException.class, () -> handler.listPendingRefunds(101, 0));
+        assertThrows(IllegalArgumentException.class, () -> handler.listPendingRefunds(20, -1));
+    }
+
+    // TC-UC4-159: a saved receipt is printed again and the printer status is the answer, also NO_PAPER (FR-17, IR-13)
+    @Test
+    void TC_UC4_159_reprint_receipt_gives_the_printer_status() {
+        savedTransactions.add(new Sale("S-7", NOW));
+        printerAnswer = PrinterStatus.NO_PAPER;
+
+        PrinterStatus status = handler().reprintReceipt("S-7");
+
+        assertEquals(PrinterStatus.NO_PAPER, status);
+        assertEquals(List.of("S-7"), printed);
+    }
+
+    // TC-UC4-160: an unknown receipt number is not printed: NoSuchElementException (the controller answers 404)
+    @Test
+    void TC_UC4_160_reprint_of_unknown_receipt_fails() {
+        SessionHandler handler = handler();
+
+        assertThrows(NoSuchElementException.class, () -> handler.reprintReceipt("S-404"));
+        assertTrue(printed.isEmpty());
+    }
+
+    // TC-UC4-161: the last receipt is printed again, and without any receipt there is nothing to print (FR-17)
+    @Test
+    void TC_UC4_161_reprint_last_receipt() {
+        SessionHandler handler = handler();
+        assertThrows(NoSuchElementException.class, handler::reprintLastReceipt);
+
+        lastReceipt = new Receipt("S-9", "SALE", NOW, List.of(), Money.ZERO, Money.ZERO, Money.ZERO, false, null, null,
+                null, null, null);
+
+        assertEquals(PrinterStatus.READY, handler.reprintLastReceipt());
+        assertEquals(List.of("S-9"), printed);
+    }
+
+    /** The handler of this test with another Accounting queue. */
+    private SessionHandler handlerWithQueue(AccountingQueue other) {
+        return new SessionHandler(register, store, catalog, hr, employees, sessions,
+                fake(TransactionRepository.class, answers()), fake(ItemRepository.class, answers()), settings,
+                fake(StoreDatabaseSync.class, answers()), fake(PaymentService.class, answers()),
+                fake(CatalogSource.class, answers()), drawer, syncJob, log, CLOCK, Runnable::run, other, board, printer());
     }
 }

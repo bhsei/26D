@@ -1,5 +1,6 @@
 package com.newera.pos.application;
 
+import com.newera.pos.application.interfaces.AccountingQueue;
 import com.newera.pos.application.interfaces.CashDrawer;
 import com.newera.pos.application.interfaces.CatalogImport;
 import com.newera.pos.application.interfaces.CatalogSource;
@@ -16,12 +17,14 @@ import com.newera.pos.application.interfaces.PaymentResult;
 import com.newera.pos.application.interfaces.PaymentService;
 import com.newera.pos.application.interfaces.PendingRefund;
 import com.newera.pos.application.interfaces.PrinterStatus;
+import com.newera.pos.application.interfaces.ReceiptPrinter;
 import com.newera.pos.application.interfaces.SessionRepository;
 import com.newera.pos.application.interfaces.Settings;
 import com.newera.pos.application.interfaces.SettingsRepository;
 import com.newera.pos.application.interfaces.StorageException;
 import com.newera.pos.application.interfaces.StoreDatabaseSync;
 import com.newera.pos.application.interfaces.StoreResult;
+import com.newera.pos.application.interfaces.SystemStatusBoard;
 import com.newera.pos.application.interfaces.TransactionRepository;
 import com.newera.pos.domain.catalog.ProductCatalog;
 import com.newera.pos.domain.shared.Money;
@@ -31,12 +34,15 @@ import com.newera.pos.domain.store.Employee;
 import com.newera.pos.domain.store.EmployeeRole;
 import com.newera.pos.domain.store.Register;
 import com.newera.pos.domain.store.Store;
+import com.newera.pos.domain.transactions.Receipt;
 import com.newera.pos.domain.transactions.Rental;
+import com.newera.pos.domain.transactions.Transaction;
 import com.newera.pos.technical.logging.EventLog;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.concurrent.Executor;
 
@@ -72,12 +78,24 @@ public class SessionHandler {
     private final EventLog log;
     private final Clock clock;
     private final Executor background;
+    private final AccountingQueue accountingQueue;
+    private final SystemStatusBoard board;
+    private final ReceiptPrinter printer;
+
+    /** Names of the systems on the board (the adapters and StoreSyncJob report their calls under these names). */
+    static final List<String> EXTERNAL_SYSTEMS = List.of("Payment Service", "Tax Calculator", "Accounting System", "HR System");
+    static final String STORE_DATABASE = StoreSyncJob.STORE_DATABASE;
+    /** A status older than this is shown as UNKNOWN (system_interfaces.md §3.8). */
+    static final Duration STATUS_MAX_AGE = Duration.ofMinutes(5);
+    /** The page of the list of pending refunds when the request gives no limit (system_interfaces.md §2). */
+    static final int DEFAULT_LIMIT = 20;
 
     public SessionHandler(Register register, Store store, ProductCatalog catalog, HRSystem hr,
                           EmployeeList employees, SessionRepository sessions, TransactionRepository transactions,
                           ItemRepository items, SettingsRepository settings, StoreDatabaseSync sync,
                           PaymentService payment, CatalogSource catalogSource, CashDrawer drawer,
-                          StoreSyncJob storeSyncJob, EventLog log, Clock clock, Executor background) {
+                          StoreSyncJob storeSyncJob, EventLog log, Clock clock, Executor background,
+                          AccountingQueue accountingQueue, SystemStatusBoard board, ReceiptPrinter printer) {
         this.register = register;
         this.store = store;
         this.catalog = catalog;
@@ -95,6 +113,9 @@ public class SessionHandler {
         this.log = log;
         this.clock = clock;
         this.background = background;
+        this.accountingQueue = accountingQueue;
+        this.board = board;
+        this.printer = printer;
     }
 
     // ------------------------------------------------------------------------------------------------
@@ -334,23 +355,72 @@ public class SessionHandler {
     }
 
     // ------------------------------------------------------------------------------------------------
-    // Not part of contracts 16 to 21 (system status, pending refunds, reprints): still to be written
+    // Not part of contracts 16 to 21: system status, pending refunds, reprints (read only, no contract)
     // ------------------------------------------------------------------------------------------------
 
+    /**
+     * NFR-15, FR-76 (system_interfaces.md §3.8): the result of the last call to each external system and to the store
+     * database. It calls no system: it reads the board, so the menu never waits (NFR-02, NFR-18).
+     */
     public SystemStatus getSystemStatus() {
-        throw new UnsupportedOperationException("TODO: SessionHandler.getSystemStatus");
+        Instant now = clock.instant();
+        List<SystemStatus.External> externals = EXTERNAL_SYSTEMS.stream().map(name -> {
+            Optional<SystemStatusBoard.Call> call = board.last(name);
+            return new SystemStatus.External(name, availability(call, now), call.map(SystemStatusBoard.Call::at).orElse(null));
+        }).toList();
+        boolean taxDefaultInUse = externals.get(1).status() == SystemStatus.Availability.NOT_AVAILABLE;   // IR-05
+        Optional<SystemStatusBoard.Call> store = board.last(STORE_DATABASE);
+        SystemStatus.Store storeStatus = new SystemStatus.Store(availability(store, now),
+                store.map(SystemStatusBoard.Call::lastSuccess).orElse(null));
+        return new SystemStatus(externals, taxDefaultInUse, storeStatus, accountingWarning(now));
     }
 
+    private static SystemStatus.Availability availability(Optional<SystemStatusBoard.Call> call, Instant now) {
+        if (call.isEmpty() || Duration.between(call.get().at(), now).compareTo(STATUS_MAX_AGE) > 0) {
+            return SystemStatus.Availability.UNKNOWN;
+        }
+        return call.get().available() ? SystemStatus.Availability.AVAILABLE : SystemStatus.Availability.NOT_AVAILABLE;
+    }
+
+    /** FR-76: true when the oldest waiting record is older than the limit; a queue that cannot be read gives no warning. */
+    private boolean accountingWarning(Instant now) {
+        try {
+            Instant oldest = accountingQueue.status().oldestQueuedAt();
+            return oldest != null && Duration.between(oldest, now).compareTo(settings.current().accountingWarningAge()) > 0;
+        } catch (StorageException e) {
+            return false;
+        }
+    }
+
+    /** FR-77, FR-26, FR-55: the returns and rental returns of this register with a card refund still pending. */
+    public List<PendingRefund> listPendingRefunds(int limit, int offset) {
+        if (limit < 1 || limit > ManagerHandler.MAX_LIMIT || offset < 0) {
+            throw new IllegalArgumentException("The limit must be between 1 and " + ManagerHandler.MAX_LIMIT
+                    + " and the offset 0 or more");
+        }
+        return transactions.findPendingRefunds(limit, offset);
+    }
+
+    /** The first page of the pending refunds. */
     public List<PendingRefund> listPendingRefunds() {
-        throw new UnsupportedOperationException("TODO: SessionHandler.listPendingRefunds");
+        return listPendingRefunds(DEFAULT_LIMIT, 0);
     }
 
+    /**
+     * FR-17: prints the receipt of a saved transaction again (the receipt number is the transaction ID). The transaction
+     * is already saved, so a printer that fails (NO_PAPER, ERROR) changes nothing. NoSuchElementException (404) when this
+     * register has no such transaction.
+     */
     public PrinterStatus reprintReceipt(String receiptNumber) {
-        throw new UnsupportedOperationException("TODO: SessionHandler.reprintReceipt");
+        Receipt receipt = transactions.find(receiptNumber).map(Transaction::getReceipt)
+                .orElseThrow(() -> new NoSuchElementException("No receipt " + receiptNumber));
+        return printer.print(receipt);
     }
 
+    /** FR-17: prints the last receipt of this register again. NoSuchElementException (404) when there is none yet. */
     public PrinterStatus reprintLastReceipt() {
-        throw new UnsupportedOperationException("TODO: SessionHandler.reprintLastReceipt");
+        Receipt receipt = transactions.lastReceipt().orElseThrow(() -> new NoSuchElementException("No receipt yet"));
+        return printer.print(receipt);
     }
 
     // ------------------------------------------------------------------------------------------------
