@@ -64,6 +64,11 @@
       return "<div class='line " + (cls || "") + "'><span>" + left + "</span><span>" + (right || "") + "</span></div>";
     }
 
+    // the line total of the POS when there is one (price override, refund with its tax)
+    function lineTotal(l) {
+      return l.lineTotal !== undefined ? l.lineTotal : l.price * l.qty;
+    }
+
     function tenderLine(t) {
       return TENDER_NAMES[t.tender] + (t.last4 ? " **** " + t.last4 : "");
     }
@@ -82,7 +87,7 @@
       var t = computeTotals(tx);
       tx.lines.forEach(function (l) {
         html += "<div>" + l.name + (l.serial ? " (" + l.serial + ")" : "") + "</div>";
-        html += line("  " + l.qty + " x " + money(l.price) + (l.overriddenBy ? " *" : ""), money(l.price * l.qty));
+        html += line("  " + l.qty + " x " + money(l.price) + (l.overriddenBy ? " *" : ""), money(lineTotal(l)));
       });
       html += "<hr>";
       html += line("Subtotal", money(t.subtotal));
@@ -109,11 +114,14 @@
       html += "<hr>";
       tx.lines.forEach(function (l) {
         html += "<div>" + l.name + " (" + l.condition + ")</div>";
-        html += line("  " + l.qty + " x " + money(l.price), money(l.price * l.qty));
+        html += line("  " + l.qty + " x " + money(l.price), money(lineTotal(l)));
       });
       html += "<hr>";
-      html += line("Returned items", money(tx.refundSub));
-      html += line("Tax refunded", money(tx.refundTax));
+      // a return of the POS gives the refund with the tax of the sale included (FR-23)
+      if (tx.refundTax !== undefined) {
+        html += line("Returned items", money(tx.refundSub));
+        html += line("Tax refunded", money(tx.refundTax));
+      }
       html += line("REFUND", money(tx.refund), "bold");
       html += line("Refund to", tx.refundTo);
       if (tx.refundStatus === "PENDING") html += line("Status", "pending");

@@ -21,7 +21,7 @@
           <div class="row">
             <div class="field">
               <label for="receipt">Receipt number (scan or type)</label>
-              <input id="receipt" type="text" placeholder="e.g. R03-000120" autofocus>
+              <input id="receipt" type="text" placeholder="e.g. R01-000002" autofocus>
             </div>
             <div class="field" style="flex:0">
               <button class="btn btn-primary" onclick="findSale()">Find sale</button>
@@ -31,6 +31,7 @@
             </div>
           </div>
           <div id="r-notfound" class="msg msg-error hidden">No sale found with this receipt number. Check the number and enter it again.</div>
+          <div id="r-error" class="msg msg-error hidden"></div>
           <div id="r-late" class="msg msg-error hidden">
             This sale is older than the refund period (30 days). No refund is possible.
           </div>
@@ -48,7 +49,7 @@
                 <th class="num">Already returned</th>
                 <th class="num">Return</th>
                 <th>Condition</th>
-                <th class="num">Price paid</th>
+                <th class="num">Refund</th>
               </tr>
             </thead>
             <tbody id="lines"></tbody>
@@ -58,8 +59,8 @@
 
       <div class="right">
         <div class="panel totals">
-          <div><span>Returned items</span><span id="r-sub"></span></div>
-          <div><span>Tax of the sale</span><span id="r-tax"></span></div>
+          <div><span>Items returned</span><span id="r-sub"></span></div>
+          <div><span>Tax of the sale</span><span>included</span></div>
           <div class="total"><span>Refund</span><span id="r-total"></span></div>
         </div>
 
@@ -81,169 +82,195 @@
         <div style="flex:1"></div>
 
         <button id="confirm" class="btn btn-ok btn-big" onclick="confirmReturn()" disabled>Confirm refund</button>
-        <a class="btn btn-big" href="menu.html" onclick="clearTx()">Cancel return</a>
+        <button class="btn btn-big" onclick="cancelReturn()">Cancel return</button>
       </div>
     </div>
 
     <div class="demo">
       <strong>Prototype:</strong>
-      <span>R03-000120 card · R03-000098 cash · R03-000077 check · R01-000045 too old</span>
-      <span>Card refund:</span>
-      <label><input type="radio" name="refres" value="ok" checked> refunded</label>
-      <label><input type="radio" name="refres" value="declined"> declined</label>
-      <label><input type="radio" name="refres" value="down"> no answer</label>
+      <span>Connected to the POS. Enter the receipt number of a sale paid on S-04. A card refund of the demo card is refunded; a check sale needs a store manager (E-200, PIN 9999).</span>
       <span>Screen S-07</span>
     </div>
   </div>
 
   <script src="app.js"></script>
   <script>
-    // past sales (fake). returned = quantity already returned before (FR-21)
-    var SALES = {
-      "R03-000120": {
-        date: "3 days ago", tender: "card", last4: "4821",
-        lines: [
-          { id: "1002", name: "Screwdriver set (6 pcs)", price: 18.50, qty: 1, returned: 0 },
-          { id: "1005", name: "Work gloves", price: 4.20, qty: 2, returned: 1 }
-        ]
-      },
-      "R03-000098": {
-        date: "12 days ago", tender: "cash",
-        lines: [
-          { id: "1004", name: "Measuring tape 5 m", price: 9.90, qty: 1, returned: 0 },
-          { id: "1003", name: "Wood screws 4x40 (box 200)", price: 6.75, qty: 3, returned: 0 }
-        ]
-      },
-      "R03-000077": {
-        date: "20 days ago", tender: "check",
-        lines: [{ id: "1001", name: "Hammer 500 g", price: 12.90, qty: 1, returned: 0 }]
-      },
-      "R01-000045": { date: "45 days ago", tender: "cash", tooOld: true, lines: [] }
-    };
-    var sale = null;
-    var saleNo = "";
-    var totals = { sub: 0, tax: 0 };
+    // S-07 Return: UC2 through the system API (system_interfaces.md §3.3, §3.7)
+    var TENDER_KEY = { CASH: "cash", CREDIT_CARD: "card", CHECK: "check" };
+    var CONDITION = { "Resellable": "RESELLABLE", "Not resellable": "NOT_RESELLABLE" };
+    var ret = null;          // { returnID, apiPath }
+    var sale = null;         // answer of findSale
+    var chosen = {};         // index of the sale line -> { lineNumber, qty, condition, refundValue }
+    var queue = {};          // one request at a time for each sale line
+    var refundTotal = 0;
 
-    function tenderText(s) {
-      return TENDER_NAMES[s.tender] + (s.last4 ? " **** " + s.last4 : "");
+    function show(id, text) {
+      var el = document.getElementById(id);
+      if (text !== undefined) el.textContent = text;
+      el.classList.remove("hidden");
     }
 
+    function hide(id) {
+      document.getElementById(id).classList.add("hidden");
+    }
+
+    function tenderText() {
+      return TENDER_NAMES[TENDER_KEY[sale.tender]] || sale.tender;
+    }
+
+    // makeNewReturn (Contract 5)
+    function start() {
+      api("POST", "/api/returns").then(function (r) {
+        ret = { returnID: r.returnID, apiPath: "/api/returns/" + r.returnID };
+      }, function (e) { show("r-error", noSessionText(e)); });
+    }
+
+    // findSale (Contract 6): 404 no sale, 409 older than 30 days or the store database is not available
     function findSale() {
-      saleNo = document.getElementById("receipt").value.trim().toUpperCase();
-      sale = SALES[saleNo];
-      document.getElementById("r-notfound").classList.toggle("hidden", !!sale);
-      document.getElementById("r-late").classList.toggle("hidden", !(sale && sale.tooOld));
-      hideMessages();
-
-      if (!sale || sale.tooOld) {
+      var receipt = document.getElementById("receipt").value.trim().toUpperCase();
+      ["r-notfound", "r-late", "r-error", "r-declined", "r-check"].forEach(hide);
+      if (receipt === "" || !ret) return;
+      api("PUT", ret.apiPath + "/sale", { receiptNumber: receipt }).then(function (r) {
+        sale = r;
+        drawSale();
+      }, function (e) {
         sale = null;
-        document.getElementById("sale-box").classList.add("hidden");
+        hide("sale-box");
         document.getElementById("refund-to").textContent = "-";
-        update();
-        return;
-      }
+        if (e.status === 404 && e.error === "SALE_NOT_FOUND") show("r-notfound");
+        else if (e.error === "SALE_TOO_OLD") show("r-late");
+        else show("r-error", noSessionText(e));
+      });
+    }
 
-      document.getElementById("sale-title").textContent = "Sale " + saleNo + " - " + sale.date;
-      document.getElementById("refund-to").textContent = sale.tender === "check" ? "Cash (sale paid by check)" : tenderText(sale);
-      document.getElementById("r-check").classList.toggle("hidden", sale.tender !== "check");
+    function drawSale() {
+      document.getElementById("sale-title").textContent = "Sale " + sale.receiptNumber;
+      document.getElementById("refund-to").textContent = sale.tender === "CHECK" ? "Cash (sale paid by check)" : tenderText();
+      document.getElementById("r-check").classList.toggle("hidden", sale.tender !== "CHECK");
       var body = document.getElementById("lines");
       body.innerHTML = "";
       sale.lines.forEach(function (l, i) {
-        var left = l.qty - l.returned;
+        var left = l.quantityBought - l.quantityReturned;
         var tr = document.createElement("tr");
         if (left === 0) tr.style.color = "#9aa5b1";
         tr.innerHTML =
-          "<td><input type='checkbox' id='c" + i + "' style='width:22px;height:22px' onchange='update()'" + (left === 0 ? " disabled" : "") + "></td>" +
-          "<td>" + l.name + "</td>" +
-          "<td class='num'>" + l.qty + "</td>" +
-          "<td class='num'>" + l.returned + "</td>" +
+          "<td><input type='checkbox' id='c" + i + "' style='width:22px;height:22px' onchange='changeLine(" + i + ")'" + (left === 0 ? " disabled" : "") + "></td>" +
+          "<td>" + l.description + "</td>" +
+          "<td class='num'>" + l.quantityBought + "</td>" +
+          "<td class='num'>" + l.quantityReturned + "</td>" +
           "<td class='num'><input type='number' id='q" + i + "' value='" + left + "' min='1' max='" + left +
-          "' style='width:70px;height:40px;font-size:16px' oninput='update()'" + (left === 0 ? " disabled" : "") + "></td>" +
-          "<td><select id='k" + i + "' style='width:150px'><option>Resellable</option><option>Not resellable</option></select></td>" +
-          "<td class='num'>" + money(l.price) + "</td>";
+          "' style='width:70px;height:40px;font-size:16px' onchange='changeLine(" + i + ")'" + (left === 0 ? " disabled" : "") + "></td>" +
+          "<td><select id='k" + i + "' style='width:150px' onchange='changeLine(" + i + ")'><option>Resellable</option><option>Not resellable</option></select></td>" +
+          "<td class='num' id='v" + i + "'></td>";
         body.appendChild(tr);
       });
-      document.getElementById("sale-box").classList.remove("hidden");
+      show("sale-box");
       update();
     }
 
-    function scanReceipt() {
-      var codes = Object.keys(SALES).map(function (no) {
-        return { code: no, label: SALES[no].date + ", " + TENDER_NAMES[SALES[no].tender] };
+    // enterReturnItem (Contract 7) and removeReturnItem: a changed line is removed and entered again
+    function changeLine(i) {
+      hide("r-error");
+      queue[i] = (queue[i] || Promise.resolve()).then(function () {
+        var before = chosen[i];
+        var removed = before
+          ? api("DELETE", ret.apiPath + "/lines/" + before.lineNumber).then(function (r) {
+              delete chosen[i];
+              refundTotal = num(r.refundTotal);
+            })
+          : Promise.resolve();
+        return removed.then(function () {
+          if (!document.getElementById("c" + i).checked) return;
+          var l = sale.lines[i];
+          var qty = parseInt(document.getElementById("q" + i).value, 10) || 0;
+          var condition = document.getElementById("k" + i).value;
+          return api("POST", ret.apiPath + "/lines", { itemID: l.itemID, quantity: qty, condition: CONDITION[condition] })
+            .then(function (r) {
+              chosen[i] = { lineNumber: r.lineNumber, name: l.description, qty: qty, condition: condition,
+                            refundValue: num(r.refundValue) };
+              refundTotal = num(r.refundTotal);
+            });
+        });
+      }).catch(function (e) {
+        document.getElementById("c" + i).checked = false;
+        show("r-error", noSessionText(e));
+      }).then(update);
+    }
+
+    // FR-23: price paid plus the tax charged in the sale, calculated by the POS
+    function update() {
+      var count = 0;
+      if (sale) sale.lines.forEach(function (l, i) {
+        document.getElementById("v" + i).textContent = chosen[i] ? money(chosen[i].refundValue) : "";
+        if (chosen[i]) count += chosen[i].qty;
       });
-      codes.push({ code: "R02-000999", label: "Unknown receipt" });
-      openScanner("Scan receipt", codes, function (code) {
+      document.getElementById("r-sub").textContent = count;
+      document.getElementById("r-total").textContent = money(refundTotal);
+      document.getElementById("confirm").disabled = count === 0;
+    }
+
+    function scanReceipt() {
+      openScanner("Scan receipt", [{ code: "R02-000999", label: "Unknown receipt" }], function (code) {
         document.getElementById("receipt").value = code;
         findSale();
       });
     }
 
-    function chosenLines() {
-      var out = [];
-      if (!sale) return out;
-      sale.lines.forEach(function (l, i) {
-        if (document.getElementById("c" + i).checked) {
-          var q = Math.min(parseInt(document.getElementById("q" + i).value, 10) || 0, l.qty - l.returned);
-          if (q > 0) out.push({ name: l.name, price: l.price, qty: q, condition: document.getElementById("k" + i).value });
-        }
+    // the receipt of S-06 (FR-29)
+    function finish(r, approvedBy) {
+      var lines = Object.keys(chosen).map(function (i) {
+        var c = chosen[i];
+        return { name: c.name, qty: c.qty, price: c.refundValue / c.qty, lineTotal: c.refundValue, condition: c.condition };
       });
-      return out;
-    }
-
-    // FR-23: price paid plus the tax charged in the original sale; no new tax is asked
-    function update() {
-      var sub = 0;
-      chosenLines().forEach(function (l) { sub += l.qty * l.price; });
-      totals = { sub: sub, tax: round2(sub * TAX_RATE) };
-      document.getElementById("r-sub").textContent = money(sub);
-      document.getElementById("r-tax").textContent = money(totals.tax);
-      document.getElementById("r-total").textContent = money(sub + totals.tax);
-      document.getElementById("confirm").disabled = sub === 0;
-    }
-
-    function hideMessages() {
-      ["r-busy", "r-declined", "r-check"].forEach(function (id) {
-        document.getElementById(id).classList.add("hidden");
-      });
-    }
-
-    function finish(status, refundTo, approvedBy) {
-      var refund = totals.sub + totals.tax;
       var tx = {
-        type: "Return", number: nextTxId(), date: new Date().toLocaleString("en-GB"),
-        original: saleNo, lines: chosenLines(), refundSub: totals.sub, refundTax: totals.tax,
-        refund: refund, refundTo: refundTo, refundStatus: status, approvedBy: approvedBy || ""
+        type: "Return", number: r.receiptNumber, date: new Date().toLocaleString("en-GB"),
+        original: sale.receiptNumber, lines: lines, refund: refundTotal,
+        refundTo: r.refund === "CASH_PAID" ? "Cash" : tenderText(), refundStatus: r.refund, approvedBy: approvedBy || "",
+        printerStatus: r.printerStatus
       };
-      if (status === "CASH_PAID") recordCash(-refund); else recordCash(0);
-      if (status === "PENDING") addPendingRefund({ id: tx.number, type: "Return", amount: refund });
+      if (r.refund === "CASH_PAID") recordCash(-refundTotal); else recordCash(0);
+      if (r.refund === "PENDING") addPendingRefund({ id: r.receiptNumber, type: "Return", amount: refundTotal });
       saveTx(tx);
       window.location.href = "receipt.html";
     }
 
-    // FR-25: cash instead of a failed card refund, or for a check sale, needs a store manager (D-01)
+    // approveCashRefund (Contract 9, FR-25): a store manager approves the cash refund, with a reason (D-01)
     function cashWithApproval(why) {
-      managerApproval({ title: "Approve cash refund", text: "Refund " + money(totals.sub + totals.tax) + " in cash (" + why + ").", reason: true }, function (m) {
-        finish("CASH_PAID", "Cash", m.name + " (" + m.reason + ")");
+      managerApproval({ title: "Approve cash refund", text: "Refund " + money(refundTotal) + " in cash (" + why + ").",
+                        reason: true, remote: true }, function (m) {
+        api("POST", ret.apiPath + "/cash-approval", { reason: m.reason, manager: { employeeID: m.id, pin: m.pin } })
+          .then(function (r) { finish(r, m.id + " (" + m.reason + ")"); }, function (e) {
+            show("r-error", e.status === 403 ? "Not approved: " + m.id + " is not an active store manager, or the PIN is wrong." : e.message);
+          });
       });
     }
 
-    // confirmReturn(): CASH_PAID, CARD_REFUNDED, NEEDS_APPROVAL or PENDING (system_interfaces.md §3.7)
+    // confirmReturn (Contract 8): CASH_PAID, CARD_REFUNDED, NEEDS_APPROVAL or PENDING (system_interfaces.md §3.7)
     function confirmReturn() {
-      hideMessages();
-      if (sale.tender === "cash") return finish("CASH_PAID", "Cash");
-      if (sale.tender === "check") return cashWithApproval("sale paid by check");
-
+      ["r-error", "r-declined"].forEach(hide);
       document.getElementById("confirm").disabled = true;
-      document.getElementById("r-busy").classList.remove("hidden");
-      var result = document.querySelector("input[name=refres]:checked").value;
-      setTimeout(function () {
-        document.getElementById("r-busy").classList.add("hidden");
+      if (sale.tender === "CREDIT_CARD") show("r-busy");
+      api("POST", ret.apiPath + "/confirm").then(function (r) {
+        hide("r-busy");
         document.getElementById("confirm").disabled = false;
-        if (result === "ok") finish("CARD_REFUNDED", tenderText(sale));
-        if (result === "declined") document.getElementById("r-declined").classList.remove("hidden");
-        // FR-26: no answer, and the status is still unknown: keep it pending, pay no cash
-        if (result === "down") finish("PENDING", tenderText(sale));
-      }, 1500);
+        if (r.refund !== "NEEDS_APPROVAL") return finish(r);
+        // a check sale, or a card refund the Payment Service declined: no cash without a store manager (9b2a)
+        if (sale.tender === "CHECK") cashWithApproval("sale paid by check");
+        else show("r-declined");
+      }, function (e) {
+        hide("r-busy");
+        document.getElementById("confirm").disabled = false;
+        show("r-error", noSessionText(e));
+      });
+    }
+
+    // cancelReturn (FR-24): nothing is changed
+    function cancelReturn() {
+      var leave = function () { clearTx(); window.location.href = "menu.html"; };
+      if (!ret) return leave();
+      api("DELETE", ret.apiPath).then(leave, function (e) {
+        if (e.status === 404) leave(); else show("r-error", e.message);
+      });
     }
 
     document.getElementById("receipt").addEventListener("keydown", function (e) {
@@ -251,6 +278,7 @@
     });
 
     update();
+    start();
   </script>
 </body>
 </html>
