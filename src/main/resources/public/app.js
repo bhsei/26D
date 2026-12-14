@@ -1,5 +1,5 @@
 // NewEra POS - screen helpers
-// The sale and rental screens (S-04, S-05, S-06, S-08) call the system API of the POS (system_interfaces.md §3.2, §3.4).
+// The screens of UC1, UC2, UC3 and UC5 (S-04 to S-09) call the system API of the POS (system_interfaces.md §3.2 to §3.5).
 // The other screens still use the fake data below until their routes exist (W14).
 
 var REGISTER = "R03";         // register ID, first part of every transaction ID (AD-05)
@@ -58,7 +58,7 @@ function apiAmount(n) {
 
 // ---------- system API (system_interfaces.md §2, §3) ----------
 // api("POST", "/api/sales", body) gives a Promise of the JSON answer (null for 204).
-// An answer that is not 2xx rejects with { status, error, message }: message is the text for the cashier.
+// An answer that is not 2xx rejects with { status, error, message, data }: message is the text for the cashier.
 function api(method, path, body) {
   var options = { method: method, headers: {} };
   if (body !== undefined) {
@@ -74,7 +74,8 @@ function api(method, path, body) {
       throw {
         status: response.status,
         error: data && data.error,
-        message: (data && data.message) || "The POS did not answer (" + response.status + ")."
+        message: (data && data.message) || "The POS did not answer (" + response.status + ").",
+        data: data
       };
     });
   }, function () {

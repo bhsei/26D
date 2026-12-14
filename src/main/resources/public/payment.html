@@ -130,8 +130,8 @@
     var authCode = "";
     var BACK = { "Sale": "sale.html", "Rental": "rental.html", "Rental return": "return-rental.html" };
 
-    // a sale of S-04 and a rental of S-08 are paid through the system API (makePayment, Contract 4);
-    // rental returns still use the prototype until their screen calls the API
+    // a sale (S-04), a rental (S-08) and the amount still due of a rental return (S-09, 7b) are paid through
+    // the system API (makePayment, Contract 4)
     var API_PATH = tx.apiPath || (tx.type === "Sale" && tx.saleID ? "/api/sales/" + tx.saleID : null);
     var LIVE = !!API_PATH;
     var API_TENDER = { cash: "CASH", card: "CREDIT_CARD", check: "CHECK" };
@@ -161,27 +161,43 @@
       payError("");
       return api("POST", API_PATH + "/payment",
                  { amount: apiAmount(amount), tenderType: API_TENDER[kind] }).then(function (r) {
-        if (r.result === "APPROVED") {
-          tx.tender = kind;
-          tx.total = totals.total;
-          tx.paid = kind === "cash" ? amount : totals.total;
-          tx.change = num(r.changeDue);
-          tx.auth = r.authorizationCode || "";
-          tx.last4 = r.last4 || "";
-          if (kind === "check") tx.checkNo = document.getElementById("check-no").value;
-          tx.number = r.receiptNumber;
-          tx.printerStatus = r.printerStatus;
-          tx.drawerStatus = r.drawerStatus;
-          tx.date = new Date().toLocaleString("en-GB");
-          if (kind === "cash") recordCash(totals.total); else recordCash(0);
-          saveTx(tx);
-          window.location.href = "receipt.html";
+        if (r.result === "APPROVED" && tx.type === "Rental return") {
+          // 7b: the payment is saved with the rental return by confirmRentalReturn (Contract 28)
+          return api("POST", API_PATH + "/confirm").then(function (c) {
+            r.receiptNumber = c.receiptNumber;
+            r.printerStatus = c.printerStatus;
+            tx.refundStatus = c.refund || "";
+            paid(kind, amount, r);
+            return r;
+          }, function (e) {
+            payError("Payment approved, but the rental return was not saved: " + e.message);
+            return null;
+          });
         }
+        if (r.result === "APPROVED") paid(kind, amount, r);
         return r;
       }, function (e) {
         payError(noSessionText(e));
         return null;
       });
+    }
+
+    // the receipt of S-06 after an approved payment
+    function paid(kind, amount, r) {
+      tx.tender = kind;
+      tx.total = totals.total;
+      tx.paid = kind === "cash" ? amount : totals.total;
+      tx.change = num(r.changeDue);
+      tx.auth = r.authorizationCode || "";
+      tx.last4 = r.last4 || "";
+      if (kind === "check") tx.checkNo = document.getElementById("check-no").value;
+      tx.number = r.receiptNumber;
+      tx.printerStatus = r.printerStatus;
+      tx.drawerStatus = r.drawerStatus;
+      tx.date = new Date().toLocaleString("en-GB");
+      if (kind === "cash") recordCash(totals.total); else recordCash(0);
+      saveTx(tx);
+      window.location.href = "receipt.html";
     }
 
     document.getElementById("title").textContent = tx.type + " - payment";

@@ -21,7 +21,7 @@
           <div class="row">
             <div class="field">
               <label for="code">Serial number, rental receipt or customer ID (scan or type)</label>
-              <input id="code" type="text" placeholder="e.g. SN-2001-02" autofocus>
+              <input id="code" type="text" placeholder="e.g. KY-0001" autofocus>
             </div>
             <div class="field" style="flex:0">
               <button class="btn btn-primary" onclick="findRental()">Find</button>
@@ -31,6 +31,7 @@
             </div>
           </div>
           <div id="notfound" class="msg msg-error hidden">No open rental for this item. Check the number, or search with the customer ID.</div>
+          <div id="rr-error" class="msg msg-error hidden"></div>
           <div id="choose" class="hidden"></div>
         </div>
 
@@ -81,139 +82,149 @@
         <div style="flex:1"></div>
 
         <button id="confirm" class="btn btn-ok btn-big" onclick="confirmReturn()" disabled>Confirm return</button>
-        <a class="btn btn-big" href="menu.html" onclick="clearTx()">Cancel</a>
+        <button class="btn btn-big" onclick="cancelRentalReturn()">Cancel</button>
       </div>
     </div>
 
     <div class="demo">
       <strong>Prototype:</strong>
-      <span>SN-2001-02 late · SN-2002-05 card · SN-2003-03 fee above deposit · C-105 two rentals</span>
-      <span>Card refund:</span>
-      <label><input type="radio" name="refres" value="ok" checked> refunded</label>
-      <label><input type="radio" name="refres" value="declined"> declined</label>
-      <label><input type="radio" name="refres" value="down"> no answer</label>
+      <span>Connected to the POS. Demo data: kayak KY-0001, rental R01-000001 of customer R01-C000001, 2 days late, paid in cash. Damage and cash approval: E-200, PIN 9999.</span>
       <span>Screen S-09</span>
     </div>
   </div>
 
   <script src="app.js"></script>
   <script>
-    function daysFromToday(n) {
-      var d = new Date();
-      d.setHours(0, 0, 0, 0);
-      d.setDate(d.getDate() + n);
-      return d;
-    }
-
-    // open rentals (fake)
-    var OPEN_RENTALS = {
-      "SN-2001-02": { rentalNo: "R03-000131", customer: "C-200", start: daysFromToday(-5), due: daysFromToday(-2), tender: "cash" },
-      "SN-2002-05": { rentalNo: "R03-000140", customer: "C-105", start: daysFromToday(-2), due: daysFromToday(1), tender: "card", last4: "9310" },
-      "SN-2003-03": { rentalNo: "R02-000088", customer: "C-105", start: daysFromToday(-15), due: daysFromToday(-8), tender: "cash" }
-    };
-    var serial = null;
-    var rental = null;
+    // S-09 Return rental: UC5 through the system API (system_interfaces.md §3.5, §3.7)
+    var TENDER_KEY = { CASH: "cash", CREDIT_CARD: "card", CHECK: "check" };
+    var rr = null;          // { id, apiPath }
+    var rental = null;      // answer of findRental or selectRental
     var undamaged = null;
+    var cond = null;        // answer of recordCondition
     var approvedDamage = "";
-    var calc = {};
 
-    function fmt(d) {
-      return d.toLocaleDateString("en-GB");
+    function show(id, text) {
+      var el = document.getElementById(id);
+      if (text !== undefined) el.textContent = text;
+      el.classList.remove("hidden");
     }
 
-    function tenderText(r) {
-      return TENDER_NAMES[r.tender] + (r.last4 ? " **** " + r.last4 : "");
+    function hide(id) {
+      document.getElementById(id).classList.add("hidden");
     }
 
-    // findRental(code) and findRentalsOfCustomer(customerID): FR-51
+    function dateText(iso) {
+      return iso ? new Date(iso + "T00:00:00").toLocaleDateString("en-GB") : "";
+    }
+
+    function tenderText() {
+      return TENDER_NAMES[TENDER_KEY[rental.tender]] || rental.tender;
+    }
+
+    // makeNewRentalReturn (Contract 22)
+    function start() {
+      api("POST", "/api/rental-returns").then(function (r) {
+        rr = { id: r.rentalReturnID, apiPath: "/api/rental-returns/" + r.rentalReturnID };
+      }, function (e) { show("rr-error", noSessionText(e)); });
+    }
+
+    // findRental(code) (Contract 23) with a serial number or a rental receipt number;
+    // findRentalsOfCustomer (Contract 24, 5b) with a customer ID
     function findRental() {
       var code = document.getElementById("code").value.trim().toUpperCase();
-      var found = Object.keys(OPEN_RENTALS).filter(function (sn) {
-        var r = OPEN_RENTALS[sn];
-        return sn === code || r.rentalNo === code || r.customer === code;
-      });
-      var choose = document.getElementById("choose");
-      document.getElementById("notfound").classList.toggle("hidden", found.length > 0);
-      choose.classList.add("hidden");
-      if (found.length === 1) return select(found[0]);
-      showRental(null);
-      if (found.length > 1) {
-        choose.innerHTML = "<p style='margin:8px 0'>Open rentals of " + code + ":</p><div class='btn-group'>" +
-          found.map(function (sn) {
-            return "<button class='btn' onclick=\"select('" + sn + "')\">" + CATALOG[RENTAL_ITEMS[sn].product].name + " · " + sn + "</button>";
+      ["notfound", "choose", "rr-error"].forEach(hide);
+      if (code === "" || !rr || rental) return;
+      if (/^R\d+-C\d+$/.test(code)) return findRentalsOfCustomer(code);
+      api("PUT", rr.apiPath + "/rental", { code: code }).then(showRental, rentalError);
+    }
+
+    function rentalError(e) {
+      if (e.status === 404) show("notfound");
+      else show("rr-error", noSessionText(e));
+    }
+
+    function findRentalsOfCustomer(customerID) {
+      var list = function (rentals, warning) {
+        var choose = document.getElementById("choose");
+        if (rentals.length === 0) {
+          show("notfound", "No open rental for customer " + customerID + ".");
+          return;
+        }
+        choose.innerHTML = (warning ? "<div class='msg msg-warn'>" + warning + "</div>" : "") +
+          "<p style='margin:8px 0'>Open rentals of " + customerID + ":</p><div class='btn-group'>" +
+          rentals.map(function (r) {
+            return "<button class='btn' onclick=\"selectRental('" + r.rentalID + "')\">" + r.rentalID + " · " +
+              r.items.join(", ") + " · due " + dateText(r.dueDate) + "</button>";
           }).join("") + "</div>";
         choose.classList.remove("hidden");
-      }
+      };
+      api("GET", "/api/rentals?customerID=" + encodeURIComponent(customerID) + "&open=true").then(function (r) {
+        list(r.rentals);
+      }, function (e) {
+        // 409: the store database is not available, only the rentals of this register are listed
+        if (e.error === "STORE_NOT_AVAILABLE" && e.data) list(e.data.rentals, e.message);
+        else if (e.status === 404) show("notfound", "Customer " + customerID + " not found.");
+        else show("rr-error", noSessionText(e));
+      });
     }
 
-    function select(sn) {
-      document.getElementById("choose").classList.add("hidden");
-      showRental(sn);
+    // selectRental (Contract 25)
+    function selectRental(rentalID) {
+      hide("choose");
+      api("PUT", rr.apiPath + "/selected-rental", { rentalID: rentalID }).then(showRental, rentalError);
     }
 
-    function showRental(sn) {
-      serial = sn;
-      rental = sn ? OPEN_RENTALS[sn] : null;
-      undamaged = null;
-      approvedDamage = "";
-      document.getElementById("rental-box").classList.toggle("hidden", !rental);
-      document.getElementById("b-ok").className = "btn";
-      document.getElementById("b-bad").className = "btn";
-      document.getElementById("damage-box").classList.add("hidden");
-      document.getElementById("damage").value = "";
-      document.getElementById("damage-ok").classList.add("hidden");
-      document.getElementById("r-declined").classList.add("hidden");
-
-      if (rental) {
-        var p = CATALOG[RENTAL_ITEMS[sn].product];
-        rental.name = p.name;
-        rental.fee = p.fee;
-        rental.deposit = p.deposit;
-        rental.daysLate = Math.max(0, Math.round((daysFromToday(0) - rental.due) / 86400000));
-
-        document.getElementById("r-title").textContent = p.name + " (" + sn + ")";
-        document.getElementById("r-customer").textContent = rental.customer + " · " + rental.rentalNo;
-        document.getElementById("r-dates").textContent = fmt(rental.start) + " · " + fmt(rental.due);
-        document.getElementById("r-today").textContent = fmt(new Date());
-        document.getElementById("r-ontime").classList.toggle("hidden", rental.daysLate > 0);
-        document.getElementById("r-late").classList.toggle("hidden", rental.daysLate === 0);
-        document.getElementById("r-late").textContent = "Returned " + rental.daysLate +
-          " day(s) late. Late fee: one day's rental fee (" + money(rental.fee) + ") for each day, with its tax (BR-16).";
-        document.getElementById("refund-to").textContent = tenderText(rental);
-      } else {
-        document.getElementById("refund-to").textContent = "-";
-      }
+    function showRental(r) {
+      rental = r;
+      document.getElementById("r-title").textContent = r.itemName + " (" + r.serialNumber + ")";
+      document.getElementById("r-customer").textContent = r.customerID + " · " + r.rentalID;
+      document.getElementById("r-dates").textContent = dateText(r.rentalDate) + " · " + dateText(r.dueDate);
+      document.getElementById("r-today").textContent = new Date().toLocaleDateString("en-GB");
+      document.getElementById("refund-to").textContent = tenderText();
+      show("rental-box");
       update();
     }
 
-    // recordCondition(): a damaged item needs the confirmation of a store manager (FR-52, D-01)
+    // recordCondition (Contract 26): late fee, its tax and the refund, or the amount still due (7b)
+    function recordCondition(condition, note) {
+      hide("rr-error");
+      return api("PUT", rr.apiPath + "/condition", { condition: condition, damageNote: note || null }).then(function (r) {
+        cond = r;
+        var late = r.daysLate > 0;
+        document.getElementById("r-ontime").classList.toggle("hidden", late);
+        document.getElementById("r-late").classList.toggle("hidden", !late);
+        document.getElementById("r-late").textContent = "Returned " + r.daysLate +
+          " day(s) late. Late fee: one day's rental fee for each day, with its tax (BR-16).";
+        update();
+        return r;
+      }, function (e) {
+        show("rr-error", noSessionText(e));
+        return null;
+      });
+    }
+
     function setCondition(ok) {
       undamaged = ok;
+      cond = null;
       document.getElementById("b-ok").className = "btn" + (ok ? " btn-ok" : "");
       document.getElementById("b-bad").className = "btn" + (ok ? "" : " btn-danger");
       document.getElementById("damage-box").classList.toggle("hidden", ok);
-      if (ok) approvedDamage = "";
+      if (ok) recordCondition("UNDAMAGED");
       update();
     }
 
-    // FR-53, FR-54, FR-72, FR-73
+    // FR-53, FR-54, FR-72, FR-73: the amounts calculated by the POS
     function update() {
-      var dep = rental ? rental.deposit : 0;
-      var late = rental ? rental.daysLate * rental.fee : 0;
-      var lateTax = round2(late * (taxOffline() ? DEFAULT_TAX_RATE : TAX_RATE));
-      var kept = 0, refund = 0, due = 0;
-      if (undamaged === false) {
-        kept = dep;                       // the whole deposit; late fee recorded, not charged (FR-72)
-      } else {
-        refund = Math.max(0, round2(dep - late - lateTax));
-        due = Math.max(0, round2(late + lateTax - dep));
-      }
-      calc = { dep: dep, late: late, lateTax: lateTax, kept: kept, refund: refund, due: due };
+      var dep = rental ? num(rental.deposit) : 0;
+      var c = cond || {};
+      var due = num(c.amountDue);
+      var refund = num(c.refundTotal);
+      var kept = undamaged === false && approvedDamage ? dep : 0;
 
       document.getElementById("dep").textContent = money(dep);
       document.getElementById("late-label").textContent = undamaged === false ? "Late fee (recorded, not charged)" : "Late fee";
-      document.getElementById("late").textContent = money(late);
-      document.getElementById("late-tax").textContent = money(lateTax);
+      document.getElementById("late").textContent = money(num(c.lateFee));
+      document.getElementById("late-tax").textContent = money(num(c.lateFeeTax));
       document.getElementById("kept").textContent = money(kept);
       document.getElementById("result-label").textContent = due > 0 ? "Amount still due" : "Refund";
       document.getElementById("refund").textContent = money(due > 0 ? due : refund);
@@ -221,81 +232,110 @@
       var damageText = document.getElementById("damage").value.trim();
       document.getElementById("confirm").textContent = undamaged === false && !approvedDamage ? "Confirm damage (manager)" :
         due > 0 ? "Customer pays the rest" : "Confirm return";
-      document.getElementById("confirm").disabled = !rental || undamaged === null || (undamaged === false && damageText === "");
+      document.getElementById("confirm").disabled = !rental || undamaged === null ||
+        (undamaged === false && damageText === "") || (undamaged === true && !cond);
     }
 
-    function buildTx(status, refundTo, approvedBy) {
+    // the receipt of S-06 (FR-59)
+    function buildTx() {
+      var c = cond || {};
       return {
-        type: "Rental return", number: nextTxId(), date: new Date().toLocaleString("en-GB"),
-        item: rental.name, serial: serial, rentalNo: rental.rentalNo,
-        start: fmt(rental.start), due: fmt(rental.due), returned: fmt(new Date()),
+        type: "Rental return", apiPath: rr.apiPath, date: new Date().toLocaleString("en-GB"),
+        item: rental.itemName, serial: rental.serialNumber, rentalNo: rental.rentalID,
+        start: dateText(rental.rentalDate), due: dateText(rental.dueDate), returned: new Date().toLocaleDateString("en-GB"),
         condition: undamaged ? "Undamaged" : "Damaged", damageNote: undamaged ? "" : document.getElementById("damage").value.trim(),
-        deposit: calc.dep, daysLate: rental.daysLate, lateFee: calc.late, lateTax: calc.lateTax,
-        kept: calc.kept, refund: calc.refund, refundTo: refundTo || "", refundStatus: status || "",
-        approvedBy: approvedBy || approvedDamage, taxToCorrect: taxOffline() && calc.late > 0
+        deposit: num(rental.deposit), daysLate: c.daysLate || 0, lateFee: num(c.lateFee), lateTax: num(c.lateFeeTax),
+        kept: undamaged === false ? num(rental.deposit) : 0, refund: num(c.refundTotal),
+        refundTo: tenderText(), approvedBy: approvedDamage, taxToCorrect: !!c.taxToBeCorrected
       };
     }
 
-    function finish(status, refundTo, approvedBy) {
-      var tx = buildTx(status, refundTo, approvedBy);
-      if (status === "CASH_PAID") recordCash(-calc.refund); else recordCash(0);
-      if (status === "PENDING") addPendingRefund({ id: tx.number, type: "Rental return", amount: calc.refund });
+    function finish(r, approvedBy) {
+      var tx = buildTx();
+      tx.number = r.receiptNumber;
+      tx.refundStatus = r.refund || "";
+      tx.printerStatus = r.printerStatus;
+      if (r.refund === "CASH_PAID") tx.refundTo = "Cash";
+      if (approvedBy) tx.approvedBy = approvedBy;
+      if (r.refund === "CASH_PAID") recordCash(-tx.refund); else recordCash(0);
+      if (r.refund === "PENDING") addPendingRefund({ id: r.receiptNumber, type: "Rental return", amount: tx.refund });
       saveTx(tx);
       window.location.href = "receipt.html";
     }
 
+    // approveCashRefund (Contract 9, FR-55): a store manager approves the cash refund, with a reason (D-01)
     function cashWithApproval() {
-      managerApproval({ title: "Approve cash refund", text: "Refund " + money(calc.refund) + " in cash (card refund declined).", reason: true }, function (m) {
-        finish("CASH_PAID", "Cash", m.name + " (" + m.reason + ")");
+      var why = rental.tender === "CHECK" ? "rental paid by check" : "card refund declined";
+      managerApproval({ title: "Approve cash refund", text: "Refund " + money(num(cond.refundTotal)) + " in cash (" + why + ").",
+                        reason: true, remote: true }, function (m) {
+        api("POST", rr.apiPath + "/cash-approval", { reason: m.reason, manager: { employeeID: m.id, pin: m.pin } })
+          .then(function (r) { finish(r, m.id + " (" + m.reason + ")"); }, function (e) {
+            show("rr-error", e.status === 403 ? "Not approved: " + m.id + " is not an active store manager, or the PIN is wrong." : e.message);
+          });
       });
     }
 
-    // confirmRentalReturn()
-    function confirmReturn() {
-      document.getElementById("r-declined").classList.add("hidden");
-
-      if (undamaged === false && !approvedDamage) {
-        managerApproval({ title: "Confirm damage", text: "Damaged: " + document.getElementById("damage").value.trim() + ". The whole deposit is kept." }, function (m) {
-          approvedDamage = m.name;
-          var ok = document.getElementById("damage-ok");
-          ok.textContent = "Damage confirmed by " + m.name + ". The item goes to Under maintenance.";
-          ok.classList.remove("hidden");
-          update();
+    // recordCondition DAMAGED, then confirmDamage (Contract 27): the whole deposit is kept (FR-52, FR-72)
+    function confirmDamage() {
+      var note = document.getElementById("damage").value.trim();
+      recordCondition("DAMAGED", note).then(function (r) {
+        if (!r) return;
+        managerApproval({ title: "Confirm damage", text: "Damaged: " + note + ". The whole deposit is kept.", remote: true }, function (m) {
+          api("POST", rr.apiPath + "/damage-confirmation", { manager: { employeeID: m.id, pin: m.pin } }).then(function (d) {
+            approvedDamage = m.id;
+            cond.refundTotal = d.refundTotal;
+            show("damage-ok", "Damage confirmed by " + m.id + ". The item goes to Under maintenance.");
+            update();
+          }, function (e) {
+            show("rr-error", e.status === 403 ? "Not approved: " + m.id + " is not an active store manager, or the PIN is wrong." : e.message);
+          });
         });
-        return;
-      }
-      if (undamaged === false) return finish("", "");
+      });
+    }
 
-      if (calc.due > 0) {
-        // UC5 ext. 7b: the customer pays the rest on the payment screen S-05
-        var tx = buildTx("", "");
-        tx.amountDue = calc.due;
+    // confirmRentalReturn (Contract 28): CASH_PAID, CARD_REFUNDED, NEEDS_APPROVAL or PENDING (§3.7)
+    function confirmReturn() {
+      ["r-declined", "rr-error"].forEach(hide);
+      if (undamaged === false && !approvedDamage) return confirmDamage();
+
+      if (num(cond.amountDue) > 0) {
+        // 7b: the customer pays the rest on S-05; the payment screen then confirms the rental return
+        var tx = buildTx();
+        tx.amountDue = num(cond.amountDue);
         tx.lines = [];
         saveTx(tx);
         window.location.href = "payment.html";
         return;
       }
-      if (calc.refund === 0) return finish("", "");
-      if (rental.tender === "cash") return finish("CASH_PAID", "Cash");
-
       document.getElementById("confirm").disabled = true;
-      document.getElementById("r-busy").classList.remove("hidden");
-      var result = document.querySelector("input[name=refres]:checked").value;
-      setTimeout(function () {
-        document.getElementById("r-busy").classList.add("hidden");
+      if (rental.tender === "CREDIT_CARD" && num(cond.refundTotal) > 0) show("r-busy");
+      api("POST", rr.apiPath + "/confirm").then(function (r) {
+        hide("r-busy");
         document.getElementById("confirm").disabled = false;
-        if (result === "ok") finish("CARD_REFUNDED", tenderText(rental));
-        if (result === "declined") document.getElementById("r-declined").classList.remove("hidden");
-        if (result === "down") finish("PENDING", tenderText(rental));
-      }, 1500);
+        if (r.refund !== "NEEDS_APPROVAL") return finish(r);
+        if (rental.tender === "CHECK") cashWithApproval();
+        else show("r-declined");
+      }, function (e) {
+        hide("r-busy");
+        document.getElementById("confirm").disabled = false;
+        show("rr-error", noSessionText(e));
+      });
+    }
+
+    // cancelRentalReturn (8a): the rental and the item status do not change
+    function cancelRentalReturn() {
+      var leave = function () { clearTx(); window.location.href = "menu.html"; };
+      if (!rr) return leave();
+      api("DELETE", rr.apiPath).then(leave, function (e) {
+        if (e.status === 404) leave(); else show("rr-error", e.message);
+      });
     }
 
     function scanCode() {
       var codes = [
-        { code: "SN-2001-02", label: "Electric drill (2 days late)" },
-        { code: "SN-2002-05", label: "Pressure washer (on time)" },
-        { code: "SN-2003-03", label: "Ladder (8 days late)" },
-        { code: "R03-000140", label: "Rental receipt" },
+        { code: "KY-0001", label: "Kayak (2 days late)" },
+        { code: "R01-000001", label: "Rental receipt" },
+        { code: "R01-C000001", label: "Customer card" },
         { code: "SN-9999-99", label: "Unknown barcode" }
       ];
       openScanner("Scan returned item or receipt", codes, function (code) {
@@ -309,6 +349,7 @@
     });
 
     update();
+    start();
   </script>
 </body>
 </html>
