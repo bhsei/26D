@@ -42,6 +42,7 @@ import com.newera.pos.technical.external.HRSystemAdapter;
 import com.newera.pos.technical.external.PaymentServiceAdapter;
 import com.newera.pos.technical.external.TaxCalculatorAdapter;
 import com.newera.pos.technical.external.stub.AccountingSystemStub;
+import com.newera.pos.technical.external.stub.CatalogSourceStub;
 import com.newera.pos.technical.external.stub.HRSystemStub;
 import com.newera.pos.technical.external.stub.PaymentServiceStub;
 import com.newera.pos.technical.external.stub.TaxCalculatorStub;
@@ -132,7 +133,7 @@ public class PosApplication {
         TaxCalculator tax = new TaxCalculatorAdapter(new TaxCalculatorStub(), log);
         HRSystem hr = new HRSystemAdapter(new HRSystemStub(), log);
         AccountingSystem accounting = new AccountingSystemAdapter(new AccountingSystemStub(), log);
-        CatalogSource catalogSource = new CatalogSourceAdapter();
+        CatalogSource catalogSource = new CatalogSourceAdapter(new CatalogSourceStub(), log);
 
         // devices (AD-10)
         CardReader cardReader = new CardReaderDriver();
