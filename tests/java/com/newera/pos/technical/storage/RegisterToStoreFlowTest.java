@@ -14,12 +14,16 @@ import com.newera.pos.application.RentalReturnHandler;
 import com.newera.pos.application.ReturnHandler;
 import com.newera.pos.application.SaleHandler;
 import com.newera.pos.application.TotalResult;
+import com.newera.pos.application.interfaces.CatalogImport;
 import com.newera.pos.application.interfaces.CustomerResult;
 import com.newera.pos.application.interfaces.HoldResult;
+import com.newera.pos.application.interfaces.StoreResult;
 import com.newera.pos.domain.catalog.ItemCondition;
 import com.newera.pos.domain.payments.TenderType;
 import com.newera.pos.domain.shared.Money;
 import com.newera.pos.domain.transactions.RentalTotals;
+import com.newera.pos.technical.external.stub.CatalogSourceStub;
+import java.nio.file.Path;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -125,5 +129,25 @@ class RegisterToStoreFlowTest {
         rental.makeNewRental();
         assertEquals(RentalLineResult.Status.ITEM_NOT_AVAILABLE, rental.enterRentalItem("KY-0002").status());
         assertEquals("R02", StoreTestDb.text("SELECT register_id FROM item_hold WHERE serial_number = 'KY-0002'"));
+    }
+
+    // IR-17: the export file of the back office goes through the Catalog Source stub into the store database and then to the
+    // registers: stock and the RENTED status are not changed by the file, and the same file is not imported twice
+    @Test
+    void theCatalogFileReachesTheStoreDatabaseAndIsNotImportedTwice() throws Exception {
+        Path file = Path.of(RegisterToStoreFlowTest.class.getResource("/catalog/catalog-export.json").toURI());
+        CatalogSourceStub source = new CatalogSourceStub();
+        SqliteSettingsRepository settings = new SqliteSettingsRepository(local);
+        CatalogImport imported = source.importCatalog(file, settings.current().lastCatalogFile());
+        assertEquals(CatalogImport.Status.VALID, imported.status());
+
+        assertEquals(StoreResult.OK, sync.writeCatalog(imported.catalog(), imported.file(), null));
+        assertEquals(4, StoreTestDb.count("SELECT stock_level FROM product WHERE item_id = 'P-1001'"));           // the file has no stock
+        assertEquals("RENTED", StoreTestDb.text("SELECT status FROM item WHERE serial_number = 'KY-0001'"));      // the file says AVAILABLE
+        assertEquals("UNDER_MAINTENANCE", StoreTestDb.text("SELECT status FROM item WHERE serial_number = 'KY-0002'"));
+
+        assertTrue(sync.copyMasterDataDown().isOk());
+        assertEquals(imported.file(), settings.current().lastCatalogFile());
+        assertEquals(CatalogImport.Status.NO_NEW_FILE, source.importCatalog(file, settings.current().lastCatalogFile()).status());
     }
 }
