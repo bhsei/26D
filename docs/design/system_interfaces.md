@@ -3,12 +3,14 @@
 | | |
 | --- | --- |
 | **Maintainer** | Alfonso Pinto |
-| **Version** | 1.2 (code of W14) |
+| **Version** | 1.3 (code of W14) |
 | **Last updated** | W14 |
 | **Part of** | Increment 2 – Design (milestone W11); step 2 of the architecture process |
 | **Inputs** | [System sequence diagrams](system_sequence_diagrams.md), [operation contracts](operation_contracts.md), [SRS](../requirements/SRS.md) §3.1 and §3.2, [architecture](architecture.md) AD-01 to AD-10; [UI design](ui_design.md) §1; [detailed design](detailed_design.md) |
 
 > **Status: baseline v1.0 (W11).** Checked against the design sequence diagrams of UC1 to UC5 and the design class diagram ([detailed design](detailed_design.md)), [UI design](ui_design.md) v1.0 and [architecture](architecture.md) v1.0: every call of a diagram to an interface of §4 is in this document. Changes after the baseline go through a review Issue. The operations of all five use cases have the names of the [system sequence diagrams](system_sequence_diagrams.md) v1.0, and each one refers to its [operation contract](operation_contracts.md) (contracts 1 to 29).
+>
+> **v1.3 (W14):** the *pending refund* mode of S-07 and S-09 (§3.8, §3.9) also sends `POST …/refund-status` while the refund is `PENDING`; `GET …/refund` only reads the saved refund.
 >
 > **v1.2 (W14):** `logIn` answers without a session ID, which `enterOpeningCash` creates (Contract 17); the warning limit of `getAccountingQueueStatus` is the setting `accounting_warning_hours` (default 1, FR-76).
 >
@@ -178,7 +180,7 @@ The handler turns the answer of the Payment Service (§4.1) into the refund stat
 
 `getSystemStatus()` does not call the external systems: it reports the result of their last call, so it is answered at once and never makes the menu wait (NFR-02, NFR-18). The time of the last call shows how old the status is; a status older than 5 minutes is shown as `UNKNOWN`.
 
-**Pending refund mode.** When S-07 or S-09 is opened from the list of pending refunds, it shows the saved return or rental return with its refund and sends only `GET /api/returns/{id}/refund` (or `/api/rental-returns/{id}/refund`) and, when the answer is `NEEDS_APPROVAL`, `POST …/cash-approval` with D-01. No new return is created (ui_design.md §1.6, point 3).
+**Pending refund mode.** When S-07 or S-09 is opened from the list of pending refunds, it shows the saved return or rental return with its refund and sends only `GET /api/returns/{id}/refund` (or `/api/rental-returns/{id}/refund`), which reads the saved refund (state, amount, tender, reason) and calls no external system; then, when the state is `PENDING`, `POST …/refund-status`, which asks the Payment Service again (§3.7), and, when the state is `NEEDS_APPROVAL`, `POST …/cash-approval` with D-01. No new return is created (ui_design.md §1.6, point 3).
 
 ### 3.9 Screens and their requests
 
@@ -192,9 +194,9 @@ The screens are those of the [UI design](ui_design.md) §1. Each screen sends on
 | S-04 Sale | `POST /api/sales` · `POST`, `DELETE /api/sales/{saleID}/lines…` · `PUT …/lines/{lineNumber}/price` (with D-01) · `POST /api/sales/{saleID}/end` · `DELETE /api/sales/{saleID}` |
 | S-05 Payment | `GET /api/tenders` when it opens · `POST /api/sales/{saleID}/payment`, `POST /api/rentals/{rentalID}/payment` or `POST /api/rental-returns/{id}/payment` · *Cancel*: `DELETE /api/sales/{saleID}`, `DELETE /api/rentals/{rentalID}` or `DELETE /api/rental-returns/{id}`, for the transaction that opened it |
 | S-06 Receipt | `POST /api/receipts/{receiptNumber}/print` |
-| S-07 Return | *Pending refund* mode: only `GET …/refund` and `POST …/cash-approval` · otherwise `POST /api/returns` · `PUT …/sale` · `POST`, `DELETE …/lines…` · `POST …/confirm` · `POST …/cash-approval` (with D-01) · `GET …/refund` · `DELETE /api/returns/{returnID}` |
+| S-07 Return | *Pending refund* mode: only `GET …/refund`, `POST …/refund-status` and `POST …/cash-approval` · otherwise `POST /api/returns` · `PUT …/sale` · `POST`, `DELETE …/lines…` · `POST …/confirm` · `POST …/cash-approval` (with D-01) · `GET …/refund` · `DELETE /api/returns/{returnID}` |
 | S-08 Rental | `POST /api/rentals` · `PUT`, `POST …/customer` · `POST …/lines` · `PUT …/lines/{lineNumber}/period` · `POST …/end` · `DELETE /api/rentals/{rentalID}` |
-| S-09 Rental return | *Pending refund* mode: only `GET …/refund` and `POST …/cash-approval` · otherwise `POST /api/rental-returns` · `PUT …/rental`, `GET /api/rentals?customerID=…`, `PUT …/selected-rental` · `PUT …/condition` · `POST …/damage-confirmation` and `POST …/cash-approval` (with D-01) · `POST …/confirm` · `GET …/refund` · `DELETE /api/rental-returns/{id}` |
+| S-09 Rental return | *Pending refund* mode: only `GET …/refund`, `POST …/refund-status` and `POST …/cash-approval` · otherwise `POST /api/rental-returns` · `PUT …/rental`, `GET /api/rentals?customerID=…`, `PUT …/selected-rental` · `PUT …/condition` · `POST …/damage-confirmation` and `POST …/cash-approval` (with D-01) · `POST …/confirm` · `GET …/refund` · `DELETE /api/rental-returns/{id}` |
 | D-01 Manager approval | None: it gives `managerID`, `pin` and `reason` to the request of the screen that opened it |
 | M-01 Reorder and stock-check list | `POST /api/manager/flagged-products` · `POST /api/manager/rental-conflicts` · `POST …/rental-conflicts/{conflictID}/resolve` |
 | M-02 Sessions to review | `POST /api/manager/sessions-to-review` · `POST /api/sessions/{sessionID}/review` |
