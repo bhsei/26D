@@ -21,7 +21,7 @@
           <div class="row">
             <div class="field">
               <label for="item">Item ID (scan or type)</label>
-              <input id="item" type="text" placeholder="e.g. 1001" autofocus>
+              <input id="item" type="text" placeholder="e.g. P-1001" autofocus>
             </div>
             <div class="field" style="max-width:120px">
               <label for="qty">Quantity</label>
@@ -35,6 +35,8 @@
             </div>
           </div>
           <div id="not-found" class="msg msg-error hidden">This item is not in the catalog. Check the code and type it again.</div>
+          <div id="stock-warn" class="msg msg-warn hidden"></div>
+          <div id="api-error" class="msg msg-error hidden"></div>
           <div id="price-ok" class="msg msg-ok hidden"></div>
         </div>
 
@@ -64,90 +66,130 @@
         <div class="panel totals">
           <div><span>Items</span><span id="count">0</span></div>
           <div><span>Subtotal</span><span id="subtotal"></span></div>
-          <div><span>Tax (21%)</span><span id="tax"></span></div>
+          <div><span>Tax</span><span id="tax"></span></div>
           <div class="total"><span>Total</span><span id="total"></span></div>
         </div>
 
         <div style="flex:1"></div>
 
         <button id="pay" class="btn btn-ok btn-big" onclick="pay()" disabled>Pay</button>
-        <a class="btn btn-big" href="menu.html" onclick="clearTx()">Cancel sale</a>
+        <button class="btn btn-big" onclick="cancelSale()">Cancel sale</button>
       </div>
     </div>
 
     <div class="demo">
       <strong>Prototype:</strong>
-      <span>Item IDs: 1001 to 1005 (try 9999 for "not found"). Use Scan to simulate the barcode scanner. "Price" opens the manager approval.</span>
+      <span>Connected to the POS. Item IDs of the test data: P-1001, P-1002 (try 9999 for "not found"). Use Scan to simulate the barcode scanner. "Price" opens the manager approval (E-200, PIN 9999).</span>
       <span>Screen S-04</span>
     </div>
   </div>
 
   <script src="app.js"></script>
   <script>
+    // S-04 New sale: UC1 through the system API (system_interfaces.md §3.2)
     var tx = loadTx();
-    if (!tx || tx.type !== "Sale") {
-      tx = { type: "Sale", lines: [] };
+
+    function show(id, text) {
+      var el = document.getElementById(id);
+      if (text !== undefined) el.textContent = text;
+      el.classList.remove("hidden");
     }
 
+    function hide(id) {
+      document.getElementById(id).classList.add("hidden");
+    }
+
+    function showError(e) {
+      show("api-error", noSessionText(e));
+    }
+
+    // makeNewSale (Contract 1): a new sale when the page opens, unless a sale is already in progress
+    function start() {
+      if (tx && tx.type === "Sale" && tx.saleID) {
+        render();
+        return;
+      }
+      api("POST", "/api/sales").then(function (r) {
+        tx = { type: "Sale", saleID: r.saleID, lines: [], subtotal: 0 };
+        render();
+      }, function (e) {
+        tx = { type: "Sale", lines: [], subtotal: 0 };
+        render();
+        showError(e);
+      });
+    }
+
+    // enterItem (Contract 2): every scan is a new line, as in the design (the POS gives the line number)
     function addItem() {
       var id = document.getElementById("item").value.trim();
       var qty = parseInt(document.getElementById("qty").value, 10) || 1;
-      var product = CATALOG[id];
+      if (id === "" || !tx.saleID) return;
+      ["not-found", "stock-warn", "api-error"].forEach(hide);
 
-      if (!product || product.rentable) {
-        document.getElementById("not-found").classList.remove("hidden");
-        return;
-      }
-      document.getElementById("not-found").classList.add("hidden");
-
-      // same item again: just add to the quantity
-      var existing = tx.lines.filter(function (l) { return l.id === id; })[0];
-      if (existing) {
-        existing.qty += qty;
-      } else {
-        tx.lines.push({ id: id, name: product.name, price: product.price, qty: qty });
-      }
-
-      document.getElementById("item").value = "";
-      document.getElementById("qty").value = 1;
-      document.getElementById("item").focus();
-      render();
+      api("POST", "/api/sales/" + tx.saleID + "/lines", { itemID: id, quantity: qty }).then(function (r) {
+        tx.lines.push({ lineNumber: r.lineNumber, id: id, name: r.description, price: num(r.unitPrice),
+                        qty: qty, lineTotal: num(r.lineSubtotal) });
+        tx.subtotal = num(r.subtotal);
+        delete tx.totals;
+        if (r.stockBelowZero) show("stock-warn", "The stock of " + r.description + " is now below zero. Tell the store manager.");
+        document.getElementById("item").value = "";
+        document.getElementById("qty").value = 1;
+        document.getElementById("item").focus();
+        render();
+      }, function (e) {
+        if (e.status === 404 && e.error === "UNKNOWN_ITEM") show("not-found");
+        else showError(e);
+      });
     }
 
     function scanItem() {
-      var codes = [];
-      Object.keys(CATALOG).forEach(function (id) {
-        if (!CATALOG[id].rentable) codes.push({ code: id, label: CATALOG[id].name });
-      });
-      codes.push({ code: "9999", label: "Unknown barcode" });
+      var codes = [
+        { code: "P-1001", label: "Tent 2 persons" },
+        { code: "P-1002", label: "Camping stove" },
+        { code: "9999", label: "Unknown barcode" }
+      ];
       openScanner("Scan item", codes, function (code) {
         document.getElementById("item").value = code;
         addItem();
       });
     }
 
+    // removeItem (Contract 32)
     function removeLine(i) {
-      tx.lines.splice(i, 1);
-      render();
+      var l = tx.lines[i];
+      hide("api-error");
+      api("DELETE", "/api/sales/" + tx.saleID + "/lines/" + l.lineNumber).then(function (r) {
+        tx.lines.splice(i, 1);
+        tx.subtotal = num(r.subtotal);
+        delete tx.totals;
+        render();
+      }, showError);
     }
 
-    // UC1 ext. 4d, FR-06: a price change needs a store manager (D-01)
+    // overridePrice (Contract 31, UC1 ext. 4d, FR-06): the POS checks the store manager and the PIN (D-01)
     function changePrice(i) {
       var l = tx.lines[i];
+      hide("api-error");
       managerApproval({
         title: "Change price: " + l.name,
         text: "Current price " + money(l.price) + ". A store manager approves the new price.",
-        extra: "New price (€)",
-        reason: true
+        extra: "New price",
+        remote: true
       }, function (m) {
         var p = parseAmount(m.extra);
-        if (p <= 0) return;
-        l.price = p;
-        l.overriddenBy = m.id;
-        var ok = document.getElementById("price-ok");
-        ok.textContent = "New price " + money(p) + " for " + l.name + ", approved by " + m.name + ".";
-        ok.classList.remove("hidden");
-        render();
+        if (p < 0) return;
+        api("PUT", "/api/sales/" + tx.saleID + "/lines/" + l.lineNumber + "/price",
+            { newPrice: apiAmount(p), manager: { employeeID: m.id, pin: m.pin } }).then(function (r) {
+          l.price = num(r.unitPrice);
+          l.lineTotal = num(r.lineSubtotal);
+          l.overriddenBy = m.id;
+          tx.subtotal = num(r.subtotal);
+          delete tx.totals;
+          show("price-ok", "New price " + money(l.price) + " for " + l.name + ", approved by " + m.id + ".");
+          render();
+        }, function (e) {
+          showError(e.status === 403 ? { message: "Not approved: " + m.id + " is not an active store manager, or the PIN is wrong." } : e);
+        });
       });
     }
 
@@ -161,30 +203,56 @@
           "<td>" + l.name + "</td>" +
           "<td class='num'>" + l.qty + "</td>" +
           "<td class='num'>" + money(l.price) + (l.overriddenBy ? " *" : "") + "</td>" +
-          "<td class='num'>" + money(l.price * l.qty) + "</td>" +
+          "<td class='num'>" + money(l.lineTotal) + "</td>" +
           "<td class='num'><button class='btn btn-small' onclick='changePrice(" + i + ")'>Price</button> " +
           "<button class='remove' onclick='removeLine(" + i + ")'>✕</button></td>";
         body.appendChild(tr);
       });
 
-      var t = computeTotals(tx);
       var count = 0;
       tx.lines.forEach(function (l) { count += l.qty; });
 
+      // the tax is calculated by the POS at endSale (Pay), with the Tax Calculator or the default rate
       document.getElementById("count").textContent = count;
-      document.getElementById("subtotal").textContent = money(t.subtotal);
-      document.getElementById("tax").textContent = money(t.tax);
-      document.getElementById("total").textContent = money(t.total);
+      document.getElementById("subtotal").textContent = money(tx.subtotal || 0);
+      document.getElementById("tax").textContent = tx.totals ? money(tx.totals.tax) : "at Pay";
+      document.getElementById("total").textContent = money(tx.totals ? tx.totals.total : (tx.subtotal || 0));
       document.getElementById("empty").classList.toggle("hidden", tx.lines.length > 0);
-      document.getElementById("pay").disabled = tx.lines.length === 0;
-      document.getElementById("tax-warn").classList.toggle("hidden", !taxOffline());
+      document.getElementById("pay").disabled = tx.lines.length === 0 || !tx.saleID;
+      document.getElementById("tax-warn").classList.toggle("hidden", !(tx.totals && tx.totals.taxToBeCorrected));
 
       saveTx(tx);
     }
 
+    // endSale (Contract 3): subtotal, tax and total, then S-05 Payment
     function pay() {
-      saveTx(tx);
-      window.location.href = "payment.html";
+      hide("api-error");
+      api("POST", "/api/sales/" + tx.saleID + "/end").then(function (r) {
+        tx.totals = { subtotal: num(r.subtotal), tax: num(r.tax), total: num(r.total), taxToBeCorrected: r.taxToBeCorrected };
+        tx.taxToCorrect = r.taxToBeCorrected;
+        saveTx(tx);
+        window.location.href = "payment.html";
+      }, showError);
+    }
+
+    // cancelSale (Contract 33): 409 when the sale is already paid
+    function cancelSale() {
+      if (!tx.saleID) {
+        clearTx();
+        window.location.href = "menu.html";
+        return;
+      }
+      api("DELETE", "/api/sales/" + tx.saleID).then(function () {
+        clearTx();
+        window.location.href = "menu.html";
+      }, function (e) {
+        if (e.status === 404) {
+          clearTx();
+          window.location.href = "menu.html";
+        } else {
+          showError(e);
+        }
+      });
     }
 
     // Enter in the item field works like the Add button (like a scanner)
@@ -192,7 +260,7 @@
       if (e.key === "Enter") addItem();
     });
 
-    render();
+    start();
   </script>
 </body>
 </html>
