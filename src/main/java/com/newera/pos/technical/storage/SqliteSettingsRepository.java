@@ -15,7 +15,7 @@ import java.util.Map;
  * SqliteSettingsRepository: the settings of the local copy (table {@code settings}, data model §4.1). The keys read here:
  * {@code default_tax_rate} (required, for example 0.0825), {@code catalog_export_file} (path of the catalog export),
  * {@code catalog_file_name} and {@code catalog_file_date} (the last imported catalog, IR-17) and
- * {@code employee_list_max_age_hours} (default 24). The store manager changes them in the store database
+ * {@code employee_list_max_age_hours} (default 24) and {@code accounting_warning_hours} (default 1, FR-76). The store manager changes them in the store database
  * ({@code StoreDatabaseSync.changeSetting}); the copy comes down with {@code copyMasterDataDown}.
  */
 public class SqliteSettingsRepository implements SettingsRepository {
@@ -39,10 +39,12 @@ public class SqliteSettingsRepository implements SettingsRepository {
         String fileName = values.get("catalog_file_name");
         String fileDate = values.get("catalog_file_date");
         String maxAge = values.get("employee_list_max_age_hours");
+        String warning = values.get("accounting_warning_hours");
         try {
             return new Settings(new BigDecimal(rate), file == null || file.isBlank() ? null : Path.of(file),
                     fileName == null ? null : new CatalogFileInfo(fileName, fileDate == null ? null : Instant.parse(fileDate)),
-                    maxAge == null ? Settings.DEFAULT_MAX_EMPLOYEE_LIST_AGE : Duration.ofHours(Long.parseLong(maxAge)));
+                    maxAge == null ? Settings.DEFAULT_MAX_EMPLOYEE_LIST_AGE : Duration.ofHours(Long.parseLong(maxAge)),
+                    warning == null ? Settings.DEFAULT_ACCOUNTING_WARNING_AGE : Duration.ofHours(Long.parseLong(warning)));
         } catch (RuntimeException e) {
             throw new StorageException("A setting has a value that cannot be read: " + e.getMessage(), e);
         }

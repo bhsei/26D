@@ -42,6 +42,15 @@ class SqliteSettingsRepositoryTest {
     }
 
     @Test
+    void theWarningAgeOfTheAccountingQueueIsOneHourUnlessTheStoreManagerChangesIt() {
+        SqliteDatabase db = LocalTestDb.empty();
+        set(db, "default_tax_rate", "0.07");
+        assertEquals(Duration.ofHours(1), new SqliteSettingsRepository(db).current().accountingWarningAge());
+        set(db, "accounting_warning_hours", "3");
+        assertEquals(Duration.ofHours(3), new SqliteSettingsRepository(db).current().accountingWarningAge());
+    }
+
+    @Test
     void readsTheCatalogExportFileAndTheLastImportedCatalog() {
         SqliteDatabase db = LocalTestDb.empty();
         set(db, "default_tax_rate", "0.07");
