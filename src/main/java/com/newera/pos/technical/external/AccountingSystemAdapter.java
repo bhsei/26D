@@ -2,6 +2,7 @@ package com.newera.pos.technical.external;
 
 import com.newera.pos.application.interfaces.Acknowledgement;
 import com.newera.pos.application.interfaces.AccountingSystem;
+import com.newera.pos.application.interfaces.SystemStatusBoard;
 import com.newera.pos.domain.transactions.AccountingRecord;
 import com.newera.pos.technical.logging.EventLog;
 
@@ -25,8 +26,13 @@ public class AccountingSystemAdapter implements AccountingSystem {
     }
 
     public AccountingSystemAdapter(AccountingSystem system, EventLog eventLog, Duration timeout) {
+        this(system, eventLog, timeout, SystemStatusBoard.NONE);
+    }
+
+    /** The result of every call is also reported to the board that getSystemStatus() reads (system_interfaces.md §3.8). */
+    public AccountingSystemAdapter(AccountingSystem system, EventLog eventLog, Duration timeout, SystemStatusBoard board) {
         this.system = system;
-        this.timedCall = new TimedCall("Accounting System", timeout, eventLog);
+        this.timedCall = new TimedCall("Accounting System", timeout, eventLog, board);
     }
 
     @Override

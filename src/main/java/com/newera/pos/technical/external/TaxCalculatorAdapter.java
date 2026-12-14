@@ -1,5 +1,6 @@
 package com.newera.pos.technical.external;
 
+import com.newera.pos.application.interfaces.SystemStatusBoard;
 import com.newera.pos.application.interfaces.TaxCalculator;
 import com.newera.pos.application.interfaces.TaxResult;
 import com.newera.pos.domain.transactions.TaxRequest;
@@ -24,8 +25,13 @@ public class TaxCalculatorAdapter implements TaxCalculator {
     }
 
     public TaxCalculatorAdapter(TaxCalculator system, EventLog eventLog, Duration timeout) {
+        this(system, eventLog, timeout, SystemStatusBoard.NONE);
+    }
+
+    /** The result of every call is also reported to the board that getSystemStatus() reads (system_interfaces.md §3.8). */
+    public TaxCalculatorAdapter(TaxCalculator system, EventLog eventLog, Duration timeout, SystemStatusBoard board) {
         this.system = system;
-        this.timedCall = new TimedCall("Tax Calculator", timeout, eventLog);
+        this.timedCall = new TimedCall("Tax Calculator", timeout, eventLog, board);
     }
 
     @Override

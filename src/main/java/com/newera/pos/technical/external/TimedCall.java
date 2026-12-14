@@ -1,5 +1,6 @@
 package com.newera.pos.technical.external;
 
+import com.newera.pos.application.interfaces.SystemStatusBoard;
 import com.newera.pos.technical.logging.EventLog;
 
 import java.time.Duration;
@@ -28,11 +29,18 @@ final class TimedCall {
     private final String system;
     private final Duration timeout;
     private final EventLog eventLog;
+    private final SystemStatusBoard board;
 
     TimedCall(String system, Duration timeout, EventLog eventLog) {
+        this(system, timeout, eventLog, SystemStatusBoard.NONE);
+    }
+
+    /** The result of every call is also reported to the board that getSystemStatus() reads (system_interfaces.md §3.8). */
+    TimedCall(String system, Duration timeout, EventLog eventLog, SystemStatusBoard board) {
         this.system = system;
         this.timeout = timeout;
         this.eventLog = eventLog;
+        this.board = board;
     }
 
     <T> T call(Supplier<T> action, Supplier<T> fallback) {
@@ -42,6 +50,7 @@ final class TimedCall {
             if (answer == null) {
                 return fail("no answer", fallback);
             }
+            board.report(system, true, Instant.now());
             return answer;
         } catch (TimeoutException e) {
             future.cancel(true);
@@ -57,7 +66,9 @@ final class TimedCall {
 
     private <T> T fail(String error, Supplier<T> fallback) {
         // Only the kind of error is logged, never the request, so no card data reaches the log (IR-10).
-        eventLog.logFailedAttempt(system, Instant.now(), error);
+        Instant now = Instant.now();
+        eventLog.logFailedAttempt(system, now, error);
+        board.report(system, false, now);
         return fallback.get();
     }
 }

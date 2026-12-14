@@ -3,6 +3,7 @@ package com.newera.pos.technical.external;
 import com.newera.pos.application.interfaces.EmployeeCheck;
 import com.newera.pos.application.interfaces.EmployeeListResult;
 import com.newera.pos.application.interfaces.HRSystem;
+import com.newera.pos.application.interfaces.SystemStatusBoard;
 import com.newera.pos.technical.logging.EventLog;
 
 import java.time.Duration;
@@ -25,8 +26,13 @@ public class HRSystemAdapter implements HRSystem {
     }
 
     public HRSystemAdapter(HRSystem system, EventLog eventLog, Duration timeout) {
+        this(system, eventLog, timeout, SystemStatusBoard.NONE);
+    }
+
+    /** The result of every call is also reported to the board that getSystemStatus() reads (system_interfaces.md §3.8). */
+    public HRSystemAdapter(HRSystem system, EventLog eventLog, Duration timeout, SystemStatusBoard board) {
         this.system = system;
-        this.timedCall = new TimedCall("HR System", timeout, eventLog);
+        this.timedCall = new TimedCall("HR System", timeout, eventLog, board);
     }
 
     @Override

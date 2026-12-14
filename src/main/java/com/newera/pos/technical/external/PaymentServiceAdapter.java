@@ -4,6 +4,7 @@ import com.newera.pos.application.interfaces.PaymentRequest;
 import com.newera.pos.application.interfaces.PaymentResult;
 import com.newera.pos.application.interfaces.PaymentService;
 import com.newera.pos.application.interfaces.RefundRequest;
+import com.newera.pos.application.interfaces.SystemStatusBoard;
 import com.newera.pos.technical.logging.EventLog;
 
 import java.time.Duration;
@@ -26,8 +27,13 @@ public class PaymentServiceAdapter implements PaymentService {
     }
 
     public PaymentServiceAdapter(PaymentService system, EventLog eventLog, Duration timeout) {
+        this(system, eventLog, timeout, SystemStatusBoard.NONE);
+    }
+
+    /** The result of every call is also reported to the board that getSystemStatus() reads (system_interfaces.md §3.8). */
+    public PaymentServiceAdapter(PaymentService system, EventLog eventLog, Duration timeout, SystemStatusBoard board) {
         this.system = system;
-        this.timedCall = new TimedCall("Payment Service", timeout, eventLog);
+        this.timedCall = new TimedCall("Payment Service", timeout, eventLog, board);
     }
 
     @Override
