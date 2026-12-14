@@ -1,0 +1,13 @@
+{
+  "exportedAt": "2026-12-11T06:00:00Z",
+  "products": [
+    { "itemId": "P-1001", "name": "Tent 2 persons", "price": "89.99", "reorderThreshold": 2, "rentable": false },
+    { "itemId": "P-1002", "name": "Camping stove", "price": "34.50", "reorderThreshold": 3, "rentable": false },
+    { "itemId": "P-2001", "name": "Kayak (rental)", "price": "450.00", "reorderThreshold": 0, "rentable": true,
+      "rentalFeePerDay": "25.00", "deposit": "100.00" }
+  ],
+  "items": [
+    { "serialNumber": "KY-0001", "itemId": "P-2001", "status": "AVAILABLE" },
+    { "serialNumber": "KY-0002", "itemId": "P-2001", "status": "UNDER_MAINTENANCE" }
+  ]
+}
