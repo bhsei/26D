@@ -15,6 +15,7 @@ Team D · Software Engineering · BUAA · Increment 3 (Implementation and test)
 | 0.1.8 | 2026-12-12 | Avni | Traceability of UC3 (section 6.6) |
 | 0.1.9 | 2026-12-13 | Yasmine | UC2 W14: cases TC-UC2-40 to TC-UC2-46 (approval of a cash refund, refund status, check) and the system API cases TC-API-30 to TC-API-32 written and passing; traceability of UC2 updated |
 | 0.1.10 | 2026-12-13 | Yasmine | UC2 W14: card refund cases TC-UC2-47 to TC-UC2-50 written and passing (the transaction ID is a parameter of `PaymentMethod.refund`); the acceptance case is TC-UC2-51 (planned) |
+| 0.1.11 | 2026-12-14 | Josué | UC4 W14: cases of the background jobs, system status, pending refunds, reprints and the store manager functions (section 5.1.3) and the system API cases TC-API-40 to TC-API-48 and TC-API-60 to TC-API-70; traceability (section 6.4.1)
 
 > **Status: v0.1 (W13).** This is the first version of the plan. The list of test cases per requirement (section 6.2) is completed in v0.2 (W14); the results go into the test report (W15).
 
@@ -322,6 +323,98 @@ Owner: Josué. The unit cases below are written in the tests of the W13 code (on
 | Expected result | No PIN, in plain text or reversible, is found; the local list holds only the salted hash and the salt; the PIN appears only as a parameter of the checks |
 | Data | The PINs of the test employees (test code only) |
 | Status | Not run |
+
+#### 5.1.3 W14 cases: background jobs, system status, reprints, store manager functions and the routes (levels: unit and integration)
+
+The unit cases are in the test classes of the table (`StoreSyncJobTest`, `AccountingSenderTest`, `SessionHandlerTest`, `ManagerOperationsTest`, `MemorySystemStatusBoardTest`, `AdapterStatusBoardTest`). The routes of `SessionController` and `ManagerController` are tested with the real handlers, the HR System stub and doubles for the storage, through the real HTTP server (`SessionControllerTest`, `ManagerControllerTest`); the real SQLite and PostgreSQL are tested with the handlers (W14 integration cases). Status: Not run until `mvn test` has run with the final code.
+
+| ID | Title and expected result | Requirements | Test class | Status |
+|---|---|---|---|---|
+| TC-UC4-110 | `StoreSyncJob.start` schedules the copy down every 5 minutes and the sending up every minute with a fixed delay, at start-up, and runs nothing itself | FR-42, NFR-02, AD-05 | `StoreSyncJobTest` | Pass |
+| TC-UC4-111 | `start` also starts the `AccountingSender` | FR-42 | `StoreSyncJobTest` | Pass |
+| TC-UC4-112 | A second `start` does not double the jobs | – | `StoreSyncJobTest` | Pass |
+| TC-UC4-113 | Each scheduled task calls its own operation of the store database | AD-05 | `StoreSyncJobTest` | Pass |
+| TC-UC4-114 | `NOT_AVAILABLE` is logged as a failed communication and the task ends normally | IR-10 | `StoreSyncJobTest` | Pass |
+| TC-UC4-115 | `FAILED` is logged and the task ends normally | IR-10 | `StoreSyncJobTest` | Pass |
+| TC-UC4-116 | An exception does not leave the task and is logged without its message | NFR-08 | `StoreSyncJobTest` | Pass |
+| TC-UC4-117 | An `Error` is caught too and the next run works | – | `StoreSyncJobTest` | Pass |
+| TC-UC4-118 | A log that fails does not stop the task | – | `StoreSyncJobTest` | Pass |
+| TC-UC4-119 | A sender that fails to start does not stop the sync jobs | – | `StoreSyncJobTest` | Pass |
+| TC-UC4-120 | `shutdown` cancels the jobs and the next run of the sender; a new `start` schedules them again | – | `StoreSyncJobTest` | Pass |
+| TC-UC4-121 | The constructor refuses a missing dependency | – | `StoreSyncJobTest` | Pass |
+| TC-UC4-122 | Every run reports the store database to the status board: reachable for OK and FAILED, not reachable for NOT_AVAILABLE or an error | NFR-15 | `StoreSyncJobTest` | Pass |
+| TC-UC4-130 | `AccountingSender.start` schedules the first run at once with `schedule`, not as a periodic task, and sends nothing itself | FR-42, NFR-02 | `AccountingSenderTest` | Pass |
+| TC-UC4-131 | A second `start` does not double the chain of runs | – | `AccountingSenderTest` | Pass |
+| TC-UC4-132 | `RECEIVED` deletes the record and the next record goes at once, in order | DR-12, IR-07 | `AccountingSenderTest` | Pass |
+| TC-UC4-133 | An empty queue sends nothing and looks again after 5 s | AD-06 | `AccountingSenderTest` | Pass |
+| TC-UC4-134 | `NOT_AVAILABLE` keeps the record, adds one attempt, logs it and waits 5 s | IR-07, IR-10 | `AccountingSenderTest` | Pass |
+| TC-UC4-135 | The waits after repeated failures are 5 s, 10 s, 30 s, 60 s and then 5 min, repeated | AD-06 | `AccountingSenderTest` | Pass |
+| TC-UC4-136 | A record that is finally `RECEIVED` after failures is deleted and the wait starts again for the next one | DR-12 | `AccountingSenderTest` | Pass |
+| TC-UC4-137 | `REJECTED` stays first with its reason, is logged and waits like an empty queue (no backoff) | IR-07, AD-06, FR-76 | `AccountingSenderTest` | Pass |
+| TC-UC4-138 | A rejected first record is not sent again and blocks the others, run after run | IR-07, AD-06 | `AccountingSenderTest` | Pass |
+| TC-UC4-138b | After the store manager resends it (`WAITING`, 0 attempts) the record is sent and deleted and the queue goes on | AD-06, FR-76 | `AccountingSenderTest` | Pass |
+| TC-UC4-139 | The wait follows the attempts kept in the queue, so a restart goes on where it stopped | AD-06 | `AccountingSenderTest` | Pass |
+| TC-UC4-140 | An exception of the system does not end the chain; only its type is logged | NFR-08 | `AccountingSenderTest` | Pass |
+| TC-UC4-141 | An exception of the queue is caught and the waits grow with the errors in a row | – | `AccountingSenderTest` | Pass |
+| TC-UC4-142 | `stop` cancels the next run and nothing is scheduled afterwards | – | `AccountingSenderTest` | Pass |
+| TC-UC4-143 | An executor that refuses (shut down) ends the chain quietly and is logged | – | `AccountingSenderTest` | Pass |
+| TC-UC4-144 | The waiting times and the idle wait can be configured; wrong values are refused | AD-06 | `AccountingSenderTest` | Pass |
+| TC-UC4-150 | Before the first call every external system is UNKNOWN with no time | NFR-15 | `SessionHandlerTest` | Pass |
+| TC-UC4-151 | The status is the result of the last call of each system, with its time | NFR-15, NFR-18 | `SessionHandlerTest` | Pass |
+| TC-UC4-152 | A status older than 5 minutes is UNKNOWN | NFR-15 | `SessionHandlerTest` | Pass |
+| TC-UC4-153 | The default tax rate is in use when the Tax Calculator is NOT_AVAILABLE | IR-05, NFR-15 | `SessionHandlerTest` | Pass |
+| TC-UC4-154 | The store database shows if it is reachable and the time of the last call that reached it | AD-05 | `SessionHandlerTest` | Pass |
+| TC-UC4-155 | The accounting warning is true only when the oldest waiting record is older than the default limit of 1 hour | FR-76 | `SessionHandlerTest` | Pass |
+| TC-UC4-156 | A queue that cannot be read gives no warning and the status does not fail | NFR-02 | `SessionHandlerTest` | Pass |
+| TC-UC4-157 | The pending refunds come with the kind of their transaction, RETURN or RENTAL_RETURN | FR-77 | `SessionHandlerTest` | Pass |
+| TC-UC4-158 | A wrong page (limit 0 or over 100, negative offset) is refused | – | `SessionHandlerTest` | Pass |
+| TC-UC4-159 | A saved receipt is printed again and the printer status is the answer, also NO_PAPER | FR-17, IR-13 | `SessionHandlerTest` | Pass |
+| TC-UC4-160 | An unknown receipt number is not printed (404) | FR-17 | `SessionHandlerTest` | Pass |
+| TC-UC4-161 | The last receipt is printed again; without any receipt there is nothing to print | FR-17 | `SessionHandlerTest` | Pass |
+| TC-UC4-162 | The limit of the accounting warning is the setting `accounting_warning_hours` | FR-76 | `SessionHandlerTest` | Pass |
+| TC-UC4-170 | The flagged products are the ones below the threshold and the products to check, with the same page | FR-68, FR-19 | `ManagerOperationsTest` | Pass |
+| TC-UC4-171 | With the store database down only the local list is returned, and it says so | FR-68 | `ManagerOperationsTest` | Pass |
+| TC-UC4-172 | Every operation refuses a cashier, a wrong PIN or an unknown ID and nothing is read or written | BR-04, NFR-07 | `ManagerOperationsTest` | Pass |
+| TC-UC4-173 | The operations that need a reason refuse an empty one before the store manager is checked | AD-05, AD-06 | `ManagerOperationsTest` | Pass |
+| TC-UC4-174 | The lists of the store database pass their page and the answer; NOT_AVAILABLE is passed on | AD-05, FR-74 | `ManagerOperationsTest` | Pass |
+| TC-UC4-175 | A conflict is resolved in the name of the approved store manager and the store answer is passed on | AD-05, QA-16 | `ManagerOperationsTest` | Pass |
+| TC-UC4-176 | The corrected first record is sent again in the name of the store manager, with the reason | AD-06, FR-76 | `ManagerOperationsTest` | Pass |
+| TC-UC4-177 | A hold is removed with its own transaction; who did it and why go to the log, the PIN never | AD-05, NFR-08 | `ManagerOperationsTest` | Pass |
+| TC-UC4-178 | The hold is found also when it is not on the first page of the store database | AD-05 | `ManagerOperationsTest` | Pass |
+| TC-UC4-179 | The hold of an item that is rented now is not removed (409); an item without hold or a store that is down change nothing | AD-05 | `ManagerOperationsTest` | Pass |
+| TC-UC4-180 | The default tax rate is written to the store database as a fraction, in the name of the store manager | FR-69 | `ManagerOperationsTest` | Pass |
+| TC-UC4-181 | A rate below 0 or above 1 (8.25 instead of 0.0825) is refused before anything is checked or written | FR-69 | `ManagerOperationsTest` | Pass |
+| TC-UC4-182 | An employee is disabled and enabled in the local list in the name of the store manager | FR-70 | `ManagerOperationsTest` | Pass |
+| TC-UC4-183 | The status of the Accounting queue is the one of the queue, with the refused first record | FR-76 | `ManagerOperationsTest` | Pass |
+| TC-UC4-184 | A valid catalog file is written to the store database with the number of its products | IR-17 | `ManagerOperationsTest` | Pass |
+| TC-UC4-185 | A file with errors, a file that cannot be read, no new file and a store that is down: nothing is written | IR-17 | `ManagerOperationsTest` | Pass |
+| TC-UC4-186 | A page that is not valid is refused before the store manager is checked | – | `ManagerOperationsTest` | Pass |
+| TC-UC4-190 | The status board keeps the last call and the last success of each system | NFR-15 | `MemorySystemStatusBoardTest` | Pass |
+| TC-UC4-191 | A system that never answered has no last success | NFR-15 | `MemorySystemStatusBoardTest` | Pass |
+| TC-UC4-192 | The adapters report every call to the board: AVAILABLE when answered, NOT_AVAILABLE when not, and back after the next answer |  NFR-15, AD-07 | `AdapterStatusBoardTest` | Not run |
+
+| ID | Title and expected result (system API, level: integration) | Requirements | Status |
+|---|---|---|---|
+| TC-API-40 | Main scenario through the API: login 201, opening cash 200, close 200, closing cash gives expected cash and difference, confirm gives `toReview` true for 7.50 | FR-40, FR-47, FR-60 to FR-62, BR-17, Contracts 17 to 21 | Pass |
+| TC-API-41 | Wrong PIN, a store manager and an unknown ID are refused with the same 403; the PIN is not in the answer | FR-43, FR-44, NFR-07 | Pass |
+| TC-API-42 | HR System down and no local list: 503 HR System not available; a missing PIN is 400 | FR-45, UC4 6c | Pass |
+| TC-API-43 | Opening cash: 409 before the login, 400 negative or not an amount, 200 zero, 409 when a session is open | FR-47, UC4 8a, DR-09 | Pass |
+| TC-API-44 | Closing without a session and confirming before the count are 409; a negative closing cash is 400 | FR-60 to FR-62 | Pass |
+| TC-API-45 | `POST /api/startup` gives the result of the start-up; a failed start-up is 503 | FR-41, UC4 2a | Pass |
+| TC-API-46 | `GET /api/status`: each system with its state, the tax default, the accounting warning and the store database | NFR-15, FR-76 | Pass |
+| TC-API-47 | `GET /api/refunds`: the pending refunds with `kind` (`RETURN` or `RENTAL_RETURN`), `id`, amount and date; another status or limit 0 is 400 | FR-77 | Pass |
+| TC-API-48 | Reprint of the last receipt and of a receipt by number: the printer status is a 200; no receipt is 404 | FR-17, IR-13 | Pass |
+| TC-API-60 | A request without manager, with a cashier or with a wrong PIN is 403 on every manager route and nothing changes | BR-04, FR-06, NFR-07 | Pass |
+| TC-API-61 | Flagged products: both lists; without the store database only the first, with `stockCheckAvailable` false; limit 500 is 400 | FR-68 | Pass |
+| TC-API-62 | Lists of the store database: `items` and `hasMore` with the page of the request; 409 when the store is down | AD-05, FR-74 | Pass |
+| TC-API-63 | Resolve a conflict: 400 without reason, 200, 409 when there is no open conflict or the store is down | AD-05, QA-16 | Pass |
+| TC-API-64 | Resend the refused record: 200; a record that is not the refused first one is 409 | AD-06, FR-76 | Pass |
+| TC-API-65 | Remove a hold: 200; 404 when the item has no hold; 409 when it is rented | AD-05 | Pass |
+| TC-API-66 | Default tax rate: 200; 8.25 or abc or a missing rate is 400; store down is 409 | FR-69, IR-05 | Pass |
+| TC-API-67 | `active` false disables and true enables the employee in the local list; another value is 400 | FR-70 | Pass |
+| TC-API-68 | Review of a session: 200, 400 without reason, 404 unknown, 409 not to review or store down, 403 for a cashier | FR-75, Contract 29 | Pass |
+| TC-API-69 | Catalog import: 200 with the status, 422 with the wrong fields, 409 for a file or a store that is not available, 400 without file | IR-17 | Pass |
+| TC-API-70 | Status of the Accounting queue with the refused first record and its reason | FR-76, AD-06 | Pass |
 
 ### 5.2 Test cases of UC1 Process Sale (Alfonso)
 
@@ -734,6 +827,26 @@ Every FR of UC4 (FR-40 to FR-49, FR-60 to FR-63, FR-74, FR-75) has at least one 
 | Close session 3a closing cash not valid | TC-UC4-41 |
 | Close session 4a difference up to 5.00 | TC-UC4-44, 65 |
 | Close session 4b difference above 5.00, review | TC-UC4-45, 66, 50 to 57, 106 |
+
+### 6.4.1 Traceability of UC4, W14 additions (Josué)
+
+| Requirement | Test cases |
+|---|---|
+| FR-17 | TC-UC4-159, TC-UC4-160, TC-UC4-161, TC-API-48 |
+| FR-19, FR-68 | TC-UC4-170, TC-UC4-171, TC-API-61 |
+| FR-41, FR-42 | TC-UC4-110, TC-UC4-111, TC-UC4-130, TC-UC4-132, TC-API-45 |
+| FR-69 | TC-UC4-180, TC-UC4-181, TC-API-66 |
+| FR-70 | TC-UC4-182, TC-API-67 |
+| FR-74 | TC-UC4-174, TC-API-62 |
+| FR-75 | TC-API-68 |
+| FR-76 | TC-UC4-137, TC-UC4-138, TC-UC4-138b, TC-UC4-155, TC-UC4-162, TC-UC4-176, TC-UC4-183, TC-API-46, TC-API-64, TC-API-70 |
+| FR-77 | TC-UC4-157, TC-API-47 |
+| IR-07, DR-12 | TC-UC4-132, TC-UC4-134, TC-UC4-135, TC-UC4-137, TC-UC4-138 |
+| IR-10 | TC-UC4-114, TC-UC4-115, TC-UC4-134 |
+| IR-17 | TC-UC4-184, TC-UC4-185, TC-API-69 |
+| NFR-15 | TC-UC4-150 to TC-UC4-154, TC-UC4-122, TC-UC4-190 to TC-UC4-192, TC-API-46 |
+| BR-04, NFR-07 | TC-UC4-172, TC-API-41, TC-API-60 |
+| AD-05 | TC-UC4-113, TC-UC4-174, TC-UC4-175, TC-UC4-177 to TC-UC4-179, TC-API-62, TC-API-63, TC-API-65 |
 
 ### 6.5 Traceability of UC2 (Yasmine)
 
