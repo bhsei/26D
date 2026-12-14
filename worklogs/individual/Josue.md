@@ -119,3 +119,24 @@ Team: D · Project: NewEra POS / Role: Quality and Requirements
 **Hours:** 12
 **Problems:** Setting up Maven on Windows required fixing environment variables. Resolving the enum mismatch for `NOT_FOUND` required coordination with Borja. Implementing the background jobs required careful attention to thread safety and avoiding timer duplication.
 **Next:** Implement alternative flows and error handling for UC4 in W14, and start integration tests.
+
+### W14
+**What I did:**
+- Implemented the W14 UC4 operations: the 12 ManagerHandler operations of section 3.6 and the 4 SessionHandler operations (getSystemStatus, listPendingRefunds, reprintReceipt, reprintLastReceipt).
+- Designed the SystemStatusBoard: an in-memory snapshot that each adapter (Accounting, HR, Payment, Tax) and StoreSyncJob update on every call through a TimedCall wrapper, so getSystemStatus reads the last call of each external system and of the store database without blocking (NFR-15, NFR-02). I chose a read-only board filled by the callers instead of polling, so the menu never waits for a slow external system.
+- Added SessionController (10 routes, sections 3.1 and 3.8) and ManagerController (12 routes, section 3.6), with NotApprovedException mapped to 403 in ApiErrors.
+- Added the kind field to PendingRefund (RETURN / RENTAL_RETURN) and returned it in GET /api/refunds as section 3.8 asks; added FlaggedProducts and CatalogImportResult.
+- Updated test plan v0.1.11 (section 5.1.3, TC-UC4-110 to 192, TC-API-40 to 48 and 60 to 70, traceability 6.4.1) and set the W14 cases to Pass after the full local mvn test.
+- Ran the full local mvn test before pushing: 565 tests, 0 failures, 48 skipped (the PostgreSQL integration tests).
+
+**Design questions I raised with the team:**
+- Pagination (limit/offset) on the manager lists, and the return types FlaggedProducts and CatalogImportResult. Alfonso confirmed they are in section 3.6 and asked Borja to add them to the DCD.
+- Adding kind to PendingRefund so S-02 can open S-07 or S-09 with the return transaction ID without any mapping. Yasmine confirmed the exact strings RETURN and RENTAL_RETURN, the same ones ReturnHandler and RentalReturnHandler already check.
+- POST /api/sessions returning 201 with the cashier name and no session ID, because the ID is created in enterOpeningCash (Contract 17), and POST /api/startup only reading the result that PosApplication already ran.
+- The accounting warning limit: I did not want a hardcoded constant, so I moved it to Settings.accountingWarningAge() (key accounting_warning_hours, default 1 hour), as FR-76 says ("a time set in the configuration").
+- removeHold with audit: StoreDatabaseSync has no operation that removes a hold with who and why, so those go to the EventLog only; I asked Borja whether he wants an audit operation (still open).
+- CONFLICT_NOT_OPEN (409) for a conflict that does not exist or is already resolved, because StoreResult has no NOT_FOUND; Borja's explicit answer is still pending.
+
+**Hours:** 12
+**Problems:** Validating the routes with real Javalin locally instead of only against the unit fakes, and keeping the manager list signatures consistent with the contracts while adding pagination. The full mvn test ended green (565 tests, 0 failures, 48 skipped for PostgreSQL).
+**Next:** Close the storage gaps (removeHold audit, CONFLICT_NOT_OPEN semantics), run the integration tests on a machine with PostgreSQL, and start the W15 tasks.
