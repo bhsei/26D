@@ -3,12 +3,14 @@
 | | |
 | --- | --- |
 | **Maintainer** | Alfonso Pinto |
-| **Version** | 1.1 (cross-team review of W12, #70 and #71) |
-| **Last updated** | W12 |
+| **Version** | 1.2 (code of W14) |
+| **Last updated** | W14 |
 | **Part of** | Increment 2 – Design (milestone W11); step 2 of the architecture process |
 | **Inputs** | [System sequence diagrams](system_sequence_diagrams.md), [operation contracts](operation_contracts.md), [SRS](../requirements/SRS.md) §3.1 and §3.2, [architecture](architecture.md) AD-01 to AD-10; [UI design](ui_design.md) §1; [detailed design](detailed_design.md) |
 
 > **Status: baseline v1.0 (W11).** Checked against the design sequence diagrams of UC1 to UC5 and the design class diagram ([detailed design](detailed_design.md)), [UI design](ui_design.md) v1.0 and [architecture](architecture.md) v1.0: every call of a diagram to an interface of §4 is in this document. Changes after the baseline go through a review Issue. The operations of all five use cases have the names of the [system sequence diagrams](system_sequence_diagrams.md) v1.0, and each one refers to its [operation contract](operation_contracts.md) (contracts 1 to 29).
+>
+> **v1.2 (W14):** `logIn` answers without a session ID, which `enterOpeningCash` creates (Contract 17); the warning limit of `getAccountingQueueStatus` is the setting `accounting_warning_hours` (default 1, FR-76).
 >
 > **v1.1 (W12, reviews #70 and #71):** a card refund goes to `NEEDS_APPROVAL` only when the Payment Service confirms that it was not made; an unknown or unfinished refund stays `PENDING` (`PROCESSING`); `checkRefundStatus` is a `POST`, because it asks the Payment Service and adds a row of `refund_status`. Offline rental conflicts closed with a full refund (`resolveRentalConflict`); store manager operations `resendAccountingRecord`, `listHolds` and `removeHold`; local holds kept by the register (`ItemRepository`); offline login refused when the local employee list is older than the maximum age (setting `employee_list_max_age_hours`, default 24).
 >
@@ -62,7 +64,7 @@ The column *Operation* gives the name of the system operation in the SSD; *Contr
 | Operation | Request | Answer | Contract | Requirements |
 | --- | --- | --- | --- | --- |
 | `startUp()` | `POST /api/startup` (sent once by the POS program when it starts, before any session) | Register ID and the login screen; or an error and no login when the catalog or the stored data are not available (2a). Records waiting for the Accounting System are sent or stay in the queue; a session interrupted by a crash is ended; a new catalog export file is imported in the background (IR-17) | 16 | FR-41, FR-42, FR-48, FR-63, IR-15, IR-17 |
-| `logIn(employeeID, pin)` | `POST /api/sessions` `{"employeeID", "pin"}` | `201` session ID, cashier name, request for the opening cash; a warning when the local employee list was used (6c), with the time of its last update. `403` not found or not an active cashier (6a), or wrong PIN (6b) · `503` the HR System is not available and the local list is older than the maximum age (setting `employee_list_max_age_hours`, default 24): "HR System not available" | 17 | FR-40, FR-43–FR-46, FR-49, IR-08, IR-09 |
+| `logIn(employeeID, pin)` | `POST /api/sessions` `{"employeeID", "pin"}` | `201` cashier name and request for the opening cash (no session ID: the session is created by `enterOpeningCash`, Contract 17); a warning when the local employee list was used (6c), with the time of its last update. `403` not found or not an active cashier (6a), or wrong PIN (6b) · `503` the HR System is not available and the local list is older than the maximum age (setting `employee_list_max_age_hours`, default 24): "HR System not available" | 17 | FR-40, FR-43–FR-46, FR-49, IR-08, IR-09 |
 | `enterOpeningCash(amount)` | `PUT /api/sessions/current/opening-cash` `{"amount"}` | Session open, main screen. `400` amount not valid (8a) | 18 | FR-47 |
 | `closeSession()` | `POST /api/sessions/current/close` | The cash drawer opens for the closing count. `409` a sale, return, rental or rental return is still open (2a) | 19 | FR-60, IR-14 |
 | `enterClosingCash(amount)` | `PUT /api/sessions/current/closing-cash` `{"amount"}` | Expected cash and difference. `400` amount not valid (3a) | 20 | FR-61, FR-62 |
@@ -148,7 +150,7 @@ The store database is the master of the settings, the catalog, the stock differe
 | `enableEmployee(employeeID, managerID, pin)` | `PUT /api/employees/{employeeID}/local-status` `{"active": true, "manager"}` | The local mark is removed; the employee is active again if the HR System says so | FR-70, IR-09 |
 | `listSessionsToReview(managerID, pin)` * | `POST /api/manager/sessions-to-review` `{"manager", "limit", "offset"}` | Sessions of all registers with a cash difference larger than 5.00 | FR-74 |
 | `confirmSessionReview(sessionID, managerID, pin, reason)` * | `POST /api/sessions/{sessionID}/review` `{"reason", "manager"}` | Review recorded (Contract 29). `404` no session with this ID; `409` the session is not waiting for review (already reviewed, or no difference above the limit) | FR-75 |
-| `getAccountingQueueStatus(managerID, pin)` | `POST /api/manager/accounting-queue` `{"manager"}` | Number of records waiting for the Accounting System, time the oldest has waited, and the warning when it is older than the configured limit; if the first record was refused (`REJECTED`, §4.1), its transaction ID and the reason, because it blocks the queue | FR-76, AD-06 |
+| `getAccountingQueueStatus(managerID, pin)` | `POST /api/manager/accounting-queue` `{"manager"}` | Number of records waiting for the Accounting System, time the oldest has waited, and the warning when it is older than the configured limit (setting `accounting_warning_hours`, default 1); if the first record was refused (`REJECTED`, §4.1), its transaction ID and the reason, because it blocks the queue | FR-76, AD-06 |
 | `importCatalog(file, managerID, pin)` * | `POST /api/catalog/imports` (file + `"manager"`) | Number of products imported, or the fields that are missing or not valid (the previous catalog is kept). `409` store database not available (AD-05) | IR-17 |
 
 ### 3.7 Card refund results (UC2 and UC5)
