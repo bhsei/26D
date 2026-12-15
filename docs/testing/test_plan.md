@@ -392,7 +392,7 @@ The unit cases are in the test classes of the table (`StoreSyncJobTest`, `Accoun
 | TC-UC4-186 | A page that is not valid is refused before the store manager is checked | – | `ManagerOperationsTest` | Pass |
 | TC-UC4-190 | The status board keeps the last call and the last success of each system | NFR-15 | `MemorySystemStatusBoardTest` | Pass |
 | TC-UC4-191 | A system that never answered has no last success | NFR-15 | `MemorySystemStatusBoardTest` | Pass |
-| TC-UC4-192 | The adapters report every call to the board: AVAILABLE when answered, NOT_AVAILABLE when not, and back after the next answer |  NFR-15, AD-07 | `AdapterStatusBoardTest` | Not run |
+| TC-UC4-192 | The adapters report every call to the board: AVAILABLE when answered, NOT_AVAILABLE when not, and back after the next answer |  NFR-15, AD-07 | `AdapterStatusBoardTest` | Pass |
 
 | ID | Title and expected result (system API, level: integration) | Requirements | Status |
 |---|---|---|---|
