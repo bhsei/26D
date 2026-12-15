@@ -245,6 +245,11 @@ public class ReturnHandler {
         };
     }
 
+    /** The saved refund of a return with its current state (pending refund mode of S-07, §3.8); empty when there is none. */
+    public Optional<RefundRecord> findRefund(String returnID) {
+        return transactions.findRefund(returnID).filter(r -> "RETURN".equals(r.transactionType()));
+    }
+
     /** The refund of a saved return; a return without a saved refund is not allowed (409). */
     private RefundRecord savedRefund(String returnID) {
         Optional<RefundRecord> saved = transactions.findRefund(returnID);

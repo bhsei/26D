@@ -374,6 +374,11 @@ public class RentalReturnHandler {
         };
     }
 
+    /** The saved refund of a rental return with its current state (pending refund mode of S-09, §3.8); empty when none. */
+    public Optional<RefundRecord> findRefund(String rentalReturnID) {
+        return transactions.findRefund(rentalReturnID).filter(r -> "RENTAL_RETURN".equals(r.transactionType()));
+    }
+
     /** The refund of a saved rental return; a rental return without a saved refund is not allowed (409). */
     private RefundRecord savedRefund(String rentalReturnID) {
         Optional<RefundRecord> saved = transactions.findRefund(rentalReturnID);

@@ -3,6 +3,7 @@ package com.newera.pos.ui.api;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.newera.pos.application.ConditionResult;
 import com.newera.pos.application.ConfirmResult;
+import com.newera.pos.application.interfaces.RefundRecord;
 import com.newera.pos.application.DamageResult;
 import com.newera.pos.application.FindRentalResult;
 import com.newera.pos.application.OpenRentalsResult;
@@ -40,6 +41,7 @@ public class RentalReturnController {
         app.post("/api/rental-returns/{id}/damage-confirmation", this::confirmDamage);
         app.post("/api/rental-returns/{id}/payment", this::makePayment);
         app.post("/api/rental-returns/{id}/confirm", this::confirmRentalReturn);
+        app.get("/api/rental-returns/{id}/refund", this::getRefund);
         app.post("/api/rental-returns/{id}/cash-approval", this::approveCashRefund);
         app.post("/api/rental-returns/{id}/refund-status", this::checkRefundStatus);
         app.delete("/api/rental-returns/{id}", this::cancelRentalReturn);
@@ -167,6 +169,24 @@ public class RentalReturnController {
             body.put("reason", outcome.reason());
         }
         ctx.json(body);
+    }
+
+    /**
+     * §3.8, pending refund mode of S-09: the saved refund of a rental return with its current state, amount and tender;
+     * 404 when the rental return has no saved refund (a rental return that is still in progress has none).
+     */
+    void getRefund(Context ctx) {
+        RefundRecord refund = handler.get().findRefund(ctx.pathParam("id")).orElseThrow(
+                () -> ApiException.notFound("REFUND_NOT_FOUND", "No saved refund for the rental return " + ctx.pathParam("id")));
+        ctx.json(refundAnswer(refund));
+    }
+
+    private static Map<String, Object> refundAnswer(RefundRecord refund) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("refund", refund.state());
+        body.put("amount", refund.amount());
+        body.put("tender", refund.tender());
+        return body;
     }
 
     /** Contract 35: the rental and the item do not change (8a). */

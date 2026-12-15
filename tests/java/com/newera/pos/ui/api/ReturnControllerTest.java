@@ -113,6 +113,10 @@ class ReturnControllerTest {
         assertEquals(200, confirmed.status());
         assertEquals("CASH_PAID", confirmed.text("refund"));
         assertFalse(confirmed.text("receiptNumber").isBlank());
+        ApiTestServer.Answer refund = server.send("GET", path + "/refund", null);   // pending refund mode (§3.8)
+        assertEquals(200, refund.status());
+        assertEquals("CASH_PAID", refund.text("refund"));
+        assertEquals("CASH", refund.text("tender"));
         assertEquals(404, server.send("DELETE", path, null).status());   // no longer in progress
     }
 
@@ -130,6 +134,7 @@ class ReturnControllerTest {
     // required (400)
     @Test
     void approvalAndStatusOfAnotherReturn() {
+        assertEquals(404, server.send("GET", "/api/returns/R01-000050/refund", null).status());
         assertEquals(409, server.send("POST", "/api/returns/R01-000050/refund-status", null).status());
         assertEquals(409, server.send("POST", "/api/returns/R01-000050/cash-approval",
                 "{\"reason\": \"card closed\", \"manager\": {\"employeeID\": \"M1\", \"pin\": \"1234\"}}").status());

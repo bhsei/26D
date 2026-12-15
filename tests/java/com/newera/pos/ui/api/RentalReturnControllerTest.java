@@ -169,6 +169,7 @@ class RentalReturnControllerTest {
     // TC-API-13: refund status and cash approval of a rental return without a saved refund (409); no manager (403)
     @Test
     void refundRoutes() {
+        assertEquals(404, server.send("GET", "/api/rental-returns/R01-000099/refund", null).status());
         assertEquals(409, server.send("POST", "/api/rental-returns/R01-000099/refund-status", null).status());
         assertEquals(403, server.send("POST", "/api/rental-returns/R01-000099/cash-approval",
                 "{\"reason\": \"card closed\"}").status());

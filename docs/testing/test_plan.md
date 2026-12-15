@@ -16,6 +16,7 @@ Team D · Software Engineering · BUAA · Increment 3 (Implementation and test)
 | 0.1.9 | 2026-12-13 | Yasmine | UC2 W14: cases TC-UC2-40 to TC-UC2-46 (approval of a cash refund, refund status, check) and the system API cases TC-API-30 to TC-API-32 written and passing; traceability of UC2 updated |
 | 0.1.10 | 2026-12-13 | Yasmine | UC2 W14: card refund cases TC-UC2-47 to TC-UC2-50 written and passing (the transaction ID is a parameter of `PaymentMethod.refund`); the acceptance case is TC-UC2-51 (planned) |
 | 0.1.11 | 2026-12-14 | Josué | UC4 W14: cases of the background jobs, system status, pending refunds, reprints and the store manager functions (section 5.1.3) and the system API cases TC-API-40 to TC-API-48 and TC-API-60 to TC-API-70; traceability (section 6.4.1)
+| 0.1.12 | 2026-12-15 | Yasmine | UC2 W14: `GET /api/returns/{id}/refund` (pending refund mode of S-07) with TC-UC2-52; TC-API-30 and TC-API-32 extended |
 
 > **Status: v0.1 (W13).** This is the first version of the plan. The list of test cases per requirement (section 6.2) is completed in v0.2 (W14); the results go into the test report (W15).
 
@@ -506,6 +507,7 @@ Owner: Yasmine. The unit cases below are in the tests of the W13 code (the case 
 | TC-UC2-48 | 9b2a: card refund declined (confirmed failure): `NEEDS_APPROVAL` with the reason, nothing is paid or saved | FR-25, FR-26 | `PaymentMethodsTest` | Pass |
 | TC-UC2-49 | 9b2b: no answer: the status is asked once with the same transaction ID; `APPROVED` gives `CARD_REFUNDED`, a confirmed failure gives `NEEDS_APPROVAL`, `PROCESSING` or no answer gives `PENDING` (saved, nothing paid) | FR-26, FR-77 | `PaymentMethodsTest` | Pass |
 | TC-UC2-50 | A retry of the same return sends the same refund request (same transaction ID, same payment reference), so the Payment Service never refunds twice (IR-02); a payment that is not a card payment is refused | FR-26, IR-02 | `PaymentMethodsTest` | Pass |
+| TC-UC2-52 | Pending refund mode (§3.8): the saved refund of a return is read with its current state; an unknown ID or a rental return has none | FR-77, FR-26 | `ReturnHandlerTest` | Pass |
 
 #### 5.3.2 System API cases (level: integration)
 
@@ -513,9 +515,9 @@ The routes of `ReturnController` are tested with the real `ReturnHandler`, the l
 
 | ID | Title and expected result | Requirements | Status |
 |---|---|---|---|
-| TC-API-30 | Main scenario through the API: `POST /api/returns` answers 201; an unknown receipt is 404; an item not in the sale or too large a quantity is 409; a wrong condition is 400; a removed line gives refund total 0.00; confirming without a line is 409; the confirmation answers `CASH_PAID` with the receipt number | FR-20 to FR-23, FR-25, FR-29, Contracts 5 to 8, 37 | Pass |
+| TC-API-30 | Main scenario through the API: `POST /api/returns` answers 201; an unknown receipt is 404; an item not in the sale or too large a quantity is 409; a wrong condition is 400; a removed line gives refund total 0.00; confirming without a line is 409; the confirmation answers `CASH_PAID` with the receipt number; `GET …/refund` then answers `CASH_PAID` and `CASH` | FR-20 to FR-23, FR-25, FR-29, Contracts 5 to 8, 37 | Pass |
 | TC-API-31 | `DELETE /api/returns/{id}` answers 204 and a second call is 404; a return that is not in progress is 404 | FR-24, Contract 36 | Pass |
-| TC-API-32 | `POST …/refund-status` and `POST …/cash-approval` of a return without a saved refund are 409; a cash approval without a reason is 400 | FR-25, FR-77, Contracts 9 and 30 | Pass |
+| TC-API-32 | `GET …/refund` of a return without a saved refund is 404; `POST …/refund-status` and `POST …/cash-approval` of a return without a saved refund are 409; a cash approval without a reason is 400 | FR-25, FR-77, Contracts 9 and 30 | Pass |
 
 #### 5.3.3 Cases planned for W15 (not written yet)
 
@@ -864,7 +866,7 @@ Every FR of UC2 (FR-20 to FR-29) has at least one case. The approval of a cash r
 | FR-27 | TC-UC2-36 |
 | FR-28 | TC-UC2-36 |
 | FR-29 | TC-UC2-36, TC-UC2-37, TC-UC2-40, TC-API-30 |
-| FR-77 (pending refunds) | TC-UC2-33, TC-UC2-42, TC-UC2-43, TC-UC2-44, TC-UC2-45, TC-UC2-49, TC-API-32 |
+| FR-77 (pending refunds) | TC-UC2-33, TC-UC2-42, TC-UC2-43, TC-UC2-44, TC-UC2-45, TC-UC2-49, TC-UC2-52, TC-API-30, TC-API-32 |
 
 ### 6.6 Traceability of UC3 (Avni)
 

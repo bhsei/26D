@@ -571,6 +571,21 @@ class ReturnHandlerTest {
         assertEquals(RefundState.CASH_PAID, handler.checkRefundStatus("R01-000007").state());
     }
 
+    // TC-UC2-52: pending refund mode (§3.8): the saved refund of a return is read with its current state; a rental return
+    // or an unknown ID has none
+    @Test
+    void savedRefundOfAReturn() {
+        Setup s = new Setup();
+        ReturnHandler handler = s.handler();
+        assertTrue(handler.findRefund("R01-000007").isEmpty());
+        s.savedRefund = Optional.of(new RefundRecord("R01-000007-R", "R01-000007", "RETURN", TenderType.CREDIT_CARD,
+                Money.ofCents(2200), RefundState.PENDING, null));
+        assertEquals(RefundState.PENDING, handler.findRefund("R01-000007").orElseThrow().state());
+        s.savedRefund = Optional.of(new RefundRecord("R01-000007-R", "R01-000007", "RENTAL_RETURN", TenderType.CASH,
+                Money.ofCents(2200), RefundState.CASH_PAID, null));
+        assertTrue(handler.findRefund("R01-000007").isEmpty());
+    }
+
     private static ReturnHandler foundSale(Setup s) {
         s.localSale = saleOf(TODAY.minusDays(2));
         ReturnHandler handler = s.handler();

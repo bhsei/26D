@@ -2,6 +2,7 @@ package com.newera.pos.ui.api;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.newera.pos.application.ConfirmResult;
+import com.newera.pos.application.interfaces.RefundRecord;
 import com.newera.pos.application.ReturnHandler;
 import com.newera.pos.application.ReturnLineResult;
 import com.newera.pos.application.SaleView;
@@ -35,6 +36,7 @@ public class ReturnController {
         app.post("/api/returns/{id}/lines", this::enterReturnItem);
         app.delete("/api/returns/{id}/lines/{lineNumber}", this::removeReturnItem);
         app.post("/api/returns/{id}/confirm", this::confirmReturn);
+        app.get("/api/returns/{id}/refund", this::getRefund);
         app.post("/api/returns/{id}/cash-approval", this::approveCashRefund);
         app.post("/api/returns/{id}/refund-status", this::checkRefundStatus);
         app.delete("/api/returns/{id}", this::cancelReturn);
@@ -130,6 +132,24 @@ public class ReturnController {
             throw ApiException.notApproved();
         }
         ctx.json(confirmAnswer(result));
+    }
+
+    /**
+     * §3.8, pending refund mode of S-07: the saved refund of a return with its current state, amount and tender;
+     * 404 when the return has no saved refund (a return that is still in progress has none).
+     */
+    void getRefund(Context ctx) {
+        RefundRecord refund = handler.get().findRefund(ctx.pathParam("id")).orElseThrow(
+                () -> ApiException.notFound("REFUND_NOT_FOUND", "No saved refund for " + ctx.pathParam("id")));
+        ctx.json(refundAnswer(refund));
+    }
+
+    private static Map<String, Object> refundAnswer(RefundRecord refund) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("refund", refund.state());
+        body.put("amount", refund.amount());
+        body.put("tender", refund.tender());
+        return body;
     }
 
     /** 9b2b: CARD_REFUNDED, NEEDS_APPROVAL or still PENDING (§3.7), for a return that is saved. */
