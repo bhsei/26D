@@ -10,7 +10,7 @@
     <div class="topbar">
       <span class="logo">NewEra POS</span>
       <span class="title">Receipt</span>
-      <span class="info">Register 03</span>
+      <span class="info" id="register"></span>
       <span class="info" id="cashier"></span>
       <span class="info" id="clock"></span>
     </div>
@@ -25,8 +25,9 @@
       <div class="right no-print">
         <div class="msg msg-ok" id="done"></div>
         <div id="paper" class="msg msg-warn hidden">
-          The printer is out of paper. Load a new roll, then press Reprint receipt. The transaction is already saved.
+          The printer is out of paper. Load a new roll, then press Print again. The transaction is already saved.
         </div>
+        <div id="print-msg" class="msg hidden"></div>
         <div id="pending-note" class="msg msg-warn hidden">
           The card refund is not confirmed yet. Nothing was paid. Ask again later from the menu.
         </div>
@@ -37,7 +38,7 @@
 
         <div style="flex:1"></div>
 
-        <button class="btn btn-primary btn-big" id="print" onclick="reprint()">Reprint receipt</button>
+        <button class="btn btn-primary btn-big" id="print" onclick="reprint()">Print again</button>
         <a class="btn btn-ok btn-big" id="again" href="sale.html" onclick="clearTx()">New sale</a>
         <a class="btn btn-big" href="menu.html" onclick="clearTx()">Main menu</a>
       </div>
@@ -45,7 +46,6 @@
 
     <div class="demo">
       <strong>Prototype:</strong>
-      <label><input type="checkbox" id="paper-toggle" onchange="setFlag('no_paper', this.checked)"> Printer out of paper</label>
       <span>Stock levels and the Accounting System are updated in the background (not shown).</span>
       <span>Screen S-06</span>
     </div>
@@ -53,11 +53,11 @@
 
   <script src="app.js"></script>
   <script>
-    var tx = loadTx() || {
-      type: "Sale", tender: "cash", paid: 20, change: 4.39, number: "R03-000153",
-      date: new Date().toLocaleString("en-GB"),
-      lines: [{ id: "1001", name: "Hammer 500 g", price: 12.90, qty: 1 }]
-    };
+    var tx = loadTx();
+    if (!tx || !tx.number) {   // opened without a finished transaction
+      window.location.replace("menu.html");
+      throw new Error("No finished transaction to show");
+    }
     var NEXT = { "Sale": "sale.html", "Rental": "rental.html", "Return": "return.html", "Rental return": "return-rental.html" };
 
     function line(left, right, cls) {
@@ -80,7 +80,7 @@
     html += "<hr>";
     html += line(tx.type + " " + (tx.number || ""));
     html += line(tx.date || "");
-    html += line("Register 03", "Cashier: " + getSetting("cashier", "Li Wei"));
+    html += line("Register " + getSetting("register", ""), "Cashier: " + (getSetting("cashier", "") || "-"));
     html += "<hr>";
 
     if (tx.type === "Sale" || tx.type === "Rental") {
@@ -179,17 +179,27 @@
     again.href = NEXT[tx.type] || "sale.html";
     again.textContent = "New " + tx.type.toLowerCase();
 
-    // IR-13, FR-17: the receipt is printed by the POS; without paper the cashier reprints it
-    function reprint() {
-      var noPaper = flag("no_paper");
-      document.getElementById("paper").classList.toggle("hidden", !noPaper);
-      if (!noPaper) window.print();
+    // IR-13: NO_PAPER and ERROR have their own message; the transaction is already saved
+    function showPrinter(status) {
+      document.getElementById("paper").classList.toggle("hidden", status !== "NO_PAPER");
+      if (status === "ERROR") showMsg("print-msg", "error", "The printer does not work. Check it, then press Print again. The transaction is already saved.");
+      else document.getElementById("print-msg").className = "msg hidden";
     }
 
-    // a sale paid through the POS: the printer status of the answer (IR-13); NO_PAPER or ERROR shows the message
-    var printerFailed = tx.printerStatus === "NO_PAPER" || tx.printerStatus === "ERROR";
-    document.getElementById("paper-toggle").checked = flag("no_paper");
-    document.getElementById("paper").classList.toggle("hidden", !flag("no_paper") && !printerFailed);
+    // reprintReceipt (FR-17): the POS prints the saved receipt again
+    function reprint() {
+      document.getElementById("print").disabled = true;
+      api("POST", "/api/receipts/" + encodeURIComponent(tx.number) + "/print").then(function (r) {
+        showPrinter(r.printerStatus);
+        if (r.printerStatus === "READY") showMsg("print-msg", "ok", "The receipt was printed again.");
+      }, function (e) {
+        showMsg("print-msg", "error", e.status === 404 ? "The POS has no receipt " + tx.number + "." : e.message);
+      }).then(function () {
+        document.getElementById("print").disabled = false;
+      });
+    }
+
+    showPrinter(tx.printerStatus);   // of the answer of the payment or the refund
   </script>
 </body>
 </html>

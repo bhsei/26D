@@ -38,7 +38,7 @@
             <span class="tile-title">Close session</span>
             <span class="tile-text">Count the drawer at the end of the shift</span>
           </a>
-          <a class="tile tile-manager" href="#" onclick="openManager(); return false;">
+          <a class="tile tile-manager" href="manager.html">
             <span class="tile-title">Manager functions</span>
             <span class="tile-text">Store manager only: ID and PIN</span>
           </a>
@@ -183,7 +183,7 @@
     function approveCash(i) {
       var p = pending[i];
       managerApproval({ title: "Approve cash refund", text: "Refund " + money(num(p.amount)) + " in cash (card refund refused).",
-                        reason: true, remote: true }, function (m) {
+                        reason: true }, function (m) {
         api("POST", KINDS[p.kind].path + p.id + "/cash-approval", { reason: m.reason, manager: { employeeID: m.id, pin: m.pin } })
           .then(function () {
             keepToApprove(p, false);
@@ -204,14 +204,6 @@
         else showMsg("print-msg", "error", "The printer does not work. Check it and try again.");
       }, function (e) {
         showMsg("print-msg", "error", e.status === 404 ? "There is no receipt to print yet." : e.message);
-      });
-    }
-
-    // D-01, then the manager screens M-01 to M-06 (still with the data of the prototype)
-    function openManager() {
-      managerApproval({ title: "Manager functions", text: "A store manager enters the employee ID and the PIN." }, function (m) {
-        setSetting("manager", m.name);
-        window.location.href = "manager.html";
       });
     }
 

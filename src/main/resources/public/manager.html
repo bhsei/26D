@@ -10,7 +10,7 @@
     <div class="topbar">
       <span class="logo">NewEra POS</span>
       <span class="title">Manager functions</span>
-      <span class="info">Register 03</span>
+      <span class="info" id="register"></span>
       <span class="info" id="manager"></span>
       <span class="info" id="clock"></span>
     </div>
@@ -24,41 +24,40 @@
           <button class="tab" id="tab-4" onclick="show(4)">Catalog import</button>
         </div>
 
-        <!-- M-01: FR-68, FR-19, BR-09 (the rental conflicts of M-01 are not shown) -->
+        <!-- M-01: FR-68, FR-19, BR-09 and the rental conflicts of AD-05, BR-11 -->
         <div class="panel grow" id="m-1">
-          <h2>Products to reorder or to check</h2>
-          <table>
-            <thead>
-              <tr><th>Item ID</th><th>Description</th><th class="num">Stock</th><th class="num">Threshold</th><th>Why</th></tr>
-            </thead>
-            <tbody>
-              <tr><td>1003</td><td>Wood screws 4x40 (box 200)</td><td class="num">8</td><td class="num">10</td><td>Below the reorder threshold</td></tr>
-              <tr><td>1005</td><td>Work gloves</td><td class="num">0</td><td class="num">10</td><td>Stock check: 3 sold that were not in stock</td></tr>
-            </tbody>
-          </table>
+          <h2>Products below the reorder threshold</h2>
+          <div id="below"></div>
+          <h2 style="margin-top:24px">Products to check for stock</h2>
+          <div id="differences"></div>
+          <h2 style="margin-top:24px">Items rented twice</h2>
+          <p style="font-size:13px; color:#52606d">The rental that has the item is kept; the other one is closed with a full refund.</p>
+          <div id="conflicts"></div>
+          <div id="m1-msg" class="msg hidden"></div>
         </div>
 
         <!-- M-02: FR-74, FR-75, BR-17 -->
         <div class="panel grow hidden" id="m-2">
           <h2>Sessions with a cash difference larger than 5,00 €</h2>
           <div id="sessions"></div>
-          <div id="review-msg" class="msg msg-ok hidden" style="margin-top:12px"></div>
+          <div id="review-msg" class="msg hidden"></div>
         </div>
 
         <!-- Settings tab: M-03 (FR-69, IR-05) and M-05 (FR-70, IR-09) -->
         <div class="panel grow hidden" id="m-3">
           <h2>Default tax rate</h2>
           <div class="row">
-            <div class="field"><label for="rate">Default tax rate (%)</label><input id="rate" type="text" value="21"></div>
+            <div class="field"><label for="rate">New default tax rate (%)</label><input id="rate" type="text" placeholder="8,25"></div>
             <div class="field" style="flex:0"><button class="btn btn-primary" onclick="saveRate()">Save</button></div>
           </div>
           <div id="rate-msg" class="msg hidden"></div>
 
           <!-- M-05 -->
-          <h2 style="margin-top:24px">Disable an employee in the local list</h2>
+          <h2 style="margin-top:24px">Employee in the local list</h2>
           <div class="row">
-            <div class="field"><label for="emp">Employee ID</label><input id="emp" type="text" placeholder="E-1055"></div>
-            <div class="field" style="flex:0"><button class="btn btn-danger" onclick="disableEmployee()">Disable</button></div>
+            <div class="field"><label for="emp">Employee ID</label><input id="emp" type="text" placeholder="E-100"></div>
+            <div class="field" style="flex:0"><button class="btn btn-danger" onclick="setEmployee(false)">Disable</button></div>
+            <div class="field" style="flex:0"><button class="btn" onclick="setEmployee(true)">Enable</button></div>
           </div>
           <div id="emp-msg" class="msg hidden"></div>
         </div>
@@ -67,13 +66,10 @@
         <div class="panel grow hidden" id="m-4">
           <h2>Import the product catalog</h2>
           <div class="field">
-            <label for="file">Catalog file from the back-office system</label>
-            <select id="file">
-              <option value="ok">catalog_2026-11-16.csv</option>
-              <option value="bad">catalog_2026-11-15.csv</option>
-            </select>
+            <label for="file">Catalog file from the back-office system (full path on this register)</label>
+            <input id="file" type="text" placeholder="C:\pos\catalog-export.json">
           </div>
-          <button class="btn btn-primary" onclick="importCatalog()">Import</button>
+          <button class="btn btn-primary" id="import" onclick="importCatalog()">Import</button>
           <div id="import-msg" class="msg hidden" style="margin-top:16px"></div>
         </div>
       </div>
@@ -83,123 +79,269 @@
         <div class="panel">
           <h2>Accounting System queue</h2>
           <div class="status-list">
-            <div><span>Records waiting</span><strong>3</strong></div>
-            <div><span>Oldest record waiting for</span><strong>12 min</strong></div>
+            <div><span>Records waiting</span><strong id="q-waiting">-</strong></div>
+            <div><span>Oldest record waiting for</span><strong id="q-oldest">-</strong></div>
           </div>
-          <p style="font-size:13px; color:#52606d; margin-top:8px">A warning is shown when the oldest record waits longer than 1 hour (FR-76).</p>
+          <div id="q-rejected" class="hidden" style="margin-top:10px">
+            <div id="q-reason" class="msg"></div>
+            <div class="field" style="margin-top:10px"><label for="q-why">Reason to send it again</label><input id="q-why" type="text"></div>
+            <button class="btn btn-primary" onclick="resend()">Send again</button>
+          </div>
+          <div id="q-msg" class="msg hidden"></div>
         </div>
 
         <div id="db-warn" class="msg msg-warn hidden">
-          Store database not available. Settings and the catalog can be changed only when the register is connected.
+          Store database not available. Settings, reviews and the catalog can be changed only when the register is connected.
         </div>
 
         <div style="flex:1"></div>
 
-        <a class="btn btn-big" href="menu.html" onclick="setSetting('manager', '')">Back to menu</a>
+        <a class="btn btn-big" href="menu.html">Back to menu</a>
       </div>
     </div>
 
     <div class="demo">
       <strong>Prototype:</strong>
-      <label><input type="checkbox" id="db-toggle" onchange="setFlag('db_offline', this.checked); render()"> Store database offline</label>
-      <span>Screens M-01 to M-06, opened after D-01 (M-03 and M-05 in Settings, M-06 on the right). Each action uses the manager ID and PIN given in D-01.</span>
+      <span>Connected to the POS. Store manager of the test data: E-200, PIN 9999. Most functions need the store database.</span>
+      <span>Screens M-01 to M-06, opened after D-01 (M-03 and M-05 in Settings, M-06 on the right).</span>
     </div>
   </div>
 
   <script src="app.js"></script>
   <script>
-    var manager = getSetting("manager", "");
-    if (!manager) window.location.href = "menu.html";   // opened without D-01
-    document.getElementById("manager").textContent = "Store manager: " + manager;
+    // M-01 to M-06 through the system API (system_interfaces.md §3.6). There is no manager session: every request carries
+    // the ID and the PIN of D-01, which stay only in the memory of this page (AD-09)
+    var manager = null;
+    var conflicts = [];
+    var sessions = [];
+    var queue = null;
+    var PAGE = 100;   // the largest page of the POS
+    var EMPTY = "<p style='color:#7b8794'>None.</p>";
+    var NO_STORE = "<p style='color:#7b8794'>Not known: store database not available.</p>";
+
+    function send(method, path, body) {
+      return api(method, path, Object.assign({ manager: manager }, body)).catch(function (e) {
+        if (e.error === "STORE_NOT_AVAILABLE") document.getElementById("db-warn").classList.remove("hidden");
+        throw e;
+      });
+    }
+
+    function value(id) {
+      return document.getElementById(id).value.trim();
+    }
+
+    function failText(e) {
+      if (e.status === 403) return "Not approved: " + manager.employeeID + " is not an active store manager, or the PIN is wrong.";
+      if (e.error === "STORE_NOT_AVAILABLE") return "Store database not available. Nothing was changed. Try again when the register is connected.";
+      return e.message;
+    }
+
+    function failed(id) {
+      return function (e) { showMsg(id, "error", failText(e)); };
+    }
+
+    function hideMsg(id) {
+      document.getElementById(id).className = "msg hidden";
+    }
+
+    // D-01: the first request checks the ID and the PIN
+    function askManager(error) {
+      managerApproval({
+        title: "Manager functions", text: "A store manager enters the employee ID and the PIN.", error: error,
+        onCancel: function () { window.location.href = "menu.html"; }
+      }, function (m) {
+        manager = { employeeID: m.id, pin: m.pin };
+        send("POST", "/api/manager/accounting-queue").then(function (r) {
+          document.getElementById("manager").textContent = "Store manager: " + m.id;
+          drawQueue(r);
+          loadProducts();
+          loadConflicts();
+        }, function (e) {
+          askManager(failText(e));
+        });
+      });
+    }
 
     function show(n) {
       [1, 2, 3, 4].forEach(function (i) {
         document.getElementById("tab-" + i).classList.toggle("selected", i === n);
         document.getElementById("m-" + i).classList.toggle("hidden", i !== n);
       });
+      if (n === 1) { hideMsg("m1-msg"); loadProducts(); loadConflicts(); }
+      if (n === 2) { hideMsg("review-msg"); loadSessions(); }
     }
 
-    function message(id, kind, text) {
-      var el = document.getElementById(id);
-      el.className = "msg msg-" + kind;
-      el.textContent = text;
+    function more(hasMore) {
+      return hasMore ? "<p style='color:#7b8794'>There are more. The first " + PAGE + " are shown.</p>" : "";
     }
 
-    function now() {
-      return new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+    function table(heads, rows) {
+      return "<table><thead><tr>" + heads.map(function (h) { return "<th>" + h + "</th>"; }).join("") + "</tr></thead><tbody>" +
+        rows.map(function (r) {
+          return "<tr>" + r.map(function (c) { return "<td>" + esc(c) + "</td>"; }).join("") + "</tr>";
+        }).join("") + "</tbody></table>";
     }
 
-    // listSessionsToReview(), confirmSessionReview(sessionID, managerID, pin, reason)
-    function sessionList() {
-      var list = getList("sessions_review");
-      if (!list) {
-        list = [{ who: "Marta Ruiz", when: "yesterday 21:10", diff: -7.40 }];
-        setList("sessions_review", list);
-      }
-      return list;
+    // a card with a reason field and a button, for a conflict or a session
+    function card(text, id, label, action) {
+      return "<div class='panel' style='margin-bottom:10px'><strong>" + esc(text) + "</strong>" +
+        "<div class='row' style='margin-top:10px'><div class='field' style='margin:0'><input id='" + id + "' type='text' placeholder='Reason'></div>" +
+        "<div class='field' style='flex:0; margin:0'><button class='btn btn-primary' onclick='" + action + "'>" + label + "</button></div></div></div>";
     }
 
-    function drawSessions() {
-      var list = sessionList();
+    // ---------- M-01 ----------
+
+    // listFlaggedProducts: without the store database only the first list is known
+    function loadProducts() {
+      send("POST", "/api/manager/flagged-products", { limit: PAGE, offset: 0 }).then(function (r) {
+        var below = r.belowThreshold.map(function (p) { return [p.itemID, p.name, p.stockLevel, p.reorderThreshold]; });
+        var diff = r.stockDifferences.map(function (d) {
+          return [d.itemID, d.productName, d.missingQuantity, d.transactionID, dateTime(d.recordedAt)];
+        });
+        // hasMore is only for the second list; a full page of the first one may have more
+        document.getElementById("below").innerHTML = below.length === 0 ? EMPTY
+          : table(["Item ID", "Description", "Stock", "Threshold"], below) + more(below.length === PAGE);
+        document.getElementById("differences").innerHTML = !r.stockCheckAvailable ? NO_STORE
+          : diff.length === 0 ? EMPTY
+          : table(["Item ID", "Description", "Missing", "Transaction", "Found"], diff) + more(r.hasMore);
+        if (!r.stockCheckAvailable) document.getElementById("db-warn").classList.remove("hidden");
+      }, failed("m1-msg"));
+    }
+
+    function loadConflicts() {
+      var box = document.getElementById("conflicts");
+      send("POST", "/api/manager/rental-conflicts", { limit: PAGE, offset: 0 }).then(function (r) {
+        conflicts = r.items;
+        box.innerHTML = conflicts.length === 0 ? EMPTY : conflicts.map(function (c, i) {
+          return card(c.serialNumber + ": rentals " + c.transactionID + " and " + c.otherTransactionID + ", found " + dateTime(c.foundAt),
+                      "conflict-" + i, "Resolve", "resolveConflict(" + i + ")");
+        }).join("") + more(r.hasMore);
+      }, function (e) {
+        box.innerHTML = e.error === "STORE_NOT_AVAILABLE" ? NO_STORE : "";
+        if (e.error !== "STORE_NOT_AVAILABLE") showMsg("m1-msg", "error", failText(e));
+      });
+    }
+
+    // resolveRentalConflict (AD-05, QA-16)
+    function resolveConflict(i) {
+      var c = conflicts[i];
+      var reason = value("conflict-" + i);
+      if (reason === "") return showMsg("m1-msg", "error", "Enter the reason before you resolve the conflict.");
+      send("POST", "/api/manager/rental-conflicts/" + encodeURIComponent(c.conflictID) + "/resolve", { reason: reason }).then(function () {
+        showMsg("m1-msg", "ok", "Conflict of " + c.serialNumber + " resolved by " + manager.employeeID + ".");
+        loadConflicts();
+      }, function (e) {
+        failed("m1-msg")(e);
+        if (e.error === "CONFLICT_NOT_OPEN") loadConflicts();   // resolved at another register
+      });
+    }
+
+    // ---------- M-02 ----------
+
+    function loadSessions() {
       var box = document.getElementById("sessions");
-      if (list.length === 0) {
-        box.innerHTML = "<p style='color:#7b8794'>No session to review.</p>";
-        return;
-      }
-      box.innerHTML = list.map(function (s, i) {
-        return "<div class='panel' style='margin-bottom:10px'>" +
-          "<div class='row' style='align-items:center'><strong style='flex:1'>" + s.who + ", closed " + s.when + "</strong>" +
-          "<span>Difference " + money(s.diff) + "</span></div>" +
-          "<div class='row' style='margin-top:10px'><div class='field' style='margin:0'><input id='reason-" + i + "' type='text' placeholder='Reason (for example: change given twice)'></div>" +
-          "<div class='field' style='flex:0; margin:0'><button class='btn btn-primary' onclick='confirmReview(" + i + ")'>Confirm review</button></div></div></div>";
-      }).join("");
+      send("POST", "/api/manager/sessions-to-review", { limit: PAGE, offset: 0 }).then(function (r) {
+        sessions = r.items;
+        box.innerHTML = sessions.length === 0 ? "<p style='color:#7b8794'>No session to review.</p>" : sessions.map(function (s, i) {
+          return card(s.employeeID + ", register " + s.registerID + ", closed " + dateTime(s.endTime) +
+                      (s.interrupted ? " (interrupted)" : "") + ": difference " + money(num(s.difference)),
+                      "session-" + i, "Confirm review", "confirmReview(" + i + ")");
+        }).join("") + more(r.hasMore);
+      }, function (e) {
+        box.innerHTML = e.error === "STORE_NOT_AVAILABLE" ? NO_STORE : "";
+        if (e.error !== "STORE_NOT_AVAILABLE") showMsg("review-msg", "error", failText(e));
+      });
     }
 
+    // confirmSessionReview (Contract 29)
     function confirmReview(i) {
-      var reason = document.getElementById("reason-" + i).value.trim();
-      if (reason === "") {
-        message("review-msg", "error", "Enter the reason before you confirm the review.");
-        return;
-      }
-      var list = sessionList();
-      var s = list.splice(i, 1)[0];
-      setList("sessions_review", list);
-      message("review-msg", "ok", "Session of " + s.who + " reviewed by " + manager + " at " + now() + ".");
-      drawSessions();
+      var s = sessions[i];
+      var reason = value("session-" + i);
+      if (reason === "") return showMsg("review-msg", "error", "Enter the reason before you confirm the review.");
+      send("POST", "/api/sessions/" + encodeURIComponent(s.sessionID) + "/review", { reason: reason }).then(function () {
+        showMsg("review-msg", "ok", "Session of " + s.employeeID + " reviewed by " + manager.employeeID + ".");
+        loadSessions();
+      }, function (e) {
+        failed("review-msg")(e);
+        if (e.error === "NOT_TO_REVIEW") loadSessions();   // reviewed at another register
+      });
     }
 
-    // changeDefaultTaxRate(): only while the store database is reachable (AD-05, 409)
+    // ---------- M-03, M-05 ----------
+
+    // changeDefaultTaxRate: the manager types a percentage, the POS gets the fraction (8,25 % is 0.0825)
     function saveRate() {
-      var r = parseAmount(document.getElementById("rate").value);
-      if (flag("db_offline")) return message("rate-msg", "error", "Store database not available. Try again when the register is connected.");
-      if (r <= 0 || r >= 100) return message("rate-msg", "error", "The rate must be a number between 0 and 100.");
-      message("rate-msg", "ok", "Default tax rate set to " + String(r).replace(".", ",") + " % by " + manager + " at " + now() + ".");
-    }
-
-    // disableEmployee(): FR-70
-    function disableEmployee() {
-      var id = document.getElementById("emp").value.trim().toUpperCase();
-      var known = { "E-1042": "Li Wei", "E-1055": "Marta Ruiz" };
-      if (!known[id]) return message("emp-msg", "error", "Employee " + (id || "ID") + " is not in the local employee list.");
-      message("emp-msg", "ok", known[id] + " (" + id + ") disabled in the local employee list by " + manager + " at " + now() + ".");
-    }
-
-    // importCatalog(): IR-17, the previous catalog is kept when the file is not valid
-    function importCatalog() {
-      if (flag("db_offline")) return message("import-msg", "error", "Store database not available. The previous catalog is kept.");
-      if (document.getElementById("file").value === "bad") {
-        return message("import-msg", "error", "The file is not valid: row 14 has no price, row 27 has a negative stock level. Nothing was imported and the previous catalog is kept.");
+      var s = value("rate").replace(",", ".");
+      if (!/^\d{1,3}(\.\d{1,4})?$/.test(s) || parseFloat(s) > 100) {
+        return showMsg("rate-msg", "error", "The rate must be a number between 0 and 100, for example 8,25.");
       }
-      message("import-msg", "ok", "Catalog imported: 1 248 products. The other registers get it at their next update.");
+      send("PUT", "/api/settings/default-tax-rate", { rate: (parseFloat(s) / 100).toFixed(6) }).then(function () {
+        showMsg("rate-msg", "ok", "Default tax rate set to " + s.replace(".", ",") + " % by " + manager.employeeID +
+          ". The registers get it at their next update.");
+      }, failed("rate-msg"));
     }
 
-    function render() {
-      document.getElementById("db-warn").classList.toggle("hidden", !flag("db_offline"));
+    // disableEmployee, enableEmployee (FR-70)
+    function setEmployee(active) {
+      var id = value("emp").toUpperCase();
+      if (id === "") return showMsg("emp-msg", "error", "Enter the employee ID.");
+      send("PUT", "/api/employees/" + encodeURIComponent(id) + "/local-status", { active: active }).then(function () {
+        showMsg("emp-msg", "ok", "Employee " + id + (active ? " enabled" : " disabled") + " in the local list by " + manager.employeeID + ".");
+      }, function (e) {
+        showMsg("emp-msg", "error", e.status === 400 ? "Employee " + id + " is not in the local employee list." : failText(e));
+      });
     }
 
-    document.getElementById("db-toggle").checked = flag("db_offline");
-    drawSessions();
-    render();
+    // ---------- M-04 ----------
+
+    // importCatalog (IR-17): the previous catalog is kept unless the file is imported
+    function importCatalog() {
+      var file = value("file");
+      if (file === "") return showMsg("import-msg", "error", "Enter the path of the catalog file.");
+      document.getElementById("import").disabled = true;
+      showMsg("import-msg", "info", "Importing the catalog...");
+      send("POST", "/api/catalog/imports", { file: file }).then(function (r) {
+        if (r.status === "NO_NEW_FILE") showMsg("import-msg", "warn", "This file was already imported. Nothing was changed.");
+        else showMsg("import-msg", "ok", "Catalog imported: " + r.products + " products. The registers get it at their next update.");
+      }, function (e) {
+        showMsg("import-msg", "error", failText(e).replace(/\.$/, "") + ". The previous catalog is kept.");
+      }).then(function () {
+        document.getElementById("import").disabled = false;
+      });
+    }
+
+    // ---------- M-06 ----------
+
+    function waitingFor(iso) {
+      var min = Math.max(0, Math.floor((Date.now() - new Date(iso)) / 60000));
+      return min < 60 ? min + " min" : Math.floor(min / 60) + " h " + (min % 60) + " min";
+    }
+
+    // getAccountingQueueStatus (FR-76): a refused first record blocks the queue until it is sent again (AD-06)
+    function drawQueue(r) {
+      queue = r;
+      document.getElementById("q-waiting").textContent = r.waiting;
+      document.getElementById("q-oldest").textContent = r.oldestQueuedAt ? waitingFor(r.oldestQueuedAt) : "-";
+      document.getElementById("q-rejected").classList.toggle("hidden", !r.firstRejected);
+      if (r.firstRejected) {
+        showMsg("q-reason", "warn", "The Accounting System refused " + r.firstTransactionID + ": " + (r.rejectedReason || "no reason given") +
+          ". The other records wait behind it.");
+      }
+    }
+
+    // resendAccountingRecord (AD-06)
+    function resend() {
+      var reason = value("q-why");
+      var id = queue.firstTransactionID;
+      if (reason === "") return showMsg("q-msg", "error", "Enter the reason.");
+      send("POST", "/api/manager/accounting-queue/" + encodeURIComponent(id) + "/resend", { reason: reason }).then(function () {
+        showMsg("q-msg", "ok", "Record " + id + " will be sent again.");
+        document.getElementById("q-why").value = "";
+        return send("POST", "/api/manager/accounting-queue").then(drawQueue);
+      }).catch(failed("q-msg"));
+    }
+
+    askManager();
   </script>
 </body>
 </html>

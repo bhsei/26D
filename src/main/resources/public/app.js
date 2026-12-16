@@ -1,6 +1,5 @@
 // NewEra POS - screen helpers
-// The screens S-01 to S-05 and S-07 to S-09 call the system API of the POS (system_interfaces.md §3.1 to §3.5, §3.8).
-// S-06 and the manager screens (M-01 to M-06) still use the fake data below.
+// The screens call the system API of the POS (system_interfaces.md §3); the data below is left from the prototype.
 
 var REGISTER = "R03";         // register ID, first part of every transaction ID (AD-05)
 var TAX_RATE = 0.21;          // rate returned by the Tax Calculator (fake)
@@ -29,9 +28,6 @@ var RENTAL_ITEMS = {
   "SN-2003-02": { product: "2003", status: "Available" },
   "SN-2003-03": { product: "2003", status: "Rented" }
 };
-
-// store managers known to the HR System (fake). Cashiers are in index.html.
-var MANAGERS = { "E-2001": "Ana Torres" };
 
 var TENDER_NAMES = { cash: "Cash", card: "Credit card", check: "Check" };
 
@@ -194,6 +190,11 @@ function dateTime(iso) {
   return iso ? new Date(iso).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" }) : "";
 }
 
+// text of the POS or of a file shown inside HTML
+function esc(s) {
+  return String(s === null || s === undefined ? "" : s).replace(/[&<>"']/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; });
+}
+
 function showMsg(id, kind, text) {
   var el = document.getElementById(id);
   el.className = "msg msg-" + kind;
@@ -225,10 +226,9 @@ document.addEventListener("DOMContentLoaded", fillTopbar);
 // ---------- D-01 manager approval (dialog) ----------
 // Asks for the employee ID and the PIN of a store manager and, when needed, a reason.
 // opts: { title, text, reason: true/false, extra: "label of an extra field" }
-// onOk({ id, name, pin, reason, extra }) is called when a store manager approves.
-// opts.remote: the POS checks the store manager and the PIN (HR System or local list), so the dialog
-// only checks that the fields are filled; the PIN goes only in the request (NFR-08).
-// Prototype screens: the PIN is not checked, but the role is (only E-2001 is a store manager).
+// onOk({ id, pin, reason, extra }) is called when the fields are filled; opts.onCancel when the dialog is cancelled.
+// The POS checks the store manager and the PIN (HR System or local list); the PIN goes only in the request (NFR-08).
+// opts.error: a message to show when the dialog opens again.
 function managerApproval(opts, onOk) {
   closeOverlay();
 
@@ -242,7 +242,7 @@ function managerApproval(opts, onOk) {
       "<div id='d-error' class='msg msg-error hidden'></div>" +
       (opts.extra ? "<div class='field'><label for='d-extra'>" + opts.extra + "</label><input id='d-extra' type='text'></div>" : "") +
       "<div class='row'>" +
-        "<div class='field'><label for='d-id'>Store manager ID</label><input id='d-id' type='text' placeholder='" + (opts.remote ? "E-200" : "E-2001") + "'></div>" +
+        "<div class='field'><label for='d-id'>Store manager ID</label><input id='d-id' type='text' placeholder='E-200'></div>" +
         "<div class='field'><label for='d-pin'>PIN</label><input id='d-pin' type='password'></div>" +
       "</div>" +
       (opts.reason ? "<div class='field'><label for='d-reason'>Reason</label><input id='d-reason' type='text'></div>" : "") +
@@ -250,12 +250,19 @@ function managerApproval(opts, onOk) {
         "<button class='btn btn-primary' id='d-ok'>Approve</button>" +
         "<button class='btn' id='d-cancel'>Cancel</button>" +
       "</div>" +
-      (opts.remote ? "" : "<p class='scan-hint'>Prototype: store manager E-2001 (Ana Torres), any PIN. E-1042 shows the refusal.</p>") +
     "</div>";
   document.body.appendChild(overlay);
   document.getElementById(opts.extra ? "d-extra" : "d-id").focus();
 
-  document.getElementById("d-cancel").addEventListener("click", closeOverlay);
+  if (opts.error) {
+    document.getElementById("d-error").textContent = opts.error;
+    document.getElementById("d-error").classList.remove("hidden");
+  }
+
+  document.getElementById("d-cancel").addEventListener("click", function () {
+    closeOverlay();
+    if (opts.onCancel) opts.onCancel();
+  });
   document.getElementById("d-ok").addEventListener("click", function () {
     var id = document.getElementById("d-id").value.trim().toUpperCase();
     var pin = document.getElementById("d-pin").value;
@@ -264,8 +271,7 @@ function managerApproval(opts, onOk) {
     var err = document.getElementById("d-error");
     var problem = "";
     if (opts.extra && extra === "") problem = "Enter the " + opts.extra.toLowerCase() + ".";
-    else if (opts.remote && id === "") problem = "Enter the ID of the store manager.";
-    else if (!opts.remote && !MANAGERS[id]) problem = (id || "This employee") + " is not an active store manager. Ask a store manager to approve.";
+    else if (id === "") problem = "Enter the ID of the store manager.";
     else if (pin === "") problem = "Enter the PIN of the store manager.";
     else if (opts.reason && reason === "") problem = "Enter the reason.";
     if (problem) {
@@ -274,7 +280,7 @@ function managerApproval(opts, onOk) {
       return;
     }
     closeOverlay();
-    onOk({ id: id, name: MANAGERS[id] || id, pin: pin, reason: reason, extra: extra });
+    onOk({ id: id, pin: pin, reason: reason, extra: extra });
   });
 }
 
@@ -339,7 +345,8 @@ function closeScanner() {
 document.addEventListener("keydown", function (e) {
   if (e.key === "Escape") {
     closeScanner();
-    closeOverlay();
+    var cancel = document.getElementById("d-cancel");
+    if (cancel) cancel.click();
   }
 });
 
