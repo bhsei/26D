@@ -229,7 +229,6 @@
         printerStatus: r.printerStatus
       };
       if (r.refund === "CASH_PAID") recordCash(-refundTotal); else recordCash(0);
-      if (r.refund === "PENDING") addPendingRefund({ id: r.receiptNumber, type: "Return", amount: refundTotal });
       saveTx(tx);
       window.location.href = "receipt.html";
     }

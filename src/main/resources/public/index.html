@@ -10,7 +10,7 @@
     <div class="topbar">
       <span class="logo">NewEra POS</span>
       <span class="title">Start Up</span>
-      <span class="info">Register 03</span>
+      <span class="info" id="register"></span>
       <span class="info" id="clock"></span>
     </div>
 
@@ -18,71 +18,97 @@
       <div class="panel login-box">
         <h2>Cashier login</h2>
 
-        <div id="hr-offline" class="msg msg-warn hidden" style="margin-bottom:16px">
-          The HR System does not answer. The list saved on 15/11/2026 at 21:30 is used.
+        <div id="login-error" class="msg hidden"></div>
+        <div id="already-open" class="btn-group hidden" style="margin:16px 0">
+          <a class="btn" href="menu.html">Continue the open session</a>
+          <a class="btn" href="close.html">Close the open session</a>
         </div>
 
-        <div id="login-error" class="msg msg-error hidden" style="margin-bottom:16px">
-          Employee ID not found or not an active cashier.
-        </div>
-
-        <div id="cash-error" class="msg msg-error hidden" style="margin-bottom:16px">
-          The opening cash is not a valid amount. Count the drawer and type the amount again.
-        </div>
-
+        <div id="login-form">
         <div class="field">
           <label for="emp">Employee ID</label>
-          <input id="emp" type="text" value="E-1042" autofocus>
+          <input id="emp" type="text" autofocus>
         </div>
 
         <div class="field">
           <label for="pin">PIN</label>
-          <input id="pin" type="password" value="1234">
+          <input id="pin" type="password">
         </div>
 
         <div class="field">
           <label for="cash">Opening cash in the drawer (€)</label>
-          <input id="cash" type="text" value="150,00">
+          <input id="cash" type="text" placeholder="150,00">
         </div>
 
-        <button class="btn btn-primary btn-big" onclick="login()">Start session</button>
+        <button class="btn btn-primary btn-big" id="start" onclick="login()">Start session</button>
+        </div>
       </div>
     </div>
 
     <div class="demo">
       <strong>Prototype:</strong>
-      <label><input type="checkbox" id="hr-toggle" onchange="toggleHr()"> HR System offline</label>
-      <span>Try employee ID "E-0000" or opening cash "abc" to see the errors.</span>
+      <span>Connected to the POS. Cashier of the test data: E-100, PIN 1234. Try E-300 (PIN 1111, not active) or opening cash "abc" to see the errors.</span>
       <span>Screen S-01</span>
     </div>
   </div>
 
   <script src="app.js"></script>
   <script>
-    // the employees the HR System knows (fake)
-    var EMPLOYEES = { "E-1042": "Li Wei", "E-1055": "Marta Ruiz" };
+    // S-01 Login: UC4 through the system API (system_interfaces.md §3.1)
 
-    function toggleHr() {
-      var off = document.getElementById("hr-toggle").checked;
-      document.getElementById("hr-offline").classList.toggle("hidden", !off);
+    // Contract 16: the result of the start-up that the POS program already ran; without the catalog or the stored
+    // data there is no login form (UC4 2a)
+    api("POST", "/api/startup").then(function (r) {
+      setSetting("register", r.registerID);
+      document.getElementById("register").textContent = "Register " + r.registerID;
+    }, function (e) {
+      document.getElementById("login-form").classList.add("hidden");
+      showMsg("login-error", "error", e.error === "START_UP_FAILED"
+        ? "The product catalog or the stored data are not available. Call the store manager." : e.message);
+    });
+
+    function fail(text) {
+      document.getElementById("start").disabled = false;
+      showMsg("login-error", "error", text);
     }
 
+    // logIn (Contract 17), then enterOpeningCash (Contract 18), which opens the session
     function login() {
       var id = document.getElementById("emp").value.trim().toUpperCase();
+      var pin = document.getElementById("pin").value;
       var cash = document.getElementById("cash").value.trim();
-      var cashOk = /^\d+([.,]\d{1,2})?$/.test(cash);   // FR-47
-      document.getElementById("login-error").classList.toggle("hidden", !!EMPLOYEES[id]);
-      document.getElementById("cash-error").classList.toggle("hidden", !EMPLOYEES[id] || cashOk);
-      if (!EMPLOYEES[id] || !cashOk) return;
+      document.getElementById("already-open").classList.add("hidden");
+      if (id === "" || pin === "") return fail("Enter the employee ID and the PIN.");
+      if (!validAmount(cash)) {
+        return fail("The opening cash is not a valid amount. Count the drawer and type the amount again.");
+      }
 
-      setSetting("cashier", EMPLOYEES[id]);
-      setSetting("opening_cash", money(parseAmount(cash)).replace(" €", ""));
-      setFlag("hr_offline", document.getElementById("hr-toggle").checked);
-      setSetting("session_cash", "0");    // cash in and out of this session (FR-62)
-      setSetting("session_count", "0");
-      clearTx();
-      window.location.href = "menu.html";
+      document.getElementById("start").disabled = true;
+      showMsg("login-error", "info", "Checking the employee...");   // NFR-18
+      api("POST", "/api/sessions", { employeeID: id, pin: pin }).then(function (r) {
+        return api("PUT", "/api/sessions/current/opening-cash", { amount: apiAmount(parseAmount(cash)) }).then(function () {
+          setSetting("cashier", r.cashierName);
+          setSetting("opening_cash", apiAmount(parseAmount(cash)));
+          setSetting("local_list", r.localListUsed ? r.localListUpdatedAt : "");   // 6c: the warning is shown in S-02
+          setSetting("session_count", "0");
+          clearTx();
+          window.location.href = "menu.html";
+        });
+      }).catch(function (e) {
+        if (e.error === "LOGIN_REFUSED") return fail("Employee ID or PIN not correct, or not an active cashier.");
+        if (e.error === "HR_SYSTEM_NOT_AVAILABLE") {
+          return fail("HR System not available, and there is no recent employee list. Call the store manager.");
+        }
+        fail(e.error === "SESSION_ALREADY_OPEN" ? "A cashier session is already open on this register." : e.message);
+        document.getElementById("already-open").classList.toggle("hidden", e.error !== "SESSION_ALREADY_OPEN");
+      });
     }
+
+    ["emp", "pin", "cash"].forEach(function (id) {
+      document.getElementById(id).addEventListener("keydown", function (e) {
+        if (e.key === "Enter" && !document.getElementById("start").disabled) login();
+      });
+    });
   </script>
 </body>
 </html>

@@ -10,7 +10,7 @@
     <div class="topbar">
       <span class="logo">NewEra POS</span>
       <span class="title">Main menu</span>
-      <span class="info">Register 03</span>
+      <span class="info" id="register"></span>
       <span class="info" id="cashier"></span>
       <span class="info" id="clock"></span>
     </div>
@@ -46,6 +46,8 @@
       </div>
 
       <div class="right">
+        <div id="list-warn" class="msg msg-warn hidden"></div>
+
         <div class="panel">
           <h2>Session</h2>
           <div class="status-list">
@@ -60,88 +62,152 @@
           <div class="status-list">
             <div><span>Payment Service</span><span class="dot" id="s-pay"></span></div>
             <div><span>Tax Calculator</span><span class="dot" id="s-tax"></span></div>
-            <div><span>Accounting System</span><span class="dot dot-on">● online</span></div>
+            <div><span>Accounting System</span><span class="dot" id="s-acc"></span></div>
             <div><span>HR System</span><span class="dot" id="s-hr"></span></div>
+            <div><span>Store database</span><span class="dot" id="s-store"></span></div>
+          </div>
+          <div id="status-error" class="msg hidden"></div>
+          <div id="acc-warn" class="msg msg-warn hidden" style="margin-top:10px">
+            Records have waited too long for the Accounting System. Tell the store manager.
           </div>
           <div id="tax-warn" class="msg msg-warn hidden" style="margin-top:10px">
             Default tax rate in use. Transactions are marked to be corrected.
           </div>
         </div>
 
-        <div class="panel grow" id="pending-box">
+        <div class="panel" id="pending-box">
           <h2>Card refunds pending</h2>
           <div id="pending"></div>
           <div id="pending-msg" class="msg hidden" style="margin-top:10px"></div>
         </div>
 
-        <a class="btn btn-big" href="index.html">Log out</a>
+        <div id="print-msg" class="msg hidden"></div>
+        <button class="btn btn-big" onclick="reprintLast()">Reprint last receipt</button>
       </div>
     </div>
 
     <div class="demo">
       <strong>Prototype:</strong>
-      <label><input type="checkbox" id="tax-toggle" onchange="toggle('tax_offline', this.checked)"> Tax Calculator offline</label>
-      <label><input type="checkbox" id="pay-toggle" onchange="toggle('pay_offline', this.checked)"> Payment Service offline</label>
+      <span>Connected to the POS. A system without a call in the last 5 minutes is shown as "not known".</span>
       <span>Screen S-02</span>
     </div>
   </div>
 
   <script src="app.js"></script>
   <script>
-    function showStatus(id, off) {
+    // S-02 Menu: status, pending refunds and reprint through the system API (system_interfaces.md §3.2, §3.8)
+    var SYSTEMS = { "Payment Service": "s-pay", "Tax Calculator": "s-tax", "Accounting System": "s-acc", "HR System": "s-hr" };
+    var KINDS = {
+      RETURN: { text: "Return", path: "/api/returns/" },
+      RENTAL_RETURN: { text: "Rental return", path: "/api/rental-returns/" }
+    };
+    var pending = [];
+
+    function showStatus(id, status, time) {
       var el = document.getElementById(id);
-      el.textContent = off ? "● offline" : "● online";
-      el.className = "dot " + (off ? "dot-off" : "dot-on");
+      el.textContent = { AVAILABLE: "● online", NOT_AVAILABLE: "● offline" }[status] || "○ not known";
+      el.className = "dot " + ({ AVAILABLE: "dot-on", NOT_AVAILABLE: "dot-off" }[status] || "");
+      el.title = time ? "Last answer: " + dateTime(time) : "";
     }
 
-    // NFR-15: the status of the external systems is always visible here
-    function render() {
-      showStatus("s-tax", taxOffline());
-      showStatus("s-pay", flag("pay_offline"));
-      showStatus("s-hr", flag("hr_offline"));
-      document.getElementById("tax-warn").classList.toggle("hidden", !taxOffline());
-      drawPending();
+    // getSystemStatus (NFR-15): when the menu opens and every 30 s
+    function loadStatus() {
+      api("GET", "/api/status").then(function (r) {
+        document.getElementById("status-error").className = "msg hidden";
+        r.externalSystems.forEach(function (s) {
+          if (SYSTEMS[s.name]) showStatus(SYSTEMS[s.name], s.status, s.lastCall);
+        });
+        showStatus("s-store", r.storeDatabase.status, r.storeDatabase.lastSync);
+        document.getElementById("tax-warn").classList.toggle("hidden", !r.defaultTaxRateInUse);
+        document.getElementById("acc-warn").classList.toggle("hidden", !r.accountingWarning);
+      }, function (e) {
+        Object.keys(SYSTEMS).forEach(function (name) { showStatus(SYSTEMS[name]); });
+        showStatus("s-store");
+        showMsg("status-error", "error", e.message);
+      });
     }
 
-    function toggle(key, on) {
-      setFlag(key, on);
-      render();
+    // listPendingRefunds (FR-77). A refund that the Payment Service refused is not PENDING any more, so the POS does not
+    // list it: this page keeps it until a store manager approves the cash (9b2a)
+    function loadPending() {
+      api("GET", "/api/refunds?status=PENDING").then(function (r) {
+        pending = (getList("refunds_to_approve") || []).concat(r.refunds);
+        drawPending();
+      }, function (e) {
+        showMsg("pending-msg", "error", e.message);
+      });
     }
 
-    // FR-77: returns and rental returns whose card refund is still pending
     function drawPending() {
-      var list = getList("pending_refunds") || [];
       var box = document.getElementById("pending");
-      if (list.length === 0) {
+      if (pending.length === 0) {
         box.innerHTML = "<p style='color:#7b8794'>None.</p>";
         return;
       }
-      box.innerHTML = list.map(function (p, i) {
+      box.innerHTML = pending.map(function (p, i) {
         return "<div class='row' style='align-items:center; margin-bottom:8px'>" +
-          "<span style='flex:1'>" + p.id + " · " + p.type + " · " + money(p.amount) + "</span>" +
-          "<button class='btn btn-small' onclick='checkStatus(" + i + ")'>Check status</button></div>";
+          "<span style='flex:1'>" + p.id + " · " + KINDS[p.kind].text + " · " + money(num(p.amount)) + "</span>" +
+          (p.needsApproval
+            ? "<button class='btn btn-small' onclick='approveCash(" + i + ")'>Approve cash</button></div>"
+            : "<button class='btn btn-small' onclick='checkStatus(" + i + ")'>Check status</button></div>");
       }).join("");
     }
 
-    // checkRefundStatus(): asks the Payment Service again with the same transaction ID
-    function checkStatus(i) {
-      var list = getList("pending_refunds") || [];
-      var p = list[i];
-      var msg = document.getElementById("pending-msg");
-      msg.classList.remove("hidden");
-      if (flag("pay_offline")) {
-        msg.className = "msg msg-warn";
-        msg.textContent = "Payment Service not available. The refund of " + p.id + " is still pending. Do not pay cash.";
-        return;
-      }
-      list.splice(i, 1);
-      setList("pending_refunds", list);
-      msg.className = "msg msg-ok";
-      msg.textContent = "Card refund of " + p.id + " confirmed by the Payment Service (" + money(p.amount) + ").";
-      drawPending();
+    function keepToApprove(p, keep) {
+      var list = (getList("refunds_to_approve") || []).filter(function (x) { return x.id !== p.id; });
+      if (keep) list.push({ id: p.id, kind: p.kind, amount: p.amount, needsApproval: true });
+      setList("refunds_to_approve", list);
     }
 
-    // D-01, then the manager screens M-01 to M-04
+    // checkRefundStatus (9b2b): asks the Payment Service again with the same transaction ID
+    function checkStatus(i) {
+      var p = pending[i];
+      showMsg("pending-msg", "info", "Asking the Payment Service...");   // NFR-18
+      api("POST", KINDS[p.kind].path + p.id + "/refund-status").then(function (r) {
+        if (r.refund === "PENDING") {
+          showMsg("pending-msg", "warn", "The refund of " + p.id + " is still pending. Do not pay cash.");
+        } else if (r.refund === "NEEDS_APPROVAL") {
+          keepToApprove(p, true);
+          showMsg("pending-msg", "warn", "The card refund of " + p.id + " was refused. A store manager can approve it in cash.");
+        } else {
+          showMsg("pending-msg", "ok", "Refund of " + p.id + " confirmed (" + money(num(p.amount)) + ").");
+        }
+        loadPending();
+        loadStatus();
+      }, function (e) {
+        showMsg("pending-msg", "error", noSessionText(e));
+      });
+    }
+
+    // approveCashRefund (Contract 9) with D-01
+    function approveCash(i) {
+      var p = pending[i];
+      managerApproval({ title: "Approve cash refund", text: "Refund " + money(num(p.amount)) + " in cash (card refund refused).",
+                        reason: true, remote: true }, function (m) {
+        api("POST", KINDS[p.kind].path + p.id + "/cash-approval", { reason: m.reason, manager: { employeeID: m.id, pin: m.pin } })
+          .then(function () {
+            keepToApprove(p, false);
+            showMsg("pending-msg", "ok", "Pay " + money(num(p.amount)) + " in cash for " + p.id + ", approved by " + m.id + ".");
+            loadPending();
+          }, function (e) {
+            showMsg("pending-msg", "error", e.status === 403
+              ? "Not approved: " + m.id + " is not an active store manager, or the PIN is wrong." : noSessionText(e));
+          });
+      });
+    }
+
+    // reprintLastReceipt (FR-17): shows the state of the printer, S-06 does not open
+    function reprintLast() {
+      api("POST", "/api/receipts/last/print").then(function (r) {
+        if (r.printerStatus === "READY") showMsg("print-msg", "ok", "The last receipt was printed again.");
+        else if (r.printerStatus === "NO_PAPER") showMsg("print-msg", "warn", "The printer is out of paper. Load a new roll and try again.");
+        else showMsg("print-msg", "error", "The printer does not work. Check it and try again.");
+      }, function (e) {
+        showMsg("print-msg", "error", e.status === 404 ? "There is no receipt to print yet." : e.message);
+      });
+    }
+
+    // D-01, then the manager screens M-01 to M-06 (still with the data of the prototype)
     function openManager() {
       managerApproval({ title: "Manager functions", text: "A store manager enters the employee ID and the PIN." }, function (m) {
         setSetting("manager", m.name);
@@ -149,12 +215,16 @@
       });
     }
 
-    document.getElementById("s-cashier").textContent = getSetting("cashier", "Li Wei");
-    document.getElementById("s-cash").textContent = getSetting("opening_cash", "150,00") + " €";
+    var listDate = getSetting("local_list", "");
+    if (listDate) {
+      showMsg("list-warn", "warn", "The HR System did not answer at login. The list saved on " + dateTime(listDate) + " is used.");
+    }
+    document.getElementById("s-cashier").textContent = getSetting("cashier", "") || "-";
+    document.getElementById("s-cash").textContent = getSetting("opening_cash", "") ? money(num(getSetting("opening_cash"))) : "-";
     document.getElementById("s-count").textContent = getSetting("session_count", "0");
-    document.getElementById("tax-toggle").checked = taxOffline();
-    document.getElementById("pay-toggle").checked = flag("pay_offline");
-    render();
+    loadStatus();
+    loadPending();
+    setInterval(loadStatus, 30000);
   </script>
 </body>
 </html>

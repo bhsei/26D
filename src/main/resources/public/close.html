@@ -10,30 +10,29 @@
     <div class="topbar">
       <span class="logo">NewEra POS</span>
       <span class="title">Close session</span>
-      <span class="info">Register 03</span>
+      <span class="info" id="register"></span>
       <span class="info" id="cashier"></span>
       <span class="info" id="clock"></span>
     </div>
 
     <div class="main">
       <div class="left">
-        <div id="open-tx" class="msg msg-error hidden">
-          A transaction is still open. Finish it or cancel it before you close the session.
-        </div>
+        <div id="close-error" class="msg hidden"></div>
 
-        <div class="panel" id="count-box">
+        <div class="panel hidden" id="count-box">
           <h2>Closing count</h2>
-          <div id="drawer" class="msg msg-info" style="margin-bottom:16px">The cash drawer is open. Count the cash and type the amount.</div>
+          <div style="margin-bottom:16px"><div id="drawer" class="msg"></div></div>
           <div class="field">
             <label for="closing">Closing cash in the drawer (€)</label>
-            <input id="closing" type="text" oninput="update()" autofocus>
+            <input id="closing" type="text" oninput="amountChanged()">
           </div>
-          <div id="cash-error" class="msg msg-error hidden">The closing cash is not a valid amount. Count again and type the amount.</div>
+          <div id="cash-error" class="msg hidden"></div>
+          <button class="btn btn-primary" onclick="enterCash()">Enter closing cash</button>
         </div>
 
         <div id="review" class="msg msg-warn hidden"></div>
         <div id="closed" class="msg msg-ok hidden">
-          Session closed. You can log out now.
+          Session closed.
         </div>
       </div>
 
@@ -51,66 +50,104 @@
 
         <button id="confirm" class="btn btn-ok btn-big" onclick="confirmClose()" disabled>Close session</button>
         <a class="btn btn-big" id="back" href="menu.html">Back to menu</a>
-        <a class="btn btn-primary btn-big hidden" id="logout" href="index.html">Log out</a>
+        <a class="btn btn-primary btn-big hidden" id="logout" href="index.html">Go to login</a>
       </div>
     </div>
 
     <div class="demo">
       <strong>Prototype:</strong>
-      <span>Type the expected cash to close without a difference, or 7 € less to see the review message.</span>
+      <span>Connected to the POS. Enter the expected cash to close without a difference, or 7 € less to see the review message.</span>
       <span>Screen S-03</span>
     </div>
   </div>
 
   <script src="app.js"></script>
   <script>
-    var opening = parseAmount(getSetting("opening_cash", "150,00"));
-    var moves = parseAmount(getSetting("session_cash", "0"));
-    var expected = round2(opening + moves);
+    // S-03 Close session: UC4 through the system API (system_interfaces.md §3.1)
+    var difference = 0;
 
-    document.getElementById("opening").textContent = money(opening);
-    document.getElementById("moves").textContent = money(moves);
-    document.getElementById("expected").textContent = money(expected);
-
-    // FR-60: no close while a transaction of the session is open
-    var tx = loadTx();
-    var blocked = !!(tx && !tx.number);
-    document.getElementById("open-tx").classList.toggle("hidden", !blocked);
-    document.getElementById("count-box").classList.toggle("hidden", blocked);
-
-    // enterClosingCash(amount): FR-61, FR-62
-    function update() {
-      var s = document.getElementById("closing").value.trim();
-      var ok = /^\d+([.,]\d{1,2})?$/.test(s);
-      document.getElementById("cash-error").classList.toggle("hidden", ok || s === "");
-      var counted = ok ? parseAmount(s) : 0;
-      document.getElementById("counted").textContent = ok ? money(counted) : "-";
-      document.getElementById("diff").textContent = ok ? money(round2(counted - expected)) : "-";
-      document.getElementById("confirm").disabled = !ok || blocked;
-      return ok ? round2(counted - expected) : null;
+    function clearCount() {
+      ["opening", "moves", "expected", "counted", "diff"].forEach(function (id) {
+        document.getElementById(id).textContent = "-";
+      });
+      document.getElementById("confirm").disabled = true;
+      document.getElementById("review").classList.add("hidden");
     }
 
-    // confirmCloseSession(): FR-63, FR-74
-    function confirmClose() {
-      var diff = update();
-      if (diff === null) return;
-      if (Math.abs(diff) > 5) {
-        var list = getList("sessions_review") || [];
-        list.push({ who: getSetting("cashier", "Li Wei"), when: new Date().toLocaleString("en-GB"), diff: diff });
-        setList("sessions_review", list);
-        var review = document.getElementById("review");
-        review.textContent = "The difference is " + money(diff) + ". The store manager will review this session.";
-        review.classList.remove("hidden");
-      }
-      document.getElementById("closed").classList.remove("hidden");
-      document.getElementById("count-box").classList.add("hidden");
-      document.getElementById("confirm").classList.add("hidden");
-      document.getElementById("back").classList.add("hidden");
+    // closeSession (Contract 19, FR-60): the drawer opens for the count; 409 while a transaction is open (2a)
+    function start() {
+      api("POST", "/api/sessions/current/close").then(function (r) {
+        showMsg("drawer", r.drawerStatus === "OPENED" ? "info" : "warn", r.drawerStatus === "OPENED"
+          ? "The cash drawer is open. Count the cash and type the amount."
+          : "The cash drawer did not open. Open it with the key, count the cash and type the amount.");
+        document.getElementById("count-box").classList.remove("hidden");
+        document.getElementById("closing").focus();
+      }, function (e) {
+        showMsg("close-error", "error", e.error === "TRANSACTION_OPEN"
+          ? "A transaction is still open. Finish it or cancel it before closing the session."
+          : e.error === "NO_SESSION" ? "There is no open cashier session." : e.message);
+        if (e.error === "NO_SESSION") showLogin();
+      });
+    }
+
+    function showLogin() {
+      ["count-box", "confirm", "back"].forEach(function (id) { document.getElementById(id).classList.add("hidden"); });
       document.getElementById("logout").classList.remove("hidden");
-      clearTx();
     }
 
-    update();
+    // the amount changed after the count: it has to be entered again before the session can be closed
+    function amountChanged() {
+      document.getElementById("cash-error").className = "msg hidden";
+      clearCount();
+    }
+
+    // enterClosingCash (Contract 20, FR-61, FR-62): the POS calculates the expected cash and the difference
+    function enterCash() {
+      var s = document.getElementById("closing").value.trim();
+      amountChanged();
+      if (!validAmount(s)) {
+        return showMsg("cash-error", "error", "The closing cash is not a valid amount. Count again and type the amount.");
+      }
+      api("PUT", "/api/sessions/current/closing-cash", { amount: apiAmount(parseAmount(s)) }).then(function (r) {
+        if (document.getElementById("closing").value.trim() !== s) return;   // typed again while the POS answered
+        var opening = getSetting("opening_cash", "");
+        difference = num(r.difference);
+        if (opening) {
+          document.getElementById("opening").textContent = money(num(opening));
+          document.getElementById("moves").textContent = money(round2(num(r.expectedCash) - num(opening)));
+        }
+        document.getElementById("expected").textContent = money(num(r.expectedCash));
+        document.getElementById("counted").textContent = money(parseAmount(s));
+        document.getElementById("diff").textContent = money(difference);
+        document.getElementById("confirm").disabled = false;
+      }, function (e) {
+        showMsg("cash-error", "error", e.message);
+      });
+    }
+
+    // confirmCloseSession (Contract 21, FR-63, FR-74): toReview when the difference is larger than 5.00 (4b)
+    function confirmClose() {
+      document.getElementById("confirm").disabled = true;
+      api("POST", "/api/sessions/current/confirm-close").then(function (r) {
+        if (r.toReview) {
+          showMsg("review", "warn", "The difference is " + money(difference) + ". The store manager will review this session.");
+        }
+        document.getElementById("closed").classList.remove("hidden");
+        showLogin();
+        ["cashier", "opening_cash", "local_list", "session_count"].forEach(function (key) { setSetting(key, ""); });
+        clearTx();
+      }, function (e) {
+        document.getElementById("confirm").disabled = false;
+        showMsg("close-error", "error", e.message);
+      });
+    }
+
+    document.getElementById("closing").addEventListener("keydown", function (e) {
+      if (e.key === "Enter") enterCash();
+    });
+
+    clearCount();
+    start();
   </script>
 </body>
 </html>

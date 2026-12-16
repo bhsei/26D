@@ -258,7 +258,6 @@
       if (r.refund === "CASH_PAID") tx.refundTo = "Cash";
       if (approvedBy) tx.approvedBy = approvedBy;
       if (r.refund === "CASH_PAID") recordCash(-tx.refund); else recordCash(0);
-      if (r.refund === "PENDING") addPendingRefund({ id: r.receiptNumber, type: "Rental return", amount: tx.refund });
       saveTx(tx);
       window.location.href = "receipt.html";
     }

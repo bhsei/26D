@@ -1,6 +1,6 @@
 // NewEra POS - screen helpers
-// The screens of UC1, UC2, UC3 and UC5 (S-04 to S-09) call the system API of the POS (system_interfaces.md §3.2 to §3.5).
-// The other screens still use the fake data below until their routes exist (W14).
+// The screens S-01 to S-05 and S-07 to S-09 call the system API of the POS (system_interfaces.md §3.1 to §3.5, §3.8).
+// S-06 and the manager screens (M-01 to M-06) still use the fake data below.
 
 var REGISTER = "R03";         // register ID, first part of every transaction ID (AD-05)
 var TAX_RATE = 0.21;          // rate returned by the Tax Calculator (fake)
@@ -159,13 +159,6 @@ function recordCash(amount) {
   setSetting("session_count", String(parseInt(getSetting("session_count", "0"), 10) + 1));
 }
 
-// card refunds still pending (UC2 and UC5 ext. 9b2b, FR-77)
-function addPendingRefund(p) {
-  var list = getList("pending_refunds") || [];
-  list.push(p);
-  setList("pending_refunds", list);
-}
-
 // subtotal, tax, deposit and total of a transaction
 function computeTotals(tx) {
   if (tx.totals) {
@@ -191,10 +184,29 @@ function computeTotals(tx) {
   };
 }
 
+// an amount typed by the cashier: digits with at most two decimals, "150,00" or "150.00" (FR-47, FR-61)
+function validAmount(s) {
+  return /^\d+([.,]\d{1,2})?$/.test(s);
+}
+
+// date and time of the API (UTC) in the time of the register
+function dateTime(iso) {
+  return iso ? new Date(iso).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" }) : "";
+}
+
+function showMsg(id, kind, text) {
+  var el = document.getElementById(id);
+  el.className = "msg msg-" + kind;
+  el.textContent = text;
+}
+
 // shows the cashier name, register and clock in the top bar
 function fillTopbar() {
+  var register = document.getElementById("register");
+  if (register && getSetting("register", "")) register.textContent = "Register " + getSetting("register", "");
+
   var el = document.getElementById("cashier");
-  if (el) el.textContent = "Cashier: " + getSetting("cashier", "Li Wei");
+  if (el) el.textContent = "Cashier: " + (getSetting("cashier", "") || "-");
 
   var clock = document.getElementById("clock");
   if (clock) {
