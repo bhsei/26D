@@ -253,6 +253,7 @@ package "domain.transactions" {
   class Receipt {
     - number : String
     - printedAt : DateTime
+    - originalReceiptNumber : String «new»
   }
   class AccountingRecord {
     - transactionID : String
