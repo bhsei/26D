@@ -74,7 +74,7 @@ The column *Operation* gives the name of the system operation in the SSD; *Contr
 | `enterOpeningCash(amount)` | `PUT /api/sessions/current/opening-cash` `{"amount"}` | Session open, main screen. `400` amount not valid (8a) | 18 | FR-47 |
 | `closeSession()` | `POST /api/sessions/current/close` | The cash drawer opens for the closing count. `409` a sale, return, rental or rental return is still open (2a) | 19 | FR-60, IR-14 |
 | `enterClosingCash(amount)` | `PUT /api/sessions/current/closing-cash` `{"amount"}` | Expected cash and difference. `400` amount not valid (3a) | 20 | FR-61, FR-62 |
-| `confirmCloseSession()` | `POST /api/sessions/current/confirm-close` | Session closed, login screen; `"toReview": true` and a warning when the difference is larger than 5.00 (4b) | 21 | FR-62, FR-74, BR-17 |
+| `confirmCloseSession()` | `POST /api/sessions/current/confirm-close` | Session closed, login screen; `"toReview": true` when the difference is larger than 5.00 (4b); S-03 shows the warning from this field | 21 | FR-62, FR-74, BR-17 |
 
 ### 3.2 Sale – UC1 Process Sale
 
