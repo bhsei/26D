@@ -23,6 +23,7 @@ Team D · Software Engineering · BUAA · Increment 3 (Implementation and test)
 | 0.1.16 | 2026-12-22 | Borja | UC5: the cases of the W14 code TC-UC5-16 to TC-UC5-26 and TC-API-10 to TC-API-13, and the W15 cases TC-UC5-27 to TC-UC5-32 (section 5.4); UC4: refund and Accounting record of a closed rental conflict, TC-UC4-201 to TC-UC4-211 (section 5.1.3) |
 | 0.1.17 | 2026-12-22 | Josué | UC4 W15: `GET /api/refunds` also lists `NEEDS_APPROVAL`: TC-UC4-164, TC-UC4-212 and TC-API-47 extended (FR-77); money in the steps of TC-UC4-100 and TC-UC4-106 written as the API takes it (`"100.00"`, not cents) |
 | 0.1.18 | 2026-12-22 | Josué | UC4 W15: my case of the refused refunds is TC-UC4-212 (TC-UC4-201 to TC-UC4-211 are Borja's); status of TC-UC4-100 to 109 from the manual run (test report 4.3); TC-UC4-164, TC-UC4-212 and TC-API-47 Pass after `mvn test` |
+| 0.1.19 | 2026-12-22 | Avni | AC-01 to AC-05 Pass after the acceptance run with `SaleAcceptanceTest` (section 5.6) |
 
 > **Status: v0.1 (W13).** This is the first version of the plan. The list of test cases per requirement (section 6.2) is completed in v0.2 (W14); the results go into the test report (W15).
 
@@ -682,7 +683,7 @@ The real `RentalHandler`, the real SQLite repositories, the real cash payment me
 
 ### 5.6 Acceptance test cases of SRS §4.1 (AC-01 to AC-05)
 
-Owner: Avni. The acceptance criteria AC-01 to AC-05 of SRS §4.1 (UC1) are written below as test cases in the template of section 5. The SRS examples use items 1001 and 1002 and a tax of 10 %; the cases use the test data and the stubs of the project instead, so the expected amounts are different but the criteria are the same. They are run on the whole POS (screens or system API, real handlers, SQLite, stubs). The behaviour of a stub is set as written in the case (card reader `CardReaderDriver.presentCard`, `PaymentServiceStub.setDelay`). The column *Covered today by* lists the automated cases that already check part of the criterion; the acceptance run is planned for W15 and its result goes into the test report.
+Owner: Avni. The acceptance criteria AC-01 to AC-05 of SRS §4.1 (UC1) are written below as test cases in the template of section 5. The SRS examples use items 1001 and 1002 and a tax of 10 %; the cases use the test data and the stubs of the project instead, so the expected amounts are different but the criteria are the same. They are run on the whole POS (screens or system API, real handlers, SQLite, stubs). The behaviour of a stub is set as written in the case (card reader `CardReaderDriver.presentCard`, `PaymentServiceStub.setDelay`). The column *Covered today by* lists the automated cases that also check part of the criterion. The acceptance run was made on 22 Dec with `SaleAcceptanceTest` (one test for each case, two for AC-05) and all five cases are Pass; the results are in the test report, section 4.1.
 
 | ID | Case | UC1 flow | Covered today by |
 |---|---|---|---|
@@ -704,7 +705,7 @@ Owner: Avni. The acceptance criteria AC-01 to AC-05 of SRS §4.1 (UC1) are writt
 | Steps | 1. New sale. 2. Enter `P-1001`, quantity 1. 3. Enter `P-1002`, quantity 2. 4. End the sale. 5. Pay by credit card 172.10 |
 | Expected result | After step 2 the line shows Tent 2 persons 89.99 and subtotal 89.99; after step 3 Camping stove 2 x 34.50 = 69.00 and subtotal 158.99. After step 4: tax 13.11 (7.42 + 5.69), total 172.10. After step 5: APPROVED with authorization code and last 4 digits 4242; the sale is saved with its lines, tax, total, tender, authorization code and cashier; stock of `P-1001` is 3 and of `P-1002` is 8; the receipt is printed with only the last 4 digits; an Accounting record is queued |
 | Data | Amounts 89.99, 69.00, 158.99, 13.11, 172.10; card token `tok-demo-4242` |
-| Status | Not run (W15) |
+| Status | Pass (22 Dec, `SaleAcceptanceTest`, test report 4.1) |
 
 #### AC-02 – Invalid item identifier
 
@@ -718,7 +719,7 @@ Owner: Avni. The acceptance criteria AC-01 to AC-05 of SRS §4.1 (UC1) are writt
 | Steps | 1. Enter item `P-9999`, quantity 1. 2. Enter `P-1002`, quantity 1 |
 | Expected result | Step 1: error *Unknown item P-9999* (404 `UNKNOWN_ITEM`), no line is added, the subtotal stays 89.99. Step 2: the line is added and the subtotal is 124.49; the sale can be ended and paid |
 | Data | `P-9999` (not in the catalog) |
-| Status | Not run (W15) |
+| Status | Pass (22 Dec, `SaleAcceptanceTest`, test report 4.1) |
 
 #### AC-03 – Cash payment with change
 
@@ -732,7 +733,7 @@ Owner: Avni. The acceptance criteria AC-01 to AC-05 of SRS §4.1 (UC1) are writt
 | Steps | 1. Pay cash 100.00. 2. Pay cash 200.00 |
 | Expected result | Step 1: refused (422 `WRONG_AMOUNT`), the sale is not completed and nothing is saved. Step 2: APPROVED, change due 27.90, the cash drawer opens; the cash payment is saved with the amount tendered and the change, the sale is completed and the receipt is printed |
 | Data | 100.00, 200.00, change 27.90 |
-| Status | Not run (W15) |
+| Status | Pass (22 Dec, `SaleAcceptanceTest`, test report 4.1) |
 
 #### AC-04 – Credit card declined
 
@@ -746,7 +747,7 @@ Owner: Avni. The acceptance criteria AC-01 to AC-05 of SRS §4.1 (UC1) are writt
 | Steps | 1. Pay by credit card 172.10. 2. Pay cash 200.00 |
 | Expected result | Step 1: DECLINED with the reason *insufficient funds*; the sale stays open: no sale saved, stock unchanged (`P-1001` 4, `P-1002` 10), no receipt, no Accounting record. Step 2: as AC-03 step 2 |
 | Data | Card token `DECLINE-0001` |
-| Status | Not run (W15) |
+| Status | Pass (22 Dec, `SaleAcceptanceTest`, test report 4.1) |
 
 #### AC-05 – Payment Service not available
 
@@ -760,7 +761,7 @@ Owner: Avni. The acceptance criteria AC-01 to AC-05 of SRS §4.1 (UC1) are writt
 | Steps | 1. Pay by credit card 172.10. 2. Set the delay back to 0 and retry the card payment. 3. (Other run) After step 1, pay cash 200.00 instead |
 | Expected result | Step 1: after 10 s the answer is NOT_AVAILABLE and the cashier sees *Card payment not available*; the failed call is in the event log without card data or other personal data; no card payment is completed. Step 2: the retry uses the same transaction ID and is APPROVED once (no double charge). Step 3: the card authorization is voided first, then the cash payment completes the sale as in AC-03 |
 | Data | Delay 11 s |
-| Status | Not run (W15) |
+| Status | Pass (22 Dec, `SaleAcceptanceTest`, test report 4.1) |
 
 ## 6. Traceability
 
