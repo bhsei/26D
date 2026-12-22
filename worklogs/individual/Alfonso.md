@@ -86,3 +86,9 @@
 - **Hours:** 10
 - **Problems:** The rentals of a customer made at another register were never listed in 5b: the fake store database of my tests always answered an empty list, so only Haifa's review found it. Some details of the JSON of the routes (login, catalog import, pending refunds) were only decided while the controllers were being written, so several questions arrived on the last two days.
 - **Next:** W15: the acceptance run AC-01 to AC-05 with Avni, the last screens on the API with Haifa (login, menu, close session, manager), the receipt number of the original sale on the return receipt (FR-29) with Yasmine, and the test report.
+
+## W15
+- **What I did:** Planned W15 (`plans/task_plan_W15.md`). Set up the test report (`docs/testing/test_report.md`) with an owner for each section, and wrote the summary, the test environment and the UC1 results (32 cases, all Pass). Reviewed Yasmine's FR-29 change (receipt number of the original sale on the return receipt, TC-UC2-53) and Josué's fix of #78 (`GET /api/refunds` with `NEEDS_APPROVAL`), and ran the whole suite on `main` after each one. Fixed D-8, found by Yasmine: the system API read an amount sent as a bare number as euros; `ApiJson` now answers 400, checked in TC-API-02. Answered the questions of the team on FR-29, the refused refunds, the acceptance cases TC-UC4-100 to TC-UC4-109, the amounts of the API and the answer of confirm-close. Prepared the W15 report slides and script, with the software maintenance of W14.
+- **Hours:** 8
+- **Problems:** The system API cases of UC1 (TC-API-01 to TC-API-04) are in the tests but not in the tables of the test plan. Several acceptance cases of UC4 cannot be run by hand, because the stubs can be set to "no answer" or to a delay only in test code.
+- **Next:** W16: the release notes and the investment pitch, and the final presentation on Wed 30 Dec.
