@@ -32,6 +32,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -434,6 +435,8 @@ class SqliteTransactionRepositoryTest {
         Receipt afterReturn = repo.lastReceipt().orElseThrow();
         assertEquals("R01-000004", afterReturn.getNumber());
         assertEquals("RETURN", afterReturn.getType());
+        assertEquals("R01-000003", afterReturn.getOriginalReceiptNumber());   // FR-29, also on a reprint
+        assertNull(last.getOriginalReceiptNumber());
         assertEquals(TenderType.CASH, afterReturn.getTender());
         assertEquals(1, afterReturn.getLines().size());
         assertEquals("Tent 2 persons", afterReturn.getLines().get(0).description());
