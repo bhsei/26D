@@ -6,6 +6,7 @@ Team D · Software Engineering · BUAA · Increment 3 (Implementation and test)
 |---|---|---|---|
 | 0.1 | 2026-12-22 | Alfonso | Structure of the report and owners of each section |
 | 0.2 | 2026-12-22 | Yasmine | UC2 results (section 3.2) and the acceptance case TC-UC2-51 (section 4.2) |
+| 0.3 | 2026-12-22 | Borja | UC5 (§3.5), whole suite with PostgreSQL (§5), defects of UC5 and of the storage (§6) and their limitations (§7) |
 
 This report gives the results of the tests of `test_plan.md`: what was run, on which environment, the results and the defects found. The test cases themselves stay in the test plan; here every case is named only by its ID.
 
@@ -68,6 +69,18 @@ Defects: see section 6. One defect of the screens was found while trying S-07 in
 
 ### 3.5 UC5 Return Rental (Borja)
 
+| Level | Cases | Pass | Fail | Not run |
+|---|---|---|---|---|
+| Unit (TC-UC5-01 to TC-UC5-26) | 26 | 26 | 0 | 0 |
+| Integration with SQLite and the stubs (TC-UC5-27, TC-UC5-29 to TC-UC5-31, TC-API-10 to TC-API-13) | 8 | 8 | 0 | 0 |
+| Integration with PostgreSQL (TC-UC5-28, TC-UC5-32) | 2 | 2 | 0 | 0 |
+| **Total** | **36** | **36** | **0** | **0** |
+
+- **Covered:** the main success scenario, the extensions 5a, 5b, 6a, 7a, 7a1, 7b, 8a, 9b2a, 9b2b and 9c, and the reprint of 11a.
+- **Defects found:** D-1, D-2 and D-4 of section 6, fixed in W15.
+- **No acceptance case:** the test plan has none for UC5. TC-API-10 and TC-API-12 run whole scenarios through the system API with the real handlers, SQLite and the stubs, but they were not run on the screen S-09 for this report.
+- **FR-59 is met in part:** the receipt of the rental return prints the item, the deposit, the days late, the late fee, its tax and the refund. It does not print the rental, due and return dates, the condition or the amount kept (section 7). It is a *Should* requirement.
+
 ## 4. Acceptance run
 
 Run on the whole POS (screens or system API, real handlers, SQLite, stubs) on 22 Dec, 18:00.
@@ -99,7 +112,14 @@ Checked in both parts:
 
 ## 5. Whole suite with PostgreSQL (Borja, Josué)
 
-Result of `mvn test` with the test database (tests run, failures, errors, skipped) and the PostgreSQL cases (for example TC-UC4-195 to 200).
+| Run | Tests | Failures | Errors | Skipped |
+|---|---|---|---|---|
+| Whole suite with PostgreSQL 16 (Borja, 22 Dec, `main` at ec8c718 with the W15 changes of the storage) | 589 | 0 | 0 | 0 |
+| of these, the tests that need PostgreSQL | 62 | 0 | 0 | 0 |
+
+The tests that need PostgreSQL are `JdbcStoreDatabaseSyncTest` (50), `ManagerHandlerWithStoreTest` (6), `RegisterToStoreFlowTest` (4) and `RentalConflictFlowTest` (2). The register connects as `pos_register`, so they also show that the permissions of `store_permissions.sql` are enough. Without a PostgreSQL server they are skipped.
+
+**How this run was made.** It was a manual build (Java 17, JUnit 5.10), not `mvn test`, and the system API tests used a small replacement of the Javalin server. The run with Maven and the real Javalin is the one of GitHub Actions, which runs `mvn -B test` with a PostgreSQL service on every push.
 
 ## 6. Defects
 
@@ -107,6 +127,12 @@ Every defect found is an Issue on GitHub.
 
 | Issue | Found by (case) | Description | Severity | Status |
 |---|---|---|---|---|
+| D-1 | TC-UC5-28 | A rental returned at another register stayed open in the local database of its own register. It could be returned a second time there, and the store database then refused that record and all the records after it | High | Fixed in W15 |
+| D-2 | TC-UC5-27, TC-UC2-53 | "Print again" of S-06 answered 404 after a return or a rental return, because only sales and rentals were read back by their number (FR-29, FR-59) | High | Fixed in W15 |
+| D-3 | TC-UC4-203, TC-UC4-204 | The second conflict of one rental, and a conflict of a rental that was already returned, could not be resolved: the answer was "store database not available" | Medium | Fixed in W15 |
+| D-4 | TC-UC5-27 | "Reprint last receipt" of S-02 found no receipt when the last transaction was a rental return | Medium | Fixed in W15 |
+
+D-1 to D-4 were found and fixed by Borja on the same day, before an Issue was opened.
 
 ## 7. Known limitations
 
@@ -114,3 +140,6 @@ What the tests showed and is not changed in this increment, with the reason.
 
 | Limitation | Reason | Possible solution |
 |---|---|---|
+| A card refund that never reached the Payment Service stays `PENDING` for ever: `checkRefundStatus` (UC2, UC5) only asks for the status, and the Payment Service answers `PROCESSING` for a refund that it does not know | The rule is never to pay cash while the result is unknown (FR-55) | Send the refund again with the same transaction ID, which never refunds twice (IR-02) |
+| The expected cash of the session does not count a cash refund that is approved after the return was saved, nor the cash refund of a closed rental conflict, so closing the session shows a difference | The session counts the transactions made in it, and the approval only adds a row to `refund_status` | Add the approved cash refunds of the session to the expected cash |
+| The receipt of a rental return does not have every field of FR-59 | The receipt has only description, quantity, price and amount in each line | Add the dates, the condition and the amount kept to the lines of the receipt |
