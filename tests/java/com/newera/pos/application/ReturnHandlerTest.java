@@ -353,6 +353,7 @@ class ReturnHandlerTest {
         assertEquals(27, s.localSale.findLine("1001").getProduct().getStockLevel());
         assertEquals(40, s.localSale.findLine("1002").getProduct().getStockLevel());
         assertEquals(1, s.printed.size());
+        assertEquals("R01-000042", s.printed.get(0).getOriginalReceiptNumber());   // FR-29
     }
 
     // TC-UC2-37: a printer that fails does not undo the return, IR-13
