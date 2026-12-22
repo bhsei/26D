@@ -3,12 +3,14 @@
 | | |
 | --- | --- |
 | **Maintainer** | Alfonso Pinto |
-| **Version** | 1.4 (code of W15) |
+| **Version** | 1.5 (code of W15) |
 | **Last updated** | W15 |
 | **Part of** | Increment 2 – Design (milestone W11); step 2 of the architecture process |
 | **Inputs** | [System sequence diagrams](system_sequence_diagrams.md), [operation contracts](operation_contracts.md), [SRS](../requirements/SRS.md) §3.1 and §3.2, [architecture](architecture.md) AD-01 to AD-10; [UI design](ui_design.md) §1; [detailed design](detailed_design.md) |
 
 > **Status: baseline v1.0 (W11).** Checked against the design sequence diagrams of UC1 to UC5 and the design class diagram ([detailed design](detailed_design.md)), [UI design](ui_design.md) v1.0 and [architecture](architecture.md) v1.0: every call of a diagram to an interface of §4 is in this document. Changes after the baseline go through a review Issue. The operations of all five use cases have the names of the [system sequence diagrams](system_sequence_diagrams.md) v1.0, and each one refers to its [operation contract](operation_contracts.md) (contracts 1 to 29).
+>
+> **v1.5 (W15):** `listPendingRefunds` also lists the refunds that the Payment Service refused: `status=NEEDS_APPROVAL` (default `PENDING`); each item has `status`, so S-02 no longer keeps them in the browser (§3.8, §3.9).
 >
 > **v1.4 (W15):** `resolveRentalConflict` of `StoreDatabaseSync` answers a `ConflictResolution`: for a rental paid by card it has the `RefundRequest` that `ManagerHandler` sends to the Payment Service; `TransactionRepository.findReceipt(receiptNumber)` for `reprintReceipt`, also for returns and rental returns (FR-29).
 >
@@ -178,7 +180,7 @@ The handler turns the answer of the Payment Service (§4.1) into the refund stat
 | Operation | Request | Answer | Requirements |
 | --- | --- | --- | --- |
 | `getSystemStatus()` | `GET /api/status` (sent by S-02 when it opens, and every 30 s while it is open) | For each external system (Payment Service, Tax Calculator, Accounting System, HR System): `AVAILABLE`, `NOT_AVAILABLE` or `UNKNOWN` (no call since the start-up), with the time of its last call; `defaultTaxRateInUse`; the store database reachable or not, and the time of the last synchronisation; `accountingWarning` (true when the oldest waiting record is older than the configured limit; the numbers are only for the store manager, §3.6) | NFR-15, FR-76, AD-05, AD-06 |
-| `listPendingRefunds()` | `GET /api/refunds?status=PENDING&limit=20&offset=0` | Returns and rental returns of this register with a card refund still *pending* (§3.7, current row of `refund_status`): `kind` (`RETURN` or `RENTAL_RETURN`), `id` (the ID of the return or rental return, which is its transaction ID), date, amount. S-02 opens S-07 (`RETURN`) or S-09 (`RENTAL_RETURN`) in *pending refund* mode with that ID | FR-77, FR-26, FR-55 |
+| `listPendingRefunds()` | `GET /api/refunds?status=PENDING&limit=20&offset=0` (`status` is `PENDING`, the default, or `NEEDS_APPROVAL`; another value is `400`) | Returns and rental returns of this register with a card refund still *pending* or *refused by the Payment Service* (§3.7, current row of `refund_status` is `PENDING` or `NEEDS_APPROVAL`): `kind` (`RETURN` or `RENTAL_RETURN`), `id` (the ID of the return or rental return, which is its transaction ID), `refundID`, `status`, date, amount. A refund leaves the `NEEDS_APPROVAL` list when a store manager pays it in cash (`cash-approval`). S-02 opens S-07 (`RETURN`) or S-09 (`RENTAL_RETURN`) in *pending refund* mode with that ID | FR-77, FR-26, FR-55 |
 
 `getSystemStatus()` does not call the external systems: it reports the result of their last call, so it is answered at once and never makes the menu wait (NFR-02, NFR-18). The time of the last call shows how old the status is; a status older than 5 minutes is shown as `UNKNOWN`.
 
@@ -191,7 +193,7 @@ The screens are those of the [UI design](ui_design.md) §1. Each screen sends on
 | Screen | Requests |
 | --- | --- |
 | S-01 Login | `POST /api/sessions` · `PUT /api/sessions/current/opening-cash`. It shows the result of `POST /api/startup`, which the POS program sends when it starts (§3.1); no screen sends it |
-| S-02 Menu | `GET /api/status` · `GET /api/refunds?status=PENDING` · `POST /api/receipts/last/print` (*Reprint last receipt*) · opens S-03, S-04, S-07, S-08, S-09, S-07 and S-09 in *pending refund* mode, and, through D-01, M-01 to M-06 |
+| S-02 Menu | `GET /api/status` · `GET /api/refunds?status=PENDING` and `?status=NEEDS_APPROVAL` · `POST /api/receipts/last/print` (*Reprint last receipt*) · opens S-03, S-04, S-07, S-08, S-09, S-07 and S-09 in *pending refund* mode, and, through D-01, M-01 to M-06 |
 | S-03 Close session | `POST /api/sessions/current/close` · `PUT /api/sessions/current/closing-cash` · `POST /api/sessions/current/confirm-close` |
 | S-04 Sale | `POST /api/sales` · `POST`, `DELETE /api/sales/{saleID}/lines…` · `PUT …/lines/{lineNumber}/price` (with D-01) · `POST /api/sales/{saleID}/end` · `DELETE /api/sales/{saleID}` |
 | S-05 Payment | `GET /api/tenders` when it opens · `POST /api/sales/{saleID}/payment`, `POST /api/rentals/{rentalID}/payment` or `POST /api/rental-returns/{id}/payment` · *Cancel*: `DELETE /api/sales/{saleID}`, `DELETE /api/rentals/{rentalID}` or `DELETE /api/rental-returns/{id}`, for the transaction that opened it |
