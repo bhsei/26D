@@ -400,9 +400,12 @@ public class SqliteTransactionRepository implements TransactionRepository {
                         + " JOIN product p ON p.item_id = s.item_id WHERE l.transaction_id = ? ORDER BY l.line_no",
                 (ResultSet r) -> new Receipt.Line(r.getString("name"), r.getInt("quantity"), SqliteDatabase.money(r, "unit_price_cents"),
                         SqliteDatabase.money(r, "refund_cents").minus(SqliteDatabase.money(r, "refund_tax_cents"))), id);
+        String originalNumber = SqliteDatabase.query(c,
+                "SELECT original_transaction_id FROM return_line WHERE transaction_id = ? ORDER BY line_no LIMIT 1",
+                r -> r.getString(1), id).stream().findFirst().orElse(null);
         TenderType tender = SqliteDatabase.query(c, "SELECT tender FROM refund WHERE transaction_id = ?",
                 r -> TenderType.valueOf(r.getString(1)), id).stream().findFirst().orElse(null);
         return new Receipt(id, "RETURN", (Instant) head[0], lines, (Money) head[1], (Money) head[2], (Money) head[3], (Boolean) head[4],
-                tender, null, null, null, null);
+                tender, null, null, null, null, originalNumber);
     }
 }
