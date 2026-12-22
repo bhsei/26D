@@ -17,6 +17,7 @@ Team D · Software Engineering · BUAA · Increment 3 (Implementation and test)
 | 0.1.10 | 2026-12-13 | Yasmine | UC2 W14: card refund cases TC-UC2-47 to TC-UC2-50 written and passing (the transaction ID is a parameter of `PaymentMethod.refund`); the acceptance case is TC-UC2-51 (planned) |
 | 0.1.11 | 2026-12-14 | Josué | UC4 W14: cases of the background jobs, system status, pending refunds, reprints and the store manager functions (section 5.1.3) and the system API cases TC-API-40 to TC-API-48 and TC-API-60 to TC-API-70; traceability (section 6.4.1)
 | 0.1.12 | 2026-12-15 | Yasmine | UC2 W14: `GET /api/returns/{id}/refund` (pending refund mode of S-07) with TC-UC2-52; TC-API-30 and TC-API-32 extended |
+| 0.1.13 | 2026-12-22 | Josué | UC4 W15: TC-UC4-163 (hold of an item rented at the same register is kept) and the integration cases TC-UC4-195 to TC-UC4-200 of the store manager operations with the real store database (`ManagerHandlerWithStoreTest`)
 
 > **Status: v0.1 (W13).** This is the first version of the plan. The list of test cases per requirement (section 6.2) is completed in v0.2 (W14); the results go into the test report (W15).
 
@@ -373,6 +374,7 @@ The unit cases are in the test classes of the table (`StoreSyncJobTest`, `Accoun
 | TC-UC4-160 | An unknown receipt number is not printed (404) | FR-17 | `SessionHandlerTest` | Pass |
 | TC-UC4-161 | The last receipt is printed again; without any receipt there is nothing to print | FR-17 | `SessionHandlerTest` | Pass |
 | TC-UC4-162 | The limit of the accounting warning is the setting `accounting_warning_hours` | FR-76 | `SessionHandlerTest` | Pass |
+| TC-UC4-163 | The hold of an item that is rented at this register is not removed (the open rentals of the store database are those of the other registers) | AD-05 | `ManagerOperationsTest` | Pass |
 | TC-UC4-170 | The flagged products are the ones below the threshold and the products to check, with the same page | FR-68, FR-19 | `ManagerOperationsTest` | Pass |
 | TC-UC4-171 | With the store database down only the local list is returned, and it says so | FR-68 | `ManagerOperationsTest` | Pass |
 | TC-UC4-172 | Every operation refuses a cashier, a wrong PIN or an unknown ID and nothing is read or written | BR-04, NFR-07 | `ManagerOperationsTest` | Pass |
@@ -393,6 +395,12 @@ The unit cases are in the test classes of the table (`StoreSyncJobTest`, `Accoun
 | TC-UC4-190 | The status board keeps the last call and the last success of each system | NFR-15 | `MemorySystemStatusBoardTest` | Pass |
 | TC-UC4-191 | A system that never answered has no last success | NFR-15 | `MemorySystemStatusBoardTest` | Pass |
 | TC-UC4-192 | The adapters report every call to the board: AVAILABLE when answered, NOT_AVAILABLE when not, and back after the next answer |  NFR-15, AD-07 | `AdapterStatusBoardTest` | Pass |
+| TC-UC4-195 | The holds are listed oldest first; an old hold is removed, the hold of a rented item is not (409), a second removal finds no hold | AD-05, QA-16 | `ManagerHandlerWithStoreTest` (PostgreSQL) | Not run |
+| TC-UC4-196 | The default tax rate is written to the store database and reaches the register with the next copy of the master data | FR-69, IR-05 | `ManagerHandlerWithStoreTest` (PostgreSQL) | Not run |
+| TC-UC4-197 | A wrong PIN, a cashier or a rate that is not a fraction change nothing in the store database | BR-04, NFR-07, FR-69 | `ManagerHandlerWithStoreTest` (PostgreSQL) | Not run |
+| TC-UC4-198 | A session is reviewed once; a wrong session ID is not found (404), an empty reason or a wrong PIN write nothing (Contract 29, issue #73) | FR-74, AD-05 | `ManagerHandlerWithStoreTest` (PostgreSQL) | Not run |
+| TC-UC4-199 | The catalog file is imported once; stock and the RENTED status are kept; a second import is NO_NEW_FILE | IR-17 | `ManagerHandlerWithStoreTest` (PostgreSQL) | Not run |
+| TC-UC4-200 | With the store database down the operations answer not available and change nothing | AD-05 | `ManagerHandlerWithStoreTest` (PostgreSQL) | Not run |
 
 | ID | Title and expected result (system API, level: integration) | Requirements | Status |
 |---|---|---|---|
@@ -837,18 +845,18 @@ Every FR of UC4 (FR-40 to FR-49, FR-60 to FR-63, FR-74, FR-75) has at least one 
 | FR-17 | TC-UC4-159, TC-UC4-160, TC-UC4-161, TC-API-48 |
 | FR-19, FR-68 | TC-UC4-170, TC-UC4-171, TC-API-61 |
 | FR-41, FR-42 | TC-UC4-110, TC-UC4-111, TC-UC4-130, TC-UC4-132, TC-API-45 |
-| FR-69 | TC-UC4-180, TC-UC4-181, TC-API-66 |
+| FR-69 | TC-UC4-180, TC-UC4-181, TC-UC4-196, TC-UC4-197, TC-API-66 |
 | FR-70 | TC-UC4-182, TC-API-67 |
-| FR-74 | TC-UC4-174, TC-API-62 |
+| FR-74 | TC-UC4-174, TC-UC4-198, TC-API-62 |
 | FR-75 | TC-API-68 |
 | FR-76 | TC-UC4-137, TC-UC4-138, TC-UC4-138b, TC-UC4-155, TC-UC4-162, TC-UC4-176, TC-UC4-183, TC-API-46, TC-API-64, TC-API-70 |
 | FR-77 | TC-UC4-157, TC-API-47 |
 | IR-07, DR-12 | TC-UC4-132, TC-UC4-134, TC-UC4-135, TC-UC4-137, TC-UC4-138 |
 | IR-10 | TC-UC4-114, TC-UC4-115, TC-UC4-134 |
-| IR-17 | TC-UC4-184, TC-UC4-185, TC-API-69 |
+| IR-17 | TC-UC4-184, TC-UC4-185, TC-UC4-199, TC-API-69 |
 | NFR-15 | TC-UC4-150 to TC-UC4-154, TC-UC4-122, TC-UC4-190 to TC-UC4-192, TC-API-46 |
 | BR-04, NFR-07 | TC-UC4-172, TC-API-41, TC-API-60 |
-| AD-05 | TC-UC4-113, TC-UC4-174, TC-UC4-175, TC-UC4-177 to TC-UC4-179, TC-API-62, TC-API-63, TC-API-65 |
+| AD-05 | TC-UC4-113, TC-UC4-163, TC-UC4-174, TC-UC4-175, TC-UC4-177 to TC-UC4-179, TC-UC4-195, TC-UC4-198, TC-UC4-200, TC-API-62, TC-API-63, TC-API-65 |
 
 ### 6.5 Traceability of UC2 (Yasmine)
 
