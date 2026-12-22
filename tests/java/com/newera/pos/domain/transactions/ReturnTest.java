@@ -58,6 +58,18 @@ class ReturnTest {
         assertEquals(Money.ofCents(2750), r.refundTotal());
     }
 
+    // TC-UC2-53: FR-29: the receipt of a return shows the receipt number of the original sale; the receipt of a sale has none
+    @Test
+    void receiptShowsTheOriginalSale() {
+        Sale sale = sale();
+        Return r = returnOf(sale, Map.of());
+        r.addLineItem("1001", 1, ItemCondition.RESELLABLE);
+        assertEquals(sale.getReceiptNumber(), r.getReceipt().getOriginalReceiptNumber());
+        assertEquals("R01-000050", r.getReceipt().getNumber());
+        assertNull(sale.getReceipt().getOriginalReceiptNumber());
+        assertNull(new Return("R01-000051").getReceipt().getOriginalReceiptNumber());
+    }
+
     // TC-UC2-18: an item that is not in the sale is refused, ext. 6a
     @Test
     void itemNotInTheSaleIsRefused() {
