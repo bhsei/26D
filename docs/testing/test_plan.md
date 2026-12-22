@@ -15,14 +15,14 @@ Team D · Software Engineering · BUAA · Increment 3 (Implementation and test)
 | 0.1.8 | 2026-12-12 | Avni | Traceability of UC3 (section 6.6) |
 | 0.1.9 | 2026-12-13 | Yasmine | UC2 W14: cases TC-UC2-40 to TC-UC2-46 (approval of a cash refund, refund status, check) and the system API cases TC-API-30 to TC-API-32 written and passing; traceability of UC2 updated |
 | 0.1.10 | 2026-12-13 | Yasmine | UC2 W14: card refund cases TC-UC2-47 to TC-UC2-50 written and passing (the transaction ID is a parameter of `PaymentMethod.refund`); the acceptance case is TC-UC2-51 (planned) |
-| 0.1.11 | 2026-12-14 | Josué | UC4 W14: cases of the background jobs, system status, pending refunds, reprints and the store manager functions (section 5.1.3) and the system API cases TC-API-40 to TC-API-48 and TC-API-60 to TC-API-70; traceability (section 6.4.1)
+| 0.1.11 | 2026-12-14 | Josué | UC4 W14: cases of the background jobs, system status, pending refunds, reprints and the store manager functions (section 5.1.3) and the system API cases TC-API-40 to TC-API-48 and TC-API-60 to TC-API-70; traceability (section 6.4.1) |
 | 0.1.12 | 2026-12-15 | Yasmine | UC2 W14: `GET /api/returns/{id}/refund` (pending refund mode of S-07) with TC-UC2-52; TC-API-30 and TC-API-32 extended |
-| 0.1.13 | 2026-12-22 | Josué | UC4 W15: TC-UC4-163 (hold of an item rented at the same register is kept) and the integration cases TC-UC4-195 to TC-UC4-200 of the store manager operations with the real store database (`ManagerHandlerWithStoreTest`)
+| 0.1.13 | 2026-12-22 | Josué | UC4 W15: TC-UC4-163 (hold of an item rented at the same register is kept) and the integration cases TC-UC4-195 to TC-UC4-200 of the store manager operations with the real store database (`ManagerHandlerWithStoreTest`) |
 | 0.1.14 | 2026-12-22 | Yasmine | UC2 W15: TC-UC2-53 (FR-29, receipt number of the original sale on the return receipt) |
 | 0.1.15 | 2026-12-22 | Yasmine | UC2 W15: acceptance case TC-UC2-51 (return of a sale paid in cash and of a sale paid by card through the API with the simulators) written and passing |
 | 0.1.16 | 2026-12-22 | Borja | UC5: the cases of the W14 code TC-UC5-16 to TC-UC5-26 and TC-API-10 to TC-API-13, and the W15 cases TC-UC5-27 to TC-UC5-32 (section 5.4); UC4: refund and Accounting record of a closed rental conflict, TC-UC4-201 to TC-UC4-211 (section 5.1.3) |
-| 0.1.17 | 2026-12-22 | Josué | UC4 W15: `GET /api/refunds` also lists `NEEDS_APPROVAL`: TC-UC4-164, TC-UC4-210 and TC-API-47 extended (FR-77); money in the steps of TC-UC4-100 and TC-UC4-106 written as the API takes it (`"100.00"`, not cents)
-| 0.1.18 | 2026-12-22 | Josué | UC4 W15: my case of the refused refunds is TC-UC4-210 (TC-UC4-201 was already used by Borja); status of TC-UC4-100 to 109 from the manual run (test report 4.3); TC-UC4-164, TC-UC4-210 and TC-API-47 Pass after `mvn test` |
+| 0.1.17 | 2026-12-22 | Josué | UC4 W15: `GET /api/refunds` also lists `NEEDS_APPROVAL`: TC-UC4-164, TC-UC4-212 and TC-API-47 extended (FR-77); money in the steps of TC-UC4-100 and TC-UC4-106 written as the API takes it (`"100.00"`, not cents) |
+| 0.1.18 | 2026-12-22 | Josué | UC4 W15: my case of the refused refunds is TC-UC4-212 (TC-UC4-201 to TC-UC4-211 are Borja's); status of TC-UC4-100 to 109 from the manual run (test report 4.3); TC-UC4-164, TC-UC4-212 and TC-API-47 Pass after `mvn test` |
 
 > **Status: v0.1 (W13).** This is the first version of the plan. The list of test cases per requirement (section 6.2) is completed in v0.2 (W14); the results go into the test report (W15).
 
@@ -95,7 +95,7 @@ Every test case is described in this form (in the Javadoc of the test method, or
 | **Steps** | The calls or the actions, in order |
 | **Expected result** | What the system returns and what is stored, printed or sent afterwards |
 | **Data** | Values used (amounts in cents, IDs) |
-| **Status** | Not run / Pass / Fail, with the date and the commit of the last run |
+| **Status** | Not run / Pass / Partly / Fail, with the date and the commit of the last run |
 
 Example (UC2, Contract 9):
 
@@ -291,7 +291,7 @@ Owner: Josué. The unit cases below are written in the tests of the W13 code (on
 | Level | Acceptance |
 | Preconditions | Session open with opening cash 100.00 and one cash sale of 20.00; store database available; manager `E-200` with a known PIN |
 | Steps | `POST /api/sessions/current/close`; `PUT .../closing-cash` with `"110.00"` (10.00 too little); `POST .../confirm-close`; on the register of the manager: `POST /api/manager/sessions-to-review`; `POST /api/sessions/{id}/review` with a reason; the same review a second time |
-| Expected result | Expected cash 120.00 and difference -10.00; confirm-close answers `"toReview": true` and a warning; the session is in the list of the manager; the first review gives `200` and stores reviewer, time and reason in the store database; the second gives `409`; with a cashier PIN the review gives `403` |
+| Expected result | Expected cash 120.00 and difference -10.00; confirm-close answers `"toReview": true` (S-03 shows the warning from this field); the session is in the list of the manager; the first review gives `200` and stores reviewer, time and reason in the store database; the second gives `409`; with a cashier PIN the review gives `403` |
 | Data | Opening 100.00, cash sale 20.00, counted 110.00 (`"100.00"`, `"110.00"` in the API) |
 | Status | Pass (22 Dec, test report 4.3) |
 
@@ -401,7 +401,6 @@ The unit cases are in the test classes of the table (`StoreSyncJobTest`, `Accoun
 | TC-UC4-190 | The status board keeps the last call and the last success of each system | NFR-15 | `MemorySystemStatusBoardTest` | Pass |
 | TC-UC4-191 | A system that never answered has no last success | NFR-15 | `MemorySystemStatusBoardTest` | Pass |
 | TC-UC4-192 | The adapters report every call to the board: AVAILABLE when answered, NOT_AVAILABLE when not, and back after the next answer |  NFR-15, AD-07 | `AdapterStatusBoardTest` | Pass |
-| TC-UC4-210 | A refused card refund is listed with NEEDS_APPROVAL until it is paid in cash; it is not listed with PENDING | FR-77 | `SqliteTransactionRepositoryTest` | Pass |
 | TC-UC4-195 | The holds are listed oldest first; an old hold is removed, the hold of a rented item is not (409), a second removal finds no hold | AD-05, QA-16 | `ManagerHandlerWithStoreTest` (PostgreSQL) | Pass |
 | TC-UC4-196 | The default tax rate is written to the store database and reaches the register with the next copy of the master data | FR-69, IR-05 | `ManagerHandlerWithStoreTest` (PostgreSQL) | Pass |
 | TC-UC4-197 | A wrong PIN, a cashier or a rate that is not a fraction change nothing in the store database | BR-04, NFR-07, FR-69 | `ManagerHandlerWithStoreTest` (PostgreSQL) | Pass |
@@ -419,6 +418,7 @@ The unit cases are in the test classes of the table (`StoreSyncJobTest`, `Accoun
 | TC-UC4-209 | The Payment Service is not called for a cash rental or for a conflict that was not resolved | FR-55 | `RentalConflictRefundTest` | Pass |
 | TC-UC4-210 | Two registers rent the same kayak: the store manager resolves the conflict, the card is refunded and the result reaches the store database | AD-05, QA-16, IR-03 | `RentalConflictFlowTest` (PostgreSQL) | Pass |
 | TC-UC4-211 | The same with the Payment Service down: the refund is in the pending refunds of the register | FR-77 | `RentalConflictFlowTest` (PostgreSQL) | Pass |
+| TC-UC4-212 | A refused card refund is listed with NEEDS_APPROVAL until it is paid in cash; it is not listed with PENDING | FR-77 | `SqliteTransactionRepositoryTest` | Pass |
 
 | ID | Title and expected result (system API, level: integration) | Requirements | Status |
 |---|---|---|---|
@@ -828,7 +828,6 @@ Every FR of UC4 (FR-40 to FR-49, FR-60 to FR-63, FR-74, FR-75) has at least one 
 | FR-62 | TC-UC4-40, TC-UC4-62, TC-UC4-63, TC-UC4-106 |
 | FR-63 | TC-UC4-04, TC-UC4-68, TC-UC4-101 |
 | FR-74 | TC-UC4-45, TC-UC4-66, TC-UC4-106 |
-| FR-75 | TC-UC4-50, TC-UC4-69, TC-UC4-106 |
 | FR-75 | TC-UC4-50, TC-UC4-69, TC-UC4-106, TC-UC4-58 |
 | IR-07 | TC-UC4-102, TC-UC4-103 |
 | IR-08 | TC-UC4-20, TC-UC4-21, TC-UC4-22 |
@@ -890,7 +889,7 @@ Every FR of UC4 (FR-40 to FR-49, FR-60 to FR-63, FR-74, FR-75) has at least one 
 | FR-74 | TC-UC4-174, TC-UC4-198, TC-API-62 |
 | FR-75 | TC-API-68 |
 | FR-76 | TC-UC4-137, TC-UC4-138, TC-UC4-138b, TC-UC4-155, TC-UC4-162, TC-UC4-176, TC-UC4-183, TC-API-46, TC-API-64, TC-API-70 |
-| FR-77 | TC-UC4-157, TC-UC4-164, TC-UC4-210, TC-API-47 |
+| FR-77 | TC-UC4-157, TC-UC4-164, TC-UC4-212, TC-API-47 |
 | IR-07, DR-12 | TC-UC4-132, TC-UC4-134, TC-UC4-135, TC-UC4-137, TC-UC4-138 |
 | IR-10 | TC-UC4-114, TC-UC4-115, TC-UC4-134 |
 | IR-17 | TC-UC4-184, TC-UC4-185, TC-UC4-199, TC-API-69 |
