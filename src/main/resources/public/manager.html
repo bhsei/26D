@@ -243,8 +243,11 @@
       send("POST", "/api/manager/sessions-to-review", { limit: PAGE, offset: 0 }).then(function (r) {
         sessions = r.items;
         box.innerHTML = sessions.length === 0 ? "<p style='color:#7b8794'>No session to review.</p>" : sessions.map(function (s, i) {
-          return card(s.employeeID + ", register " + s.registerID + ", closed " + dateTime(s.endTime) +
-                      (s.interrupted ? " (interrupted)" : "") + ": difference " + money(num(s.difference)),
+          // an interrupted session has no closing count, so it has no difference
+          var counted = s.difference !== null && s.difference !== undefined;
+          return card(s.employeeID + ", register " + s.registerID + ", " +
+                      (s.endTime ? "closed " + dateTime(s.endTime) : "started " + dateTime(s.startTime)) +
+                      (s.interrupted ? " (interrupted)" : "") + ": " + (counted ? "difference " + money(num(s.difference)) : "cash not counted"),
                       "session-" + i, "Confirm review", "confirmReview(" + i + ")");
         }).join("") + more(r.hasMore);
       }, function (e) {
