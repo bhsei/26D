@@ -152,7 +152,12 @@ public abstract class Transaction {
         }
         return new Receipt(receiptNumber, transactionType(), dateTime, receiptLines(), subtotal, tax, total,
                 taxToBeCorrected, payment == null ? null : payment.tender(), tendered, change, last4,
-                authorizationCode());
+                authorizationCode(), originalReceiptNumber());
+    }
+
+    /** The receipt number of the sale that this transaction refunds (FR-29); only a return has one. */
+    protected String originalReceiptNumber() {
+        return null;
     }
 
     /** The lines printed on the receipt; each kind of transaction gives its own. */
