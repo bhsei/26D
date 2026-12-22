@@ -21,7 +21,8 @@ Team D · Software Engineering · BUAA · Increment 3 (Implementation and test)
 | 0.1.14 | 2026-12-22 | Yasmine | UC2 W15: TC-UC2-53 (FR-29, receipt number of the original sale on the return receipt) |
 | 0.1.15 | 2026-12-22 | Yasmine | UC2 W15: acceptance case TC-UC2-51 (return of a sale paid in cash and of a sale paid by card through the API with the simulators) written and passing |
 | 0.1.16 | 2026-12-22 | Borja | UC5: the cases of the W14 code TC-UC5-16 to TC-UC5-26 and TC-API-10 to TC-API-13, and the W15 cases TC-UC5-27 to TC-UC5-32 (section 5.4); UC4: refund and Accounting record of a closed rental conflict, TC-UC4-201 to TC-UC4-211 (section 5.1.3) |
-| 0.1.17 | 2026-12-22 | Josué | UC4 W15: `GET /api/refunds` also lists `NEEDS_APPROVAL`: TC-UC4-164, TC-UC4-201 and TC-API-47 extended (FR-77); money in the steps of TC-UC4-100 and TC-UC4-106 written as the API takes it (`"100.00"`, not cents)
+| 0.1.17 | 2026-12-22 | Josué | UC4 W15: `GET /api/refunds` also lists `NEEDS_APPROVAL`: TC-UC4-164, TC-UC4-210 and TC-API-47 extended (FR-77); money in the steps of TC-UC4-100 and TC-UC4-106 written as the API takes it (`"100.00"`, not cents)
+| 0.1.18 | 2026-12-22 | Josué | UC4 W15: my case of the refused refunds is TC-UC4-210 (TC-UC4-201 was already used by Borja); status of TC-UC4-100 to 109 from the manual run (test report 4.3); TC-UC4-164, TC-UC4-210 and TC-API-47 Pass after `mvn test` |
 
 > **Status: v0.1 (W13).** This is the first version of the plan. The list of test cases per requirement (section 6.2) is completed in v0.2 (W14); the results go into the test report (W15).
 
@@ -220,7 +221,7 @@ Owner: Josué. The unit cases below are written in the tests of the W13 code (on
 | Steps | `POST /api/startup`; `POST /api/sessions` with the cashier and the PIN; `PUT /api/sessions/current/opening-cash` with `"100.00"` (the API takes amounts as strings in currency units) |
 | Expected result | Start-up: `200` and the register ID. Login: `201` with the cashier name. Opening cash: `200`, a session open for `E-100` on this register with start time and opening cash 100.00; S-02 shows the name of the cashier and the register ID; the session is in the local database |
 | Data | Opening cash 100.00 (`"100.00"`; stored as 10000 cents); PIN only in the test code |
-| Status | Not run |
+| Status | Partly (22 Dec, test report 4.3) |
 
 | Field | Content |
 |---|---|
@@ -232,7 +233,7 @@ Owner: Josué. The unit cases below are written in the tests of the W13 code (on
 | Steps | `POST /api/startup`; then `POST /api/sessions` and the opening cash |
 | Expected result | The old session has `end_time` = time of the restart, `is_interrupted` = true and no closing cash; the stored data and the queue are intact; the cashier must log in again; a new session can be opened |
 | Data | Old session with opening cash 50.00 |
-| Status | Not run |
+| Status | Partly (22 Dec, test report 4.3) |
 
 | Field | Content |
 |---|---|
@@ -244,7 +245,7 @@ Owner: Josué. The unit cases below are written in the tests of the W13 code (on
 | Steps | `POST /api/startup` |
 | Expected result | `200` and the login screen without waiting; the three records are still in the queue in their original order; the failed attempts are in the log (system, time, error) without personal data |
 | Data | Records 1, 2, 3 |
-| Status | Not run |
+| Status | Not run (22 Dec, test report 4.3) |
 
 | Field | Content |
 |---|---|
@@ -256,7 +257,7 @@ Owner: Josué. The unit cases below are written in the tests of the W13 code (on
 | Steps | `POST /api/startup`; wait for the second sending attempt |
 | Expected result | A record leaves the queue only after the acknowledgement; the first record is sent again before the second; sending the same transaction ID twice is accepted by the stub (IR-07) |
 | Data | Records 1, 2 |
-| Status | Not run |
+| Status | Not run (22 Dec, test report 4.3) |
 
 | Field | Content |
 |---|---|
@@ -268,7 +269,7 @@ Owner: Josué. The unit cases below are written in the tests of the W13 code (on
 | Steps | `POST /api/sessions` with the right PIN; again with a wrong PIN; again with an employee that is not in the list |
 | Expected result | Right PIN: `201` with a warning that shows the date and time of the last update of the list. Wrong PIN and unknown employee: `403`, nothing changes. The PIN is not in the log |
 | Data | List updated 3 hours before the test |
-| Status | Not run |
+| Status | Not run (22 Dec, test report 4.3) |
 
 | Field | Content |
 |---|---|
@@ -280,7 +281,7 @@ Owner: Josué. The unit cases below are written in the tests of the W13 code (on
 | Steps | `POST /api/sessions` with the right PIN |
 | Expected result | `403`, the screen shows "HR System not available", no session is opened; with the list updated 23 hours ago the same request gives `201` |
 | Data | Maximum age 24 h; ages 25 h and 23 h |
-| Status | Not run |
+| Status | Not run (22 Dec, test report 4.3) |
 
 | Field | Content |
 |---|---|
@@ -292,7 +293,7 @@ Owner: Josué. The unit cases below are written in the tests of the W13 code (on
 | Steps | `POST /api/sessions/current/close`; `PUT .../closing-cash` with `"110.00"` (10.00 too little); `POST .../confirm-close`; on the register of the manager: `POST /api/manager/sessions-to-review`; `POST /api/sessions/{id}/review` with a reason; the same review a second time |
 | Expected result | Expected cash 120.00 and difference -10.00; confirm-close answers `"toReview": true` and a warning; the session is in the list of the manager; the first review gives `200` and stores reviewer, time and reason in the store database; the second gives `409`; with a cashier PIN the review gives `403` |
 | Data | Opening 100.00, cash sale 20.00, counted 110.00 (`"100.00"`, `"110.00"` in the API) |
-| Status | Not run |
+| Status | Pass (22 Dec, test report 4.3) |
 
 | Field | Content |
 |---|---|
@@ -304,7 +305,7 @@ Owner: Josué. The unit cases below are written in the tests of the W13 code (on
 | Steps | `POST /api/sessions/current/close`; cancel the sale; `POST /api/sessions/current/close` again |
 | Expected result | First request `409`, the drawer is not opened, nothing changes. After the cancel: `200` and one drawer opening with the reason "closing count" in the log (IR-14) |
 | Data | One sale with one line |
-| Status | Not run |
+| Status | Pass (22 Dec, test report 4.3) |
 
 | Field | Content |
 |---|---|
@@ -316,7 +317,7 @@ Owner: Josué. The unit cases below are written in the tests of the W13 code (on
 | Steps | `POST /api/startup`; measure the time of the answer |
 | Expected result | The answer `200` comes before the first stub answers (no job is waited for); the jobs end later without an error; the authorizations are voided or kept for the next start-up (IR-15) |
 | Data | Stub delays 5 s, 10 s, none |
-| Status | Not run |
+| Status | Not run (22 Dec, test report 4.3) |
 
 | Field | Content |
 |---|---|
@@ -328,7 +329,7 @@ Owner: Josué. The unit cases below are written in the tests of the W13 code (on
 | Steps | Search the log files and the local database for each test PIN; read the code that handles the PIN |
 | Expected result | No PIN, in plain text or reversible, is found; the local list holds only the salted hash and the salt; the PIN appears only as a parameter of the checks |
 | Data | The PINs of the test employees (test code only) |
-| Status | Not run |
+| Status | Partly (22 Dec, test report 4.3) |
 
 #### 5.1.3 W14 cases: background jobs, system status, reprints, store manager functions and the routes (levels: unit and integration)
 
@@ -379,7 +380,7 @@ The unit cases are in the test classes of the table (`StoreSyncJobTest`, `Accoun
 | TC-UC4-161 | The last receipt is printed again; without any receipt there is nothing to print | FR-17 | `SessionHandlerTest` | Pass |
 | TC-UC4-162 | The limit of the accounting warning is the setting `accounting_warning_hours` | FR-76 | `SessionHandlerTest` | Pass |
 | TC-UC4-163 | The hold of an item that is rented at this register is not removed (the open rentals of the store database are those of the other registers) | AD-05 | `ManagerOperationsTest` | Pass |
-| TC-UC4-164 | The refunds refused by the Payment Service are listed with the state NEEDS_APPROVAL and not with PENDING; another state or a wrong page is refused | FR-77 | `SessionHandlerTest` | Not run |
+| TC-UC4-164 | The refunds refused by the Payment Service are listed with the state NEEDS_APPROVAL and not with PENDING; another state or a wrong page is refused | FR-77 | `SessionHandlerTest` | Pass |
 | TC-UC4-170 | The flagged products are the ones below the threshold and the products to check, with the same page | FR-68, FR-19 | `ManagerOperationsTest` | Pass |
 | TC-UC4-171 | With the store database down only the local list is returned, and it says so | FR-68 | `ManagerOperationsTest` | Pass |
 | TC-UC4-172 | Every operation refuses a cashier, a wrong PIN or an unknown ID and nothing is read or written | BR-04, NFR-07 | `ManagerOperationsTest` | Pass |
@@ -400,7 +401,7 @@ The unit cases are in the test classes of the table (`StoreSyncJobTest`, `Accoun
 | TC-UC4-190 | The status board keeps the last call and the last success of each system | NFR-15 | `MemorySystemStatusBoardTest` | Pass |
 | TC-UC4-191 | A system that never answered has no last success | NFR-15 | `MemorySystemStatusBoardTest` | Pass |
 | TC-UC4-192 | The adapters report every call to the board: AVAILABLE when answered, NOT_AVAILABLE when not, and back after the next answer |  NFR-15, AD-07 | `AdapterStatusBoardTest` | Pass |
-| TC-UC4-201 | A refused card refund is listed with NEEDS_APPROVAL until it is paid in cash; it is not listed with PENDING | FR-77 | `SqliteTransactionRepositoryTest` | Not run |
+| TC-UC4-210 | A refused card refund is listed with NEEDS_APPROVAL until it is paid in cash; it is not listed with PENDING | FR-77 | `SqliteTransactionRepositoryTest` | Pass |
 | TC-UC4-195 | The holds are listed oldest first; an old hold is removed, the hold of a rented item is not (409), a second removal finds no hold | AD-05, QA-16 | `ManagerHandlerWithStoreTest` (PostgreSQL) | Pass |
 | TC-UC4-196 | The default tax rate is written to the store database and reaches the register with the next copy of the master data | FR-69, IR-05 | `ManagerHandlerWithStoreTest` (PostgreSQL) | Pass |
 | TC-UC4-197 | A wrong PIN, a cashier or a rate that is not a fraction change nothing in the store database | BR-04, NFR-07, FR-69 | `ManagerHandlerWithStoreTest` (PostgreSQL) | Pass |
@@ -428,7 +429,7 @@ The unit cases are in the test classes of the table (`StoreSyncJobTest`, `Accoun
 | TC-API-44 | Closing without a session and confirming before the count are 409; a negative closing cash is 400 | FR-60 to FR-62 | Pass |
 | TC-API-45 | `POST /api/startup` gives the result of the start-up; a failed start-up is 503 | FR-41, UC4 2a | Pass |
 | TC-API-46 | `GET /api/status`: each system with its state, the tax default, the accounting warning and the store database | NFR-15, FR-76 | Pass |
-| TC-API-47 | `GET /api/refunds`: the pending refunds and, with `status=NEEDS_APPROVAL`, the refused ones, with `kind` (`RETURN` or `RENTAL_RETURN`), `id`, `status`, amount and date; another status or limit 0 is 400 | FR-77 | Not run |
+| TC-API-47 | `GET /api/refunds`: the pending refunds and, with `status=NEEDS_APPROVAL`, the refused ones, with `kind` (`RETURN` or `RENTAL_RETURN`), `id`, `status`, amount and date; another status or limit 0 is 400 | FR-77 | Pass |
 | TC-API-48 | Reprint of the last receipt and of a receipt by number: the printer status is a 200; no receipt is 404 | FR-17, IR-13 | Pass |
 | TC-API-60 | A request without manager, with a cashier or with a wrong PIN is 403 on every manager route and nothing changes | BR-04, FR-06, NFR-07 | Pass |
 | TC-API-61 | Flagged products: both lists; without the store database only the first, with `stockCheckAvailable` false; limit 500 is 400 | FR-68 | Pass |
@@ -889,7 +890,7 @@ Every FR of UC4 (FR-40 to FR-49, FR-60 to FR-63, FR-74, FR-75) has at least one 
 | FR-74 | TC-UC4-174, TC-UC4-198, TC-API-62 |
 | FR-75 | TC-API-68 |
 | FR-76 | TC-UC4-137, TC-UC4-138, TC-UC4-138b, TC-UC4-155, TC-UC4-162, TC-UC4-176, TC-UC4-183, TC-API-46, TC-API-64, TC-API-70 |
-| FR-77 | TC-UC4-157, TC-UC4-164, TC-UC4-201, TC-API-47 |
+| FR-77 | TC-UC4-157, TC-UC4-164, TC-UC4-210, TC-API-47 |
 | IR-07, DR-12 | TC-UC4-132, TC-UC4-134, TC-UC4-135, TC-UC4-137, TC-UC4-138 |
 | IR-10 | TC-UC4-114, TC-UC4-115, TC-UC4-134 |
 | IR-17 | TC-UC4-184, TC-UC4-185, TC-UC4-199, TC-API-69 |
