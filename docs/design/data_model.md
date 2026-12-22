@@ -3,8 +3,8 @@
 | | |
 | --- | --- |
 | **Maintainer** | Borja Nicolás |
-| **Version** | 1.1 (reviews #70 and #71: allowed updates of the store database user, scope of "completed rows never change", resend of a rejected Accounting record, holds of the register, resolution of a rental conflict, catalog import and item status, maximum age of the local employee list) |
-| **Last updated** | W13 |
+| **Version** | 1.2 (W15: Accounting record and card refund of a closed rental conflict; rental returns of other registers copied down); 1.1 (reviews #70 and #71: allowed updates of the store database user, scope of "completed rows never change", resend of a rejected Accounting record, holds of the register, resolution of a rental conflict, catalog import and item status, maximum age of the local employee list) |
+| **Last updated** | W15 |
 | **Part of** | Increment 2 (Design): data view ([architecture.md](architecture.md) §4.5), decision records AD-05 and AD-06 |
 
 ## 1. Purpose
@@ -47,6 +47,10 @@ _24 of 24 tables shown. Editable source: [`assets/data_model.puml`](../../assets
 **Stock and the catalog import (issue #74).** The catalog export file has no stock level. A product that is new in the file starts with `stock_level` 0; the stock level of a product that already exists is never changed by the import (it changes by quantities only, FR-19). A product or an item that is not in the file any more is marked `is_active = FALSE`, never deleted (DR-16).
 
 **Item status at a rental return (W14).** When a rental return is saved, the item of the returned line becomes `AVAILABLE`, or `UNDER_MAINTENANCE` when it comes back `DAMAGED` (the store manager confirmed the damage). The store database does the same when it receives the rental return, except when another rental of the same item is still open (after a conflict, the item is with that customer). A rental line is open until a `rental_return_line` refers to it; there is no flag to update, so the rental rows are never changed (DR-04).
+
+**Rental returned at another register (W15).** When the master data is copied down, the register also gets the rental returns of its own open rentals that were made at another register, or by the resolution of a conflict: one `pos_transaction` and its `rental_return_line`. Without them the rental would stay open in the local database and could be returned twice. The sessions of the other registers are not copied, so this copy has the session of its rental; it is not sent up, has no row in `accounting_queue`, and is never the last receipt of the register.
+
+**Closing a rental after a conflict (W15).** The rental return `<rental>-X` belongs to the last cashier session of the register where the store manager resolves the conflict. The same rows are written in the store database and in the local database of that register, with one row of `accounting_queue`; the local rows are saved just before the store database commits, so a failure leaves the conflict open. Only the lines that are still open are closed; when there is none, only the conflict is marked as resolved. The Accounting record has the type `RETURN`, because it gives back the amounts of the record of the rental (the amounts of a `RENTAL_RETURN` are a late fee). The refund of a card rental is saved as `PENDING` before the Payment Service is called; a confirmed refund adds a `CARD_REFUNDED` row, and any other answer leaves it in the pending refunds of the register (FR-77).
 
 ### 4.2 Store, registers and sessions
 

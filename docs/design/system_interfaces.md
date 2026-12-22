@@ -3,12 +3,14 @@
 | | |
 | --- | --- |
 | **Maintainer** | Alfonso Pinto |
-| **Version** | 1.3 (code of W14) |
-| **Last updated** | W14 |
+| **Version** | 1.4 (code of W15) |
+| **Last updated** | W15 |
 | **Part of** | Increment 2 – Design (milestone W11); step 2 of the architecture process |
 | **Inputs** | [System sequence diagrams](system_sequence_diagrams.md), [operation contracts](operation_contracts.md), [SRS](../requirements/SRS.md) §3.1 and §3.2, [architecture](architecture.md) AD-01 to AD-10; [UI design](ui_design.md) §1; [detailed design](detailed_design.md) |
 
 > **Status: baseline v1.0 (W11).** Checked against the design sequence diagrams of UC1 to UC5 and the design class diagram ([detailed design](detailed_design.md)), [UI design](ui_design.md) v1.0 and [architecture](architecture.md) v1.0: every call of a diagram to an interface of §4 is in this document. Changes after the baseline go through a review Issue. The operations of all five use cases have the names of the [system sequence diagrams](system_sequence_diagrams.md) v1.0, and each one refers to its [operation contract](operation_contracts.md) (contracts 1 to 29).
+>
+> **v1.4 (W15):** `resolveRentalConflict` of `StoreDatabaseSync` answers a `ConflictResolution`: for a rental paid by card it has the `RefundRequest` that `ManagerHandler` sends to the Payment Service; `TransactionRepository.findReceipt(receiptNumber)` for `reprintReceipt`, also for returns and rental returns (FR-29).
 >
 > **v1.3 (W14):** the *pending refund* mode of S-07 and S-09 (§3.8, §3.9) also sends `POST …/refund-status` while the refund is `PENDING`; `GET …/refund` only reads the saved refund.
 >
@@ -143,7 +145,7 @@ The store database is the master of the settings, the catalog, the stock differe
 | --- | --- | --- | --- |
 | `listFlaggedProducts(managerID, pin)` | `POST /api/manager/flagged-products` `{"manager", "limit", "offset"}` | Products below the reorder threshold, from the local copy (the stock level is an estimate until the next synchronisation); and the products to check for stock, with the missing quantity, from `stock_difference` in the store database. When the store database is not available, only the first part is returned, with `"stockCheckAvailable": false` | FR-68, FR-19, BR-09 |
 | `listRentalConflicts(managerID, pin)` * | `POST /api/manager/rental-conflicts` `{"manager", "limit", "offset"}` | Two rentals of the same item found after an offline register sent its transactions (`sync_conflict`): item, both transactions, when found | AD-05, SRS §5.3 Q6, BR-11 |
-| `resolveRentalConflict(conflictID, managerID, pin, reason)` * | `POST /api/manager/rental-conflicts/{conflictID}/resolve` `{"reason", "manager"}` | The rental that has the item is kept; the other one is closed with a full refund of the rental fee and the deposit (new rows, condition `CONFLICT`); who resolved it and when. The two original transactions are not changed (DR-04) | AD-05, QA-16 |
+| `resolveRentalConflict(conflictID, managerID, pin, reason)` * | `POST /api/manager/rental-conflicts/{conflictID}/resolve` `{"reason", "manager"}` | The rental that has the item is kept; the other one is closed with a full refund of the rental fee and the deposit (new rows, condition `CONFLICT`); who resolved it and when. The two original transactions are not changed (DR-04). The Accounting record waits in the queue of this register; a card refund is asked to the Payment Service, and it is one of the pending refunds (§3.8) when it is not confirmed | AD-05, QA-16, IR-03, IR-06 |
 | `resendAccountingRecord(transactionID, managerID, pin, reason)` * | `POST /api/manager/accounting-queue/{transactionID}/resend` `{"reason", "manager"}` | The first record, refused by the Accounting System (`REJECTED`), is sent again after it was corrected; who did it, when and why (AD-06) | AD-06, FR-76 |
 | `listHolds(managerID, pin)` * | `POST /api/manager/holds` `{"manager", "limit", "offset"}` | Items on hold in the store database: serial number, register, transaction, since when | AD-05 |
 | `removeHold(serialNumber, managerID, pin, reason)` * | `POST /api/manager/holds/{serialNumber}/removal` `{"reason", "manager"}` | Old hold removed (for example after a register that crashed during a rental), who did it and why. `409` the item is already rented | AD-05 |
@@ -291,6 +293,7 @@ public interface TransactionRepository {
     void saveOpenAuthorization(String transactionID, String paymentReference);  // open_authorization (IR-15)
     void deleteOpenAuthorization(String transactionID);           // in saveCompleted, or after voidAuthorization
     List<String> findOpenAuthorizations();                        // voided at start-up (IR-15)
+    Optional<Receipt> findReceipt(String receiptNumber);          // any type of transaction (FR-17, FR-29, FR-59)
     Optional<Receipt> lastReceipt();                              // register_state (FR-17)
     Map<Integer, Integer> returnedQuantities(String receiptNumber); // quantity already returned per line number, returns of this register (UC2, FR-22)
     Optional<Customer> findCustomer(String customerID);           // local copy of the customers (UC3 step 4)
@@ -355,7 +358,7 @@ public interface StoreDatabaseSync {                              // the only cl
     SessionLookup findSessionToReview(String sessionID);                       // Contract 29: TO_REVIEW, NOT_TO_REVIEW, NOT_FOUND or NOT_AVAILABLE
     StoreResult recordSessionReview(String sessionID, String managerID, String reason);   // FR-75, Contract 29; NOT_TO_REVIEW when already reviewed
     Page<RentalConflict> listRentalConflicts(int limit, int offset);           // sync_conflict
-    StoreResult resolveRentalConflict(String conflictID, String managerID, String reason);
+    ConflictResolution resolveRentalConflict(String conflictID, String managerID, String reason); // the StoreResult, and the RefundRequest for a card rental
     StoreResult changeSetting(String key, String value, String managerID);     // FR-69
     StoreResult writeCatalog(Catalog catalog, CatalogFileInfo file, String managerID); // IR-17: one store database transaction; the old catalog is kept on error;
                                                                                // managerID is null for the import at start-up
