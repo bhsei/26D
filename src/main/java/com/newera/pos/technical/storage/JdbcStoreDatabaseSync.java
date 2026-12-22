@@ -2,11 +2,13 @@ package com.newera.pos.technical.storage;
 
 import com.newera.pos.application.interfaces.Catalog;
 import com.newera.pos.application.interfaces.CatalogFileInfo;
+import com.newera.pos.application.interfaces.ConflictResolution;
 import com.newera.pos.application.interfaces.CustomerResult;
 import com.newera.pos.application.interfaces.HoldResult;
 import com.newera.pos.application.interfaces.ItemHold;
 import com.newera.pos.application.interfaces.Page;
 import com.newera.pos.application.interfaces.QuantitiesResult;
+import com.newera.pos.application.interfaces.RefundRequest;
 import com.newera.pos.application.interfaces.RentalConflict;
 import com.newera.pos.application.interfaces.RentalResult;
 import com.newera.pos.application.interfaces.RentalsResult;
@@ -19,7 +21,9 @@ import com.newera.pos.application.interfaces.SyncResult;
 import com.newera.pos.application.interfaces.TransactionResult;
 import com.newera.pos.domain.catalog.Item;
 import com.newera.pos.domain.catalog.ProductDescription;
+import com.newera.pos.domain.payments.TenderType;
 import com.newera.pos.domain.shared.Money;
+import com.newera.pos.domain.transactions.AccountingRecord;
 import com.newera.pos.domain.transactions.Customer;
 import com.newera.pos.domain.transactions.Rental;
 import java.sql.Connection;
@@ -51,7 +55,8 @@ import java.util.Set;
  * <p><b>Down.</b> {@link #copyMasterDataDown} copies products, items, settings and customers, and the reviews of this
  * register's sessions, into the local database in one local database transaction. The stock level and the status of
  * the items of records that were not sent yet are corrected with those records, so a copy never undoes a sale or a
- * rental of the register that the store database does not know yet.
+ * rental of the register that the store database does not know yet. The rentals of this register that were returned at
+ * another register, or closed by a rental conflict, are closed in the local database too.
  *
  * <p><b>Up.</b> {@link #sendWaitingRecordsUp} sends the rows of {@code store_sync_list} in the order made, each one in
  * one store database transaction, and marks it as sent after the commit. A record that was committed but not marked
@@ -140,9 +145,12 @@ public class JdbcStoreDatabaseSync implements StoreDatabaseSync {
     @Override
     public SyncResult copyMasterDataDown() {
         synchronized (copyLock) {
+            List<String> openHere = local.inTransaction(c -> SqliteDatabase.query(c, "SELECT DISTINCT l.transaction_id FROM rental_line l"
+                    + " WHERE NOT EXISTS (SELECT 1 FROM rental_return_line rr WHERE rr.rental_transaction_id = l.transaction_id"
+                    + " AND rr.rental_line_no = l.line_no)", r -> r.getString(1)));
             MasterData data;
             try {
-                data = inStore(this::readMasterData);
+                data = inStore(c -> readMasterData(c, openHere));
             } catch (SQLException e) {
                 return SyncResult.notAvailable(e.getMessage());
             }
@@ -152,10 +160,10 @@ public class JdbcStoreDatabaseSync implements StoreDatabaseSync {
     }
 
     private record MasterData(List<Object[]> products, List<Object[]> items, List<Object[]> settings, List<String> customers,
-                              List<Object[]> reviews) {
+                              List<Object[]> reviews, List<Object[]> returnedElsewhere) {
     }
 
-    private MasterData readMasterData(Connection c) throws SQLException {
+    private MasterData readMasterData(Connection c, List<String> openHere) throws SQLException {
         return new MasterData(
                 query(c, "SELECT item_id, name, price_cents, stock_level, reorder_threshold, is_rentable, rental_fee_per_day_cents,"
                         + " deposit_cents, is_active FROM product ORDER BY item_id",
@@ -169,7 +177,17 @@ public class JdbcStoreDatabaseSync implements StoreDatabaseSync {
                 query(c, "SELECT session_id, reviewed_by, reviewed_at, review_reason FROM cashier_session"
                         + " WHERE register_id = ? AND reviewed_at IS NOT NULL",
                         r -> new Object[] {r.getString(1), r.getString(2), SqliteDatabase.instant(r, "reviewed_at"), r.getString(4)},
-                        registerID));
+                        registerID),
+                query(c, "SELECT rr.transaction_id, t.created_at, t.subtotal_cents, t.tax_cents, t.total_cents, t.tax_to_correct, rr.line_no,"
+                        + " rr.rental_transaction_id, rr.rental_line_no, rr.returned_at, rr.condition, rr.damage_note, rr.days_late,"
+                        + " rr.late_fee_cents, rr.late_fee_tax_cents, rr.amount_kept_cents, rr.amount_due_cents, rr.refund_total_cents,"
+                        + " rr.confirmed_by FROM rental_return_line rr JOIN pos_transaction t ON t.transaction_id = rr.transaction_id"
+                        + " WHERE rr.rental_transaction_id = ANY (?) ORDER BY rr.transaction_id, rr.line_no",
+                        r -> new Object[] {r.getString(1), SqliteDatabase.instant(r, "created_at"), r.getLong(3), r.getLong(4), r.getLong(5),
+                                r.getBoolean(6), r.getInt(7), r.getString(8), r.getInt(9), SqliteDatabase.instant(r, "returned_at"),
+                                r.getString(11), r.getString(12), r.getInt(13), r.getLong(14), r.getLong(15), r.getLong(16),
+                                r.getLong(17), r.getLong(18), r.getString(19)},
+                        c.createArrayOf("text", openHere.toArray())));
     }
 
     private int applyMasterData(Connection c, MasterData data) throws SQLException {
@@ -222,6 +240,17 @@ public class JdbcStoreDatabaseSync implements StoreDatabaseSync {
                     "UPDATE cashier_session SET to_review = 0, reviewed_by = ?, reviewed_at = ?, review_reason = ?"
                             + " WHERE session_id = ? AND reviewed_at IS NULL",
                     review[1], review[2], review[3], review[0]);
+        }
+        // The sessions of the other registers are not copied, so the copy of the rental return has the session of its rental.
+        for (Object[] r : data.returnedElsewhere()) {
+            SqliteDatabase.update(c, "INSERT OR IGNORE INTO pos_transaction (transaction_id, type, session_id, customer_id, created_at,"
+                    + " subtotal_cents, tax_cents, total_cents, is_complete, tax_to_correct) SELECT ?, 'RENTAL_RETURN', session_id,"
+                    + " customer_id, ?, ?, ?, ?, 1, ? FROM pos_transaction WHERE transaction_id = ?", r[0], r[1], r[2], r[3], r[4], r[5], r[7]);
+            rows += SqliteDatabase.update(c, "INSERT OR IGNORE INTO rental_return_line (transaction_id, line_no, rental_transaction_id,"
+                    + " rental_line_no, returned_at, condition, damage_note, days_late, late_fee_cents, late_fee_tax_cents,"
+                    + " amount_kept_cents, amount_due_cents, refund_total_cents, confirmed_by)"
+                    + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    r[0], r[6], r[7], r[8], r[9], r[10], r[11], r[12], r[13], r[14], r[15], r[16], r[17], r[18]);
         }
         SqliteDatabase.update(c, "UPDATE register_state SET last_synced_at = ? WHERE register_id = ?", Instant.now(), registerID);
         return rows;
@@ -598,64 +627,138 @@ public class JdbcStoreDatabaseSync implements StoreDatabaseSync {
     /**
      * The rental that was already in the store database ({@code other_transaction_id}) keeps the item. The rental that was
      * found at the synchronisation ({@code transaction_id}) is closed with new rows (DR-04): a rental return of every line
-     * (condition CONFLICT, no late fee) and a refund of its fee, its tax and its deposit in full. The refund of a cash
-     * rental is CASH_PAID, approved by the store manager; the refund of a card rental stays PENDING. The two original
-     * transactions are not changed. NOT_TO_REVIEW: there is no conflict to resolve with this ID (not found or resolved).
+     * that is still open (condition CONFLICT, no late fee) and a refund of its fee, its tax and its deposit in full. The two
+     * original transactions are not changed. A rental without open lines (returned, or closed by another conflict of the same
+     * rental) is not closed again: only the conflict is marked. NOT_TO_REVIEW: there is no conflict to resolve with this ID.
+     *
+     * <p>The rental return is made at this register, in its last cashier session. The refund of a cash or check rental is
+     * CASH_PAID, approved by the store manager (FR-25); the refund of a card rental is PENDING, and the answer has the
+     * request for the Payment Service. The same rows are saved in the local database with the Accounting record (AD-06), so
+     * the queue of this register sends it and a pending refund is listed at this register. They are saved as the last step
+     * before the commit of the store database: a failure of the local database undoes everything. When only the commit
+     * fails, the conflict stays open and resolving it again uses the same transaction ID, which the Accounting System
+     * keeps once (IR-07).
      */
     @Override
-    public StoreResult resolveRentalConflict(String conflictID, String managerID, String reason) {
+    public ConflictResolution resolveRentalConflict(String conflictID, String managerID, String reason) {
         try {
             return inStore(c -> {
                 List<String[]> conflict = query(c, "SELECT transaction_id, other_transaction_id FROM sync_conflict"
                         + " WHERE conflict_id = ? AND NOT is_resolved FOR UPDATE",
                         r -> new String[] {r.getString(1), r.getString(2)}, conflictID);
                 if (conflict.isEmpty()) {
-                    return StoreResult.NOT_TO_REVIEW;
+                    return ConflictResolution.refused(StoreResult.NOT_TO_REVIEW);
                 }
-                closeRental(c, conflict.get(0)[0], managerID, reason);
                 update(c, "UPDATE sync_conflict SET is_resolved = TRUE, kept_transaction_id = ?, resolved_by = ?, resolved_at = ?,"
                         + " resolution_reason = ? WHERE conflict_id = ?", conflict.get(0)[1], managerID, Instant.now(), reason, conflictID);
-                return StoreResult.OK;
+                Optional<RentalClosing> closing = closingOf(c, conflict.get(0)[0], managerID, reason);
+                if (closing.isEmpty()) {
+                    return ConflictResolution.resolved(null);
+                }
+                // the session goes up with its own record; it may still wait in the list
+                insertRows(c, "cashier_session", SESSION_COLUMNS,
+                        localRows("cashier_session", SESSION_COLUMNS, "session_id", closing.get().sessionID()),
+                        "ON CONFLICT (session_id) DO NOTHING");
+                closing.get().save((sql, params) -> update(c, sql, params));
+                local.inTransaction(l -> {
+                    if (closing.get().save((sql, params) -> SqliteDatabase.update(l, sql, params))) {
+                        SqliteAccountingQueue.insert(l, closing.get().accountingRecord());
+                    }
+                    return null;
+                });
+                return ConflictResolution.resolved(closing.get().cardRefund());
             });
         } catch (SQLException e) {
-            return StoreResult.NOT_AVAILABLE;
+            return ConflictResolution.refused(StoreResult.NOT_AVAILABLE);
         }
     }
 
-    private void closeRental(Connection c, String rentalID, String managerID, String reason) throws SQLException {
-        List<Object[]> head = query(c, "SELECT session_id, customer_id FROM pos_transaction WHERE transaction_id = ?",
-                r -> new Object[] {r.getString(1), r.getString(2)}, rentalID);
-        List<Object[]> lines = query(c, "SELECT line_no, rental_fee_cents, fee_tax_cents, deposit_cents FROM rental_line"
-                + " WHERE transaction_id = ? ORDER BY line_no",
-                r -> new Object[] {r.getInt(1), r.getLong(2), r.getLong(3), r.getLong(4)}, rentalID);
-        String tender = query(c, "SELECT tender FROM payment WHERE transaction_id = ? ORDER BY payment_id LIMIT 1", r -> r.getString(1),
-                rentalID).stream().findFirst().orElse("CASH");
-        String closingID = rentalID + "-X";
-        Instant now = Instant.now();
-        long fees = 0;
-        long taxes = 0;
-        long refund = 0;
-        for (Object[] l : lines) {
-            fees += (Long) l[1];
-            taxes += (Long) l[2];
-            refund += (Long) l[1] + (Long) l[2] + (Long) l[3];
+    /** What closes the rental; empty when the rental has no open line. */
+    private Optional<RentalClosing> closingOf(Connection c, String rentalID, String managerID, String reason) throws SQLException {
+        List<ClosedLine> lines = query(c, "SELECT line_no, rental_fee_cents, fee_tax_cents, deposit_cents FROM rental_line l"
+                + " WHERE transaction_id = ? AND NOT EXISTS (SELECT 1 FROM rental_return_line rr"
+                + " WHERE rr.rental_transaction_id = l.transaction_id AND rr.rental_line_no = l.line_no) ORDER BY line_no",
+                r -> new ClosedLine(r.getInt(1), SqliteDatabase.money(r, "rental_fee_cents"), SqliteDatabase.money(r, "fee_tax_cents"),
+                        SqliteDatabase.money(r, "deposit_cents")), rentalID);
+        if (lines.isEmpty()) {
+            return Optional.empty();
         }
-        update(c, "INSERT INTO pos_transaction (transaction_id, type, session_id, customer_id, created_at, subtotal_cents, tax_cents,"
-                + " total_cents, is_complete, tax_to_correct) VALUES (?, 'RENTAL_RETURN', ?, ?, ?, ?, ?, ?, TRUE, FALSE)",
-                closingID, head.get(0)[0], head.get(0)[1], now, fees, taxes, refund);
-        for (Object[] l : lines) {
-            update(c, "INSERT INTO rental_return_line (transaction_id, line_no, rental_transaction_id, rental_line_no, returned_at,"
-                    + " condition, days_late, late_fee_cents, late_fee_tax_cents, amount_kept_cents, amount_due_cents,"
-                    + " refund_total_cents, confirmed_by) VALUES (?, ?, ?, ?, ?, 'CONFLICT', 0, 0, 0, 0, 0, ?, ?)",
-                    closingID, l[0], rentalID, l[0], now, (Long) l[1] + (Long) l[2] + (Long) l[3], managerID);
+        String sessionID = local.inTransaction(l -> SqliteDatabase.query(l, "SELECT session_id FROM cashier_session WHERE register_id = ?"
+                + " ORDER BY start_time DESC LIMIT 1", r -> r.getString(1), registerID)).stream().findFirst()
+                .orElseThrow(() -> new IllegalStateException("This register has no cashier session: a rental conflict cannot be resolved here"));
+        return query(c, "SELECT t.customer_id, t.tax_to_correct, p.tender, p.payment_reference FROM pos_transaction t"
+                + " LEFT JOIN payment p ON p.transaction_id = t.transaction_id WHERE t.transaction_id = ? ORDER BY p.payment_id LIMIT 1",
+                r -> new RentalClosing(rentalID, sessionID, r.getString(1), r.getBoolean(2),
+                        r.getString(3) == null ? TenderType.CASH : TenderType.valueOf(r.getString(3)), r.getString(4), lines, managerID,
+                        reason, Instant.now()), rentalID).stream().findFirst();
+    }
+
+    /** A line of a rental that a conflict closes: all of it is refunded. */
+    private record ClosedLine(int lineNo, Money fee, Money tax, Money deposit) {
+        Money refund() {
+            return fee.plus(tax).plus(deposit);
         }
-        String refundID = closingID + "-R";
-        update(c, "INSERT INTO refund (refund_id, transaction_id, amount_cents, tender) VALUES (?, ?, ?, ?)", refundID, closingID, refund,
-                tender);
-        boolean cash = "CASH".equals(tender);
-        update(c, "INSERT INTO refund_status (refund_id, status_no, status, reference, changed_at, approved_by, approval_reason)"
-                + " VALUES (?, 1, ?, NULL, ?, ?, ?)", refundID, cash ? "CASH_PAID" : "PENDING", now, cash ? managerID : null,
-                cash ? reason : null);
+    }
+
+    /** An INSERT in the store database or in the local database; answers the number of rows. */
+    @FunctionalInterface
+    private interface Writer {
+        int write(String sql, Object... params) throws SQLException;
+    }
+
+    /** The rental return {@code <rental>-X} that closes a rental after a conflict, with its refund; the same rows in both databases. */
+    private record RentalClosing(String rentalID, String sessionID, String customerID, boolean taxToCorrect, TenderType tender,
+                                 String paymentReference, List<ClosedLine> lines, String managerID, String reason, Instant at) {
+
+        String transactionID() {
+            return rentalID + "-X";
+        }
+
+        private Money sum(java.util.function.Function<ClosedLine, Money> amount) {
+            return lines.stream().map(amount).reduce(Money.ZERO, Money::plus);
+        }
+
+        /** False when the rental return was saved before (nothing is changed). */
+        boolean save(Writer w) throws SQLException {
+            if (customerID != null) {
+                w.write("INSERT INTO customer (customer_id) VALUES (?) ON CONFLICT DO NOTHING", customerID);
+            }
+            if (w.write("INSERT INTO pos_transaction (transaction_id, type, session_id, customer_id, created_at, subtotal_cents, tax_cents,"
+                    + " total_cents, is_complete, tax_to_correct) VALUES (?, 'RENTAL_RETURN', ?, ?, ?, ?, ?, ?, ?, ?)"
+                    + " ON CONFLICT (transaction_id) DO NOTHING", transactionID(), sessionID, customerID, at, sum(ClosedLine::fee),
+                    sum(ClosedLine::tax), sum(ClosedLine::refund), true, taxToCorrect) == 0) {
+                return false;
+            }
+            for (ClosedLine l : lines) {
+                w.write("INSERT INTO rental_return_line (transaction_id, line_no, rental_transaction_id, rental_line_no, returned_at,"
+                        + " condition, days_late, late_fee_cents, late_fee_tax_cents, amount_kept_cents, amount_due_cents,"
+                        + " refund_total_cents, confirmed_by) VALUES (?, ?, ?, ?, ?, 'CONFLICT', 0, 0, 0, 0, 0, ?, ?)",
+                        transactionID(), l.lineNo(), rentalID, l.lineNo(), at, l.refund(), managerID);
+            }
+            String refundID = transactionID() + "-R";
+            boolean card = tender == TenderType.CREDIT_CARD;
+            w.write("INSERT INTO refund (refund_id, transaction_id, amount_cents, tender) VALUES (?, ?, ?, ?)", refundID, transactionID(),
+                    sum(ClosedLine::refund), tender.name());
+            w.write("INSERT INTO refund_status (refund_id, status_no, status, reference, changed_at, approved_by, approval_reason)"
+                    + " VALUES (?, 1, ?, NULL, ?, ?, ?)", refundID, card ? "PENDING" : "CASH_PAID", at, card ? null : managerID,
+                    card ? null : reason);
+            return true;
+        }
+
+        /**
+         * IR-06: the record gives back the amounts of the record of the rental, so its type is RETURN, as the refund of a
+         * sale. The amounts of a RENTAL_RETURN are a late fee that the customer pays.
+         */
+        AccountingRecord accountingRecord() {
+            return new AccountingRecord(transactionID(), "RETURN", at, sum(ClosedLine::fee), sum(ClosedLine::tax), sum(ClosedLine::refund),
+                    taxToCorrect, tender, null);
+        }
+
+        /** The refund to ask to the Payment Service (IR-03); null when the rental was not paid by card. */
+        RefundRequest cardRefund() {
+            return tender == TenderType.CREDIT_CARD
+                    ? new RefundRequest(transactionID(), paymentReference, sum(ClosedLine::refund)) : null;
+        }
     }
 
     @Override

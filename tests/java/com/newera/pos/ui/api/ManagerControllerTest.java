@@ -11,6 +11,7 @@ import com.newera.pos.application.interfaces.Catalog;
 import com.newera.pos.application.interfaces.CatalogFileInfo;
 import com.newera.pos.application.interfaces.CatalogImport;
 import com.newera.pos.application.interfaces.CatalogSource;
+import com.newera.pos.application.interfaces.ConflictResolution;
 import com.newera.pos.application.interfaces.EmployeeList;
 import com.newera.pos.application.interfaces.FlaggedProduct;
 import com.newera.pos.application.interfaces.ItemHold;
@@ -71,7 +72,7 @@ class ManagerControllerTest {
                 Doubles.of(AccountingQueue.class, queue), Doubles.of(CatalogSource.class,
                         Map.of("importCatalog", a -> importAnswer)),
                 Doubles.of(SettingsRepository.class, Map.of("current", a -> new Settings(new BigDecimal("0.0825")))),
-                new EventLog());
+                null, null, new EventLog());                          // no card refund in these tests
         server = new ApiTestServer(app -> new ManagerController(handler).addRoutes(app));
     }
 
@@ -147,8 +148,8 @@ class ManagerControllerTest {
     void resolveRentalConflict() {
         store.put("resolveRentalConflict", a -> {
             calls.add("resolve " + a[0] + "/" + a[1] + "/" + a[2]);
-            return "C-OPEN".equals(a[0]) ? StoreResult.OK : "C-DOWN".equals(a[0]) ? StoreResult.NOT_AVAILABLE
-                    : StoreResult.NOT_TO_REVIEW;
+            return new ConflictResolution("C-OPEN".equals(a[0]) ? StoreResult.OK : "C-DOWN".equals(a[0]) ? StoreResult.NOT_AVAILABLE
+                    : StoreResult.NOT_TO_REVIEW, null);
         });
 
         assertEquals(400, post("/api/manager/rental-conflicts/C-OPEN/resolve", MANAGER).status());

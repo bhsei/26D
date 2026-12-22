@@ -102,7 +102,7 @@ class RegisterToStoreFlowTest {
         return id;
     }
 
-    // UC3 and UC5: the kayak is held in the store database during the rental, and free again when the return is sent
+    // TC-UC5-32: UC3 and UC5: the kayak is held in the store database during the rental, and free again when the return is sent
     @Test
     void aRentalHoldsTheKayakAndItsReturnFreesIt() {
         String rentalID = rentKayak();

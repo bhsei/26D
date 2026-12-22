@@ -15,6 +15,7 @@ import com.newera.pos.application.interfaces.Catalog;
 import com.newera.pos.application.interfaces.CatalogFileInfo;
 import com.newera.pos.application.interfaces.CatalogImport;
 import com.newera.pos.application.interfaces.CatalogSource;
+import com.newera.pos.application.interfaces.ConflictResolution;
 import com.newera.pos.application.interfaces.EmployeeList;
 import com.newera.pos.application.interfaces.FlaggedProduct;
 import com.newera.pos.application.interfaces.ItemHold;
@@ -97,7 +98,8 @@ class ManagerOperationsTest {
         Map<String, Function<Object[], Object>> store = answers();
         store.put("listStockDifferences", a -> { calls.add("differences " + a[0] + "/" + a[1]); return differences; });
         store.put("listRentalConflicts", a -> { calls.add("conflicts " + a[0] + "/" + a[1]); return conflicts; });
-        store.put("resolveRentalConflict", a -> { calls.add("resolve " + a[0] + "/" + a[1] + "/" + a[2]); return resolveAnswer; });
+        store.put("resolveRentalConflict", a -> { calls.add("resolve " + a[0] + "/" + a[1] + "/" + a[2]);
+                return new ConflictResolution(resolveAnswer, null); });
         store.put("listHolds", a -> { calls.add("holds " + a[0] + "/" + a[1]); return (Integer) a[1] == 0 ? firstPageOfHolds : secondPageOfHolds; });
         store.put("changeSetting", a -> { calls.add("setting " + a[0] + "=" + a[1] + "/" + a[2]); return settingAnswer; });
         store.put("findOpenRentalOfItem", a -> openRental);
@@ -117,7 +119,7 @@ class ManagerOperationsTest {
         CatalogSource source = fake(CatalogSource.class, answers(
                 "importCatalog", a -> { calls.add("import " + a[0] + "/" + a[1]); return importAnswer; }));
         ManagerApproval approval = new ManagerApproval(hr, new Uc4Fakes.FakeEmployeeList(), new Store("NewEra"));
-        return new ManagerHandler(approval, both, items, employees, queue, source, settings, log);
+        return new ManagerHandler(approval, both, items, employees, queue, source, settings, null, null, log);   // card refunds: RentalConflictRefundTest
     }
 
     private static ItemHold hold(String serial) {

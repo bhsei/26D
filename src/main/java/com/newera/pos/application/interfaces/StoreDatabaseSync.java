@@ -36,7 +36,7 @@ public interface StoreDatabaseSync {
 
     Page<RentalConflict> listRentalConflicts(int limit, int offset);
 
-    StoreResult resolveRentalConflict(String conflictID, String managerID, String reason);
+    ConflictResolution resolveRentalConflict(String conflictID, String managerID, String reason);
 
     StoreResult changeSetting(String key, String value, String managerID);
 

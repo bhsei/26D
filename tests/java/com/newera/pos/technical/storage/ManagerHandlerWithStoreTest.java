@@ -17,6 +17,7 @@ import com.newera.pos.application.interfaces.StoreResult;
 import com.newera.pos.domain.store.Store;
 import com.newera.pos.technical.external.stub.CatalogSourceStub;
 import com.newera.pos.technical.external.stub.HRSystemStub;
+import com.newera.pos.technical.external.stub.PaymentServiceStub;
 import com.newera.pos.technical.logging.EventLog;
 import java.math.BigDecimal;
 import java.nio.file.Path;
@@ -59,7 +60,8 @@ class ManagerHandlerWithStoreTest {
         EventLog log = new EventLog();
         ManagerApproval approval = new ManagerApproval(new HRSystemStub(), new SqliteEmployeeList(local, "R01"), new Store("NewEra"));
         handler = new ManagerHandler(approval, sync, new SqliteItemRepository(local), new SqliteEmployeeList(local, "R01"),
-                new SqliteAccountingQueue(local), new CatalogSourceStub(), new SqliteSettingsRepository(local), log);
+                new SqliteAccountingQueue(local), new CatalogSourceStub(), new SqliteSettingsRepository(local),
+                new SqliteTransactionRepository(local, "R01"), new PaymentServiceStub(), log);
     }
 
     @AfterEach

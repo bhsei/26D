@@ -48,7 +48,7 @@ class ManagerHandlerTest {
         ManagerApproval approval = new ManagerApproval(hr, new FakeEmployeeList(), new Store("NewEra"));
         handler = new ManagerHandler(approval, sync, fake(ItemRepository.class, answers()),
                 fake(EmployeeList.class, answers()), fake(AccountingQueue.class, answers()),
-                fake(CatalogSource.class, answers()), new FakeSettings(), new RecordingLog());
+                fake(CatalogSource.class, answers()), new FakeSettings(), null, null, new RecordingLog());
     }
 
     // TC-UC4-50: a store manager reviews a session that is to review: the review is recorded with who and why (FR-75)

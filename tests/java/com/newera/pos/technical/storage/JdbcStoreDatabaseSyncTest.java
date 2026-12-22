@@ -29,6 +29,7 @@ import com.newera.pos.domain.store.CashierSession;
 import com.newera.pos.domain.store.Employee;
 import com.newera.pos.domain.store.EmployeeRole;
 import com.newera.pos.domain.transactions.LineTax;
+import com.newera.pos.domain.transactions.AccountingRecord;
 import com.newera.pos.domain.transactions.Rental;
 import com.newera.pos.domain.transactions.Return;
 import com.newera.pos.domain.transactions.Sale;
@@ -766,7 +767,7 @@ class JdbcStoreDatabaseSyncTest {
     @Test
     void theStoreManagerResolvesAConflictWithANewRentalReturnAndAFullRefundOfTheLaterRental() {
         rentTheSameItemAtR02();
-        assertEquals(StoreResult.OK, syncA.resolveRentalConflict("C-R02-000001-1", "E-200", "Customer of R01 has the kayak"));
+        assertEquals(StoreResult.OK, syncA.resolveRentalConflict("C-R02-000001-1", "E-200", "Customer of R01 has the kayak").status());
         assertEquals("RENTAL_RETURN", StoreTestDb.text("SELECT type FROM pos_transaction WHERE transaction_id = 'R02-000001-X'"));
         assertEquals("CONFLICT", StoreTestDb.text("SELECT condition FROM rental_return_line WHERE transaction_id = 'R02-000001-X'"));
         assertEquals("R02-000001", StoreTestDb.text("SELECT rental_transaction_id FROM rental_return_line WHERE transaction_id = 'R02-000001-X'"));
@@ -788,11 +789,117 @@ class JdbcStoreDatabaseSyncTest {
     @Test
     void aConflictIsResolvedOnlyOnce() {
         rentTheSameItemAtR02();
-        assertEquals(StoreResult.OK, syncA.resolveRentalConflict("C-R02-000001-1", "E-200", "Reason"));
-        assertEquals(StoreResult.NOT_TO_REVIEW, syncA.resolveRentalConflict("C-R02-000001-1", "E-200", "Again"));
-        assertEquals(StoreResult.NOT_TO_REVIEW, syncA.resolveRentalConflict("C-9999", "E-200", "Unknown"));
+        assertEquals(StoreResult.OK, syncA.resolveRentalConflict("C-R02-000001-1", "E-200", "Reason").status());
+        assertEquals(StoreResult.NOT_TO_REVIEW, syncA.resolveRentalConflict("C-R02-000001-1", "E-200", "Again").status());
+        assertEquals(StoreResult.NOT_TO_REVIEW, syncA.resolveRentalConflict("C-9999", "E-200", "Unknown").status());
         assertEquals(1, StoreTestDb.count("SELECT count(*) FROM pos_transaction WHERE type = 'RENTAL_RETURN'"));
         down.set(true);
-        assertEquals(StoreResult.NOT_AVAILABLE, syncA.resolveRentalConflict("C-R02-000001-1", "E-200", "Down"));
+        assertEquals(StoreResult.NOT_AVAILABLE, syncA.resolveRentalConflict("C-R02-000001-1", "E-200", "Down").status());
+    }
+
+    // TC-UC4-204: one rental with two conflicts is closed once, and the second conflict can still be resolved
+    @Test
+    void aRentalWithTwoConflictsIsClosedOnceAndTheSecondConflictCanStillBeResolved() {
+        rentBothKayaksAtBothRegisters();
+        assertEquals(2, syncA.listRentalConflicts(10, 0).items().size());
+        assertEquals(StoreResult.OK, syncA.resolveRentalConflict("C-R02-000001-1", "E-200", "R01 has both kayaks").status());
+        assertEquals(StoreResult.OK, syncA.resolveRentalConflict("C-R02-000001-2", "E-200", "R01 has both kayaks").status());
+        assertTrue(syncA.listRentalConflicts(10, 0).items().isEmpty());
+        assertEquals(1, StoreTestDb.count("SELECT count(*) FROM pos_transaction WHERE transaction_id LIKE '%-X'"));
+        assertEquals(2, StoreTestDb.count("SELECT count(*) FROM rental_return_line WHERE transaction_id = 'R02-000001-X'"));
+        assertEquals(2 * 18119, StoreTestDb.count("SELECT sum(amount_cents) FROM refund WHERE transaction_id = 'R02-000001-X'"));
+    }
+
+    // TC-UC4-201: the closing of a rental conflict and its Accounting record are saved at the register of the store manager (IR-06, AD-06)
+    @Test
+    void theClosingOfTheRentalIsSavedAtTheRegisterOfTheStoreManagerWithItsAccountingRecord() {
+        rentTheSameItemAtR02();
+        localA.inTransaction(c -> SqliteDatabase.update(c, "DELETE FROM accounting_queue"));                  // the records of the test data
+        assertEquals(StoreResult.OK, syncA.resolveRentalConflict("C-R02-000001-1", "E-200", "R01 has the kayak").status());
+        assertEquals("R01-S0001", StoreTestDb.text("SELECT session_id FROM pos_transaction WHERE transaction_id = 'R02-000001-X'"));
+        assertEquals("R01-S0001", LocalTestDb.text(localA, "SELECT session_id FROM pos_transaction WHERE transaction_id = 'R02-000001-X'"));
+
+        AccountingRecord record = new SqliteAccountingQueue(localA).takeFirst().orElseThrow().record();
+        assertEquals("R02-000001-X", record.getTransactionID());
+        assertEquals("RETURN", record.getType());                          // the amounts of the rental are given back
+        assertEquals(Money.ofCents(7500), record.getSubtotal());
+        assertEquals(Money.ofCents(619), record.getTax());
+        assertEquals(Money.ofCents(18119), record.getTotal());
+        // the store database has the rows already: they do not go up again
+        assertEquals(0, LocalTestDb.count(localA, "SELECT count(*) FROM store_sync_list WHERE record_id LIKE 'R02-000001-X%'"));
+        assertEquals("RENTAL", new SqliteTransactionRepository(localA, "R01").lastReceipt().orElseThrow().getType());   // it has no receipt
+    }
+
+    // TC-UC4-202: without the Accounting record nothing is saved and the conflict stays open (DR-13)
+    @Test
+    void whenTheRegisterCannotSaveTheAccountingRecordTheConflictStaysOpen() {
+        rentTheSameItemAtR02();
+        localA.inTransaction(c -> SqliteDatabase.update(c, "DELETE FROM accounting_queue"));                  // the records of the test data
+        localA.inTransaction(c -> SqliteDatabase.update(c, "ALTER TABLE accounting_queue RENAME TO accounting_queue_away"));
+        assertThrows(RuntimeException.class, () -> syncA.resolveRentalConflict("C-R02-000001-1", "E-200", "Reason"));
+        assertEquals(1, syncA.listRentalConflicts(10, 0).items().size());
+        assertEquals(0, StoreTestDb.count("SELECT count(*) FROM pos_transaction WHERE transaction_id = 'R02-000001-X'"));
+
+        localA.inTransaction(c -> SqliteDatabase.update(c, "ALTER TABLE accounting_queue_away RENAME TO accounting_queue"));
+        assertEquals(StoreResult.OK, syncA.resolveRentalConflict("C-R02-000001-1", "E-200", "Reason").status());
+        assertEquals(1, LocalTestDb.count(localA, "SELECT count(*) FROM accounting_queue"));
+    }
+
+    // TC-UC4-203: a rental that was returned meanwhile is not refunded again
+    @Test
+    void aConflictOfARentalThatWasReturnedMeanwhileIsResolvedWithoutARefund() {
+        rentTheSameItemAtR02();
+        localA.inTransaction(c -> SqliteDatabase.update(c, "DELETE FROM accounting_queue"));                  // the records of the test data
+        save(repoB, rentalReturnOf(repoB, "R02-000001", "R02-000002", ItemCondition.UNDAMAGED));
+        assertTrue(syncB.sendWaitingRecordsUp().isOk());
+        assertEquals(StoreResult.OK, syncA.resolveRentalConflict("C-R02-000001-1", "E-200", "Returned already").status());
+        assertEquals(0, StoreTestDb.count("SELECT count(*) FROM pos_transaction WHERE transaction_id = 'R02-000001-X'"));
+        assertTrue(new SqliteAccountingQueue(localA).takeFirst().isEmpty());
+    }
+
+    // TC-UC4-205: the register of the closed rental finds the rental that keeps the item after the next copy
+    @Test
+    void theRegisterOfTheClosedRentalFindsTheOtherRentalAfterTheNextCopy() {
+        rentTheSameItemAtR02();
+        assertEquals("R02-000001", repoB.findOpenRentalOfItem("KY-0001").orElseThrow().transactionID());
+        syncA.resolveRentalConflict("C-R02-000001-1", "E-200", "R01 has the kayak");
+        assertTrue(syncB.copyMasterDataDown().isOk());
+        assertTrue(repoB.findOpenRentalOfItem("KY-0001").isEmpty());
+        assertEquals("R01-000002", syncB.findOpenRentalOfItem("KY-0001").rental().transactionID());
+    }
+
+    // TC-UC5-28: a rental of R01 returned at R02 is closed at R01 too, so it cannot be returned twice (AD-05, FR-57)
+    @Test
+    void aRentalReturnedAtAnotherRegisterIsClosedInTheLocalCopyToo() {
+        startRegisterB();
+        Rental other = assertInstanceOf(Rental.class, syncB.findTransaction("R01-000002").transaction());
+        save(repoB, new CompletedRentalReturn("R02-000001", NOW.plusSeconds(600), other.lines().get(0), ItemCondition.UNDAMAGED));
+        assertTrue(syncB.sendWaitingRecordsUp().isOk());
+
+        SqliteTransactionRepository repoA = new SqliteTransactionRepository(localA, "R01");
+        assertTrue(syncA.copyMasterDataDown().isOk());
+        assertTrue(repoA.findOpenRentalOfItem("KY-0001").isEmpty());
+        assertEquals("R01-000002", repoA.lastReceipt().orElseThrow().getNumber());        // not the one of R02
+        assertEquals(0, LocalTestDb.count(localA, "SELECT count(*) FROM store_sync_list WHERE record_id = 'R02-000001'"));
+        assertTrue(syncA.copyMasterDataDown().isOk());                                    // a second copy changes nothing
+        assertEquals(1, LocalTestDb.count(localA, "SELECT count(*) FROM rental_return_line"));
+    }
+
+    private void rentBothKayaksAtBothRegisters() {
+        StoreTestDb.exec("INSERT INTO rental_line (transaction_id, line_no, serial_number, rental_period_days, rental_fee_cents, fee_tax_cents,"
+                + " due_date, deposit_cents) VALUES ('R01-000002', 2, 'KY-0002', 3, 7500, 619, '2026-12-06', 10000)");
+        StoreTestDb.exec("UPDATE item SET status = 'AVAILABLE'");
+        startRegisterB();
+        Rental rental = new Rental("R02-000001", NOW);
+        rental.registerNewCustomer(repoB.nextCustomerID());
+        rental.addLine(itemsB.findItem("KY-0001").orElseThrow());
+        rental.addLine(itemsB.findItem("KY-0002").orElseThrow());
+        rental.setPeriod(1, 3);
+        rental.setPeriod(2, 3);
+        rental.setTax(List.of(new LineTax(1, Money.ofCents(619)), new LineTax(2, Money.ofCents(619))));
+        rental.complete();
+        rental.setPayment(new CashPayment(rental.getTotal(), NOW, Money.ofCents(50000)));
+        repoB.saveCompleted(rental, rental.createAccountingRecord());
+        assertTrue(syncB.sendWaitingRecordsUp().isOk());
     }
 }

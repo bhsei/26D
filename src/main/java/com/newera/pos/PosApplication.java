@@ -184,7 +184,7 @@ public class PosApplication {
                 transactions, items, settings, sync, payment, catalogSource, drawer, storeSyncJob, log, clock, executor,
                 queue, board, printer);
         ManagerHandler managerHandler = new ManagerHandler(approval, sync, items, employees, queue, catalogSource,
-                settings, log);
+                settings, transactions, payment, log);
         AtomicReference<StartUpResult> startUpResult = new AtomicReference<>();       // shown by S-01 (system_interfaces.md §3.1)
         SessionScoped<SaleHandler> saleHandler = new SessionScoped<>(register, session -> new SaleHandler(session,
                 transactions, catalog, tax, settings, paymentMethods, printer, approval));

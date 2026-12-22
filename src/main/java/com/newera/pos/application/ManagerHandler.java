@@ -3,11 +3,15 @@ package com.newera.pos.application;
 import com.newera.pos.application.interfaces.AccountingQueue;
 import com.newera.pos.application.interfaces.CatalogImport;
 import com.newera.pos.application.interfaces.CatalogSource;
+import com.newera.pos.application.interfaces.ConflictResolution;
 import com.newera.pos.application.interfaces.EmployeeList;
 import com.newera.pos.application.interfaces.ItemHold;
 import com.newera.pos.application.interfaces.ItemRepository;
 import com.newera.pos.application.interfaces.Page;
+import com.newera.pos.application.interfaces.PaymentResult;
+import com.newera.pos.application.interfaces.PaymentService;
 import com.newera.pos.application.interfaces.QueueStatus;
+import com.newera.pos.application.interfaces.RefundRequest;
 import com.newera.pos.application.interfaces.RentalConflict;
 import com.newera.pos.application.interfaces.RentalResult;
 import com.newera.pos.application.interfaces.SessionLookup;
@@ -15,7 +19,9 @@ import com.newera.pos.application.interfaces.SessionToReview;
 import com.newera.pos.application.interfaces.SettingsRepository;
 import com.newera.pos.application.interfaces.StoreDatabaseSync;
 import com.newera.pos.application.interfaces.StoreResult;
+import com.newera.pos.application.interfaces.TransactionRepository;
 import com.newera.pos.domain.catalog.ItemStatus;
+import com.newera.pos.domain.payments.RefundState;
 import com.newera.pos.technical.logging.EventLog;
 import java.math.BigDecimal;
 import java.nio.file.Path;
@@ -44,10 +50,13 @@ public class ManagerHandler {
     private final AccountingQueue queue;
     private final CatalogSource catalogSource;
     private final SettingsRepository settings;
+    private final TransactionRepository transactions;
+    private final PaymentService payment;
     private final EventLog log;
 
     public ManagerHandler(ManagerApproval approval, StoreDatabaseSync sync, ItemRepository items, EmployeeList employees,
-                          AccountingQueue queue, CatalogSource catalogSource, SettingsRepository settings, EventLog log) {
+                          AccountingQueue queue, CatalogSource catalogSource, SettingsRepository settings,
+                          TransactionRepository transactions, PaymentService payment, EventLog log) {
         this.approval = approval;
         this.sync = sync;
         this.items = items;
@@ -55,6 +64,8 @@ public class ManagerHandler {
         this.queue = queue;
         this.catalogSource = catalogSource;
         this.settings = settings;
+        this.transactions = transactions;
+        this.payment = payment;
         this.log = log;
     }
 
@@ -78,13 +89,37 @@ public class ManagerHandler {
 
     /**
      * AD-05, QA-16: the rental that has the item is kept and the other one is closed with a full refund (the store
-     * database writes the new rows). NOT_TO_REVIEW means that there is no unresolved conflict with this ID; NOT_AVAILABLE
-     * that the store database cannot be reached.
+     * database writes the new rows, and the Accounting record waits in the queue of this register). The refund of a rental
+     * paid by card is asked to the Payment Service. NOT_TO_REVIEW means that there is no unresolved conflict with this ID;
+     * NOT_AVAILABLE that the store database cannot be reached.
      */
     public StoreResult resolveRentalConflict(String conflictID, String managerID, String pin, String reason) {
         requireReason(reason);
         String manager = approve(managerID, pin);
-        return sync.resolveRentalConflict(conflictID, manager, reason);
+        ConflictResolution resolution = sync.resolveRentalConflict(conflictID, manager, reason);
+        if (resolution.cardRefund() != null) {
+            refundCard(resolution.cardRefund());
+        }
+        return resolution.status();
+    }
+
+    /**
+     * IR-03, FR-55: the refund was saved as PENDING before the Payment Service is called, so it is never lost. Only a
+     * confirmed refund changes the state. In any other case it stays PENDING and is listed in S-02 (FR-77): S-09 asks for
+     * the result again and, when the card is refused, a store manager approves the refund in cash with the customer there.
+     */
+    private void refundCard(RefundRequest request) {
+        PaymentResult answer = payment.refund(request);
+        if (answer.status() == PaymentResult.Status.NOT_AVAILABLE) {
+            answer = payment.refundStatus(request.transactionID());       // no answer: ask once with the same ID (IR-02)
+        }
+        if (answer.status() == PaymentResult.Status.APPROVED) {
+            String refundID = transactions.findRefund(request.transactionID()).orElseThrow().refundID();
+            transactions.addRefundStatus(refundID, RefundState.CARD_REFUNDED, answer.paymentReference());
+        } else {
+            log.logWarning("card refund of a rental conflict is pending", "transaction " + request.transactionID() + ", "
+                    + answer.status());
+        }
     }
 
     /**

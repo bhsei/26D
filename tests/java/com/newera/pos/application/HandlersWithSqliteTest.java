@@ -165,7 +165,7 @@ class HandlersWithSqliteTest {
         return id;
     }
 
-    // UC3 then UC5: the kayak is rented, and after the return it is available and the rental is closed
+    // TC-UC5-29: UC3 then UC5: the kayak is rented, and after the return it is available and the rental is closed
     @Test
     void aRentedKayakIsReturnedInGoodCondition() {
         String rentalID = rentKayak();
@@ -192,7 +192,7 @@ class HandlersWithSqliteTest {
         assertEquals(FindRentalResult.Status.RENTAL_NOT_OPEN, again.selectRental(rentalID).status());
     }
 
-    // UC3 then UC5 with a damaged kayak: only a store manager with the right PIN confirms it, and the kayak goes to maintenance
+    // TC-UC5-30: UC3 then UC5 with a damaged kayak: only a store manager with the right PIN confirms it, and the kayak goes to maintenance
     @Test
     void aDamagedKayakNeedsAStoreManagerAndGoesToMaintenance() {
         String rentalID = rentKayak();
@@ -207,7 +207,7 @@ class HandlersWithSqliteTest {
         assertEquals("E-200", register.text("SELECT confirmed_by FROM rental_return_line WHERE rental_transaction_id = ?", rentalID));
     }
 
-    // UC5 with the open rental of the test data (R01-000002): found by the customer, and its kayak is free again after the return
+    // TC-UC5-31: UC5 with the open rental of the test data (R01-000002): found by the customer, and its kayak is free again after the return
     @Test
     void aRentalOfTheTestDataIsFoundByTheCustomerAndItsKayakIsFreeAgain() {
         RentalReturnHandler back = register.rentalReturnHandler();
