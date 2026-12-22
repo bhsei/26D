@@ -395,12 +395,12 @@ The unit cases are in the test classes of the table (`StoreSyncJobTest`, `Accoun
 | TC-UC4-190 | The status board keeps the last call and the last success of each system | NFR-15 | `MemorySystemStatusBoardTest` | Pass |
 | TC-UC4-191 | A system that never answered has no last success | NFR-15 | `MemorySystemStatusBoardTest` | Pass |
 | TC-UC4-192 | The adapters report every call to the board: AVAILABLE when answered, NOT_AVAILABLE when not, and back after the next answer |  NFR-15, AD-07 | `AdapterStatusBoardTest` | Pass |
-| TC-UC4-195 | The holds are listed oldest first; an old hold is removed, the hold of a rented item is not (409), a second removal finds no hold | AD-05, QA-16 | `ManagerHandlerWithStoreTest` (PostgreSQL) | Not run |
-| TC-UC4-196 | The default tax rate is written to the store database and reaches the register with the next copy of the master data | FR-69, IR-05 | `ManagerHandlerWithStoreTest` (PostgreSQL) | Not run |
-| TC-UC4-197 | A wrong PIN, a cashier or a rate that is not a fraction change nothing in the store database | BR-04, NFR-07, FR-69 | `ManagerHandlerWithStoreTest` (PostgreSQL) | Not run |
-| TC-UC4-198 | A session is reviewed once; a wrong session ID is not found (404), an empty reason or a wrong PIN write nothing (Contract 29, issue #73) | FR-74, AD-05 | `ManagerHandlerWithStoreTest` (PostgreSQL) | Not run |
-| TC-UC4-199 | The catalog file is imported once; stock and the RENTED status are kept; a second import is NO_NEW_FILE | IR-17 | `ManagerHandlerWithStoreTest` (PostgreSQL) | Not run |
-| TC-UC4-200 | With the store database down the operations answer not available and change nothing | AD-05 | `ManagerHandlerWithStoreTest` (PostgreSQL) | Not run |
+| TC-UC4-195 | The holds are listed oldest first; an old hold is removed, the hold of a rented item is not (409), a second removal finds no hold | AD-05, QA-16 | `ManagerHandlerWithStoreTest` (PostgreSQL) | Pass |
+| TC-UC4-196 | The default tax rate is written to the store database and reaches the register with the next copy of the master data | FR-69, IR-05 | `ManagerHandlerWithStoreTest` (PostgreSQL) | Pass |
+| TC-UC4-197 | A wrong PIN, a cashier or a rate that is not a fraction change nothing in the store database | BR-04, NFR-07, FR-69 | `ManagerHandlerWithStoreTest` (PostgreSQL) | Pass |
+| TC-UC4-198 | A session is reviewed once; a wrong session ID is not found (404), an empty reason or a wrong PIN write nothing (Contract 29, issue #73) | FR-74, AD-05 | `ManagerHandlerWithStoreTest` (PostgreSQL) | Pass |
+| TC-UC4-199 | The catalog file is imported once; stock and the RENTED status are kept; a second import is NO_NEW_FILE | IR-17 | `ManagerHandlerWithStoreTest` (PostgreSQL) | Pass |
+| TC-UC4-200 | With the store database down the operations answer not available and change nothing | AD-05 | `ManagerHandlerWithStoreTest` (PostgreSQL) | Pass |
 
 | ID | Title and expected result (system API, level: integration) | Requirements | Status |
 |---|---|---|---|
