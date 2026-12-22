@@ -191,6 +191,11 @@ public class Return extends Transaction {
     }
 
     @Override
+    protected String originalReceiptNumber() {
+        return sale == null ? null : sale.getReceiptNumber();
+    }
+
+    @Override
     protected List<Receipt.Line> receiptLines() {
         List<Receipt.Line> result = new ArrayList<>();
         for (ReturnLineItem l : lines) {
