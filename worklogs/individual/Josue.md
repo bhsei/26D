@@ -140,3 +140,16 @@ Team: D · Project: NewEra POS / Role: Quality and Requirements
 **Hours:** 12
 **Problems:** Validating the routes with real Javalin locally instead of only against the unit fakes, and keeping the manager list signatures consistent with the contracts while adding pagination. The full mvn test ended green (565 tests, 0 failures, 48 skipped for PostgreSQL).
 **Next:** Close the storage gaps (removeHold audit, CONFLICT_NOT_OPEN semantics), run the integration tests on a machine with PostgreSQL, and start the W15 tasks.
+
+### W15
+**What I did:**
+- Fixed the `removeHold` defect: `findOpenRentalOfItem` only checks other registers, so R01 could remove a hold on an item rented by R01 itself. `ManagerHandler` now checks the local item status and returns 409 if RENTED (TC-UC4-163).
+- Added PostgreSQL integration tests for manager operations: `ManagerHandlerWithStoreTest` (TC-UC4-195 to 200), run by Haifa with PostgreSQL 16: 6 tests, 0 failures, 0 skipped.
+- Closed Issue #73 (Contract 29 / `SessionLookup.NOT_FOUND`).
+- Fixed Issue #78 (`GET /api/refunds` did not list `NEEDS_APPROVAL` refunds): added `status=PENDING|NEEDS_APPROVAL` (default PENDING, other -> 400), each item includes status; updated §3.8; tests TC-UC4-164, TC-UC4-212 and TC-API-47. Renumbered the case to TC-UC4-212 to avoid collision with UC5 cases 201-211.
+- Recorded TC-UC4-100 to 109 results from section 4.3 (Yasmine/Haifa): 106 and 107 Pass; 100, 101, 109 Partly; 102-105, 108 Not run with automated coverage.
+- Confirmed storage gaps (`removeHold` audit, `CONFLICT_NOT_OPEN`) need no code change; documented as reviewed and accepted.
+- Wrote section 3.4 and contributed to D-6, D-7 and D-8 in `docs/testing/test_report.md`; aligned `system_interfaces.md` §3.1 for confirm-close.
+**Hours:** 12
+**Problems:** PostgreSQL tests could not be run on my laptop; Haifa ran them with PostgreSQL 16. The 400 for a bare number was fixed by Alfonso in ApiJson (D-8, TC-API-02). confirm-close wording aligned in §3.1. #78 remains open until Haifa's menu uses NEEDS_APPROVAL.
+**Next:** Close remaining defects from the acceptance run, close #78 after Haifa's menu update, and prepare W16 release notes and final pitch.
