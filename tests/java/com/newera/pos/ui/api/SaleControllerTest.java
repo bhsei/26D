@@ -97,7 +97,8 @@ class SaleControllerTest {
         assertEquals(404, server.send("POST", sale + "/end", null).status());
     }
 
-    // TC-API-02: errors of the sale routes: 404 unknown item or sale, 400 invalid input, 409 sale without lines
+    // TC-API-02: errors of the sale routes: 404 unknown item or sale, 400 invalid input (also an amount sent as a bare
+    // number instead of a string, system_interfaces.md §2), 409 sale without lines
     @Test
     void errors() {
         String sale = "/api/sales/" + server.send("POST", "/api/sales", null).text("saleID");
@@ -107,6 +108,7 @@ class SaleControllerTest {
         assertEquals(400, server.send("POST", sale + "/lines", "{\"itemID\": \"P-1002\", \"quantity\": 1.5}").status());
         assertEquals(400, server.send("POST", sale + "/lines", "{\"itemID\": \"P-1002\", \"quantity\": 0}").status());
         assertEquals(400, server.send("POST", sale + "/lines", "not json").status());
+        assertEquals(400, server.send("POST", sale + "/payment", "{\"tenderType\": \"CASH\", \"amount\": 10000}").status());
         assertEquals(404, server.send("POST", "/api/sales/R01-999999/end", null).status());
         assertEquals("NO_LINES", server.send("POST", sale + "/end", null).text("error"));
         assertEquals(409, server.send("POST", "/api/sales", null).status());     // one sale at a time
