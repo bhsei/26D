@@ -40,6 +40,7 @@ package "application (members in diagram 1 of 3)" {
   class RentalReturnHandler <<handler>>
   class ManagerApproval <<handler>>
   class AccountingSender <<handler>>
+  class StoreSyncJob <<handler>>
   class CashPaymentMethod <<payment>>
   class CreditCardPaymentMethod <<payment>>
   class CheckPaymentMethod <<payment>>
@@ -74,6 +75,10 @@ package "application.interfaces" {
   interface CashDrawer <<interface>> {
     + open(reason : DrawerReason, employeeID : String) : DrawerStatus
   }
+  interface SystemStatusBoard <<interface>> {
+    + report(system : String, available : boolean, at : DateTime) : void «new»
+    + last(system : String) : Optional<Call> «new»
+  }
 }
 
 package "technical.external" {
@@ -82,6 +87,7 @@ package "technical.external" {
   class AccountingSystemAdapter <<impl>>
   class HRSystemAdapter <<impl>>
   class CatalogSourceAdapter <<impl>>
+  class TimedCall <<impl>>
 }
 package "technical.devices" {
   class CardReaderDriver <<impl>>
@@ -94,6 +100,7 @@ package "technical.logging" {
     + logDrawerOpening(time : DateTime, employeeID : String, reason : DrawerReason) : void
     + logFailedAttempt(system : String, time : DateTime, error : String) : void
   }
+  class MemorySystemStatusBoard <<impl>>
 }
 
 PaymentService <|.. PaymentServiceAdapter
@@ -104,6 +111,7 @@ CatalogSource <|.. CatalogSourceAdapter
 CardReader <|.. CardReaderDriver
 ReceiptPrinter <|.. ReceiptPrinterDriver
 CashDrawer <|.. CashDrawerDriver
+SystemStatusBoard <|.. MemorySystemStatusBoard
 
 ' ---------- who uses the interfaces ----------
 SessionHandler --> CatalogSource
@@ -112,6 +120,11 @@ SessionHandler --> PaymentService : voidAuthorization
 SessionHandler --> CashDrawer
 SessionHandler --> ReceiptPrinter : reprints
 ManagerHandler --> CatalogSource : importCatalog
+ManagerHandler --> PaymentService : refund, refundStatus «new»
+ReturnHandler --> PaymentService : refundStatus «new»
+RentalReturnHandler --> PaymentService : refundStatus «new»
+SessionHandler --> SystemStatusBoard : getSystemStatus
+StoreSyncJob --> SystemStatusBoard : store database
 SessionHandler --> EventLog
 SaleHandler --> TaxCalculator
 SaleHandler --> ReceiptPrinter
@@ -127,10 +140,13 @@ CreditCardPaymentMethod --> CardReader
 CheckPaymentMethod --> PaymentService
 CashPaymentMethod --> CashDrawer
 
-PaymentServiceAdapter ..> EventLog
-AccountingSystemAdapter ..> EventLog
-HRSystemAdapter ..> EventLog
-TaxCalculatorAdapter ..> EventLog
+PaymentServiceAdapter ..> TimedCall
+AccountingSystemAdapter ..> TimedCall
+HRSystemAdapter ..> TimedCall
+TaxCalculatorAdapter ..> TimedCall
+CatalogSourceAdapter ..> TimedCall
+TimedCall ..> EventLog : failed attempts
+TimedCall ..> SystemStatusBoard : result of every call
 CashDrawerDriver ..> EventLog
 AccountingSender ..> EventLog
 
@@ -140,6 +156,7 @@ note bottom of EventLog
   application.interfaces and are not drawn (system_interfaces.md 4.1 to 4.3): PaymentRequest, RefundRequest,
   PaymentResult, TaxRequest, TaxResult, Acknowledgement (RECEIVED, REJECTED, NOT_AVAILABLE), EmployeeCheck,
   EmployeeListResult, CatalogImport, CardReadResult, PrinterStatus, DrawerStatus, DrawerReason.
+  TimedCall runs a call of an adapter with its timeout; SystemStatusBoard keeps the last call of each system in memory (NFR-15).
   EventLog.logFailedAttempt comes from AD-06; logWarning is used for a rejected catalog file (dsd_uc4_startUp).
   CatalogImport: NO_NEW_FILE, VALID (with the Catalog and its CatalogFileInfo), REJECTED, NOT_AVAILABLE.
 end note

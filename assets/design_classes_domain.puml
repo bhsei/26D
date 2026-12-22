@@ -62,8 +62,8 @@ package "domain.store" {
     - reviewReason : String
     + createSale(id : String) : Sale
     + createReturn(id : String) : Return «new»
-    + createRental(id : String) : Rental «new»
-    + createRentalReturn(id : String) : RentalReturn «new»
+    + createRental(id : String, dateTime : DateTime) : Rental «new»
+    + createRentalReturn(id : String, dateTime : DateTime) : RentalReturn «new»
     + hasOpenTransaction() : boolean
     + recordClosingCash(amount : Money) : CashCount
     + expectedCash() : Money
