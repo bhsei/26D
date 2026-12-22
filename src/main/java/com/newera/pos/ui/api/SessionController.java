@@ -8,6 +8,7 @@ import com.newera.pos.application.OpeningResult;
 import com.newera.pos.application.SessionHandler;
 import com.newera.pos.application.StartUpResult;
 import com.newera.pos.application.interfaces.PrinterStatus;
+import com.newera.pos.domain.payments.RefundState;
 import io.javalin.Javalin;
 import io.javalin.http.Context;
 import java.util.LinkedHashMap;
@@ -132,15 +133,20 @@ public class SessionController {
         ctx.json(handler.getSystemStatus());
     }
 
-    /** FR-77: the pending card refunds of this register; only the status PENDING exists. */
+    /** FR-77: the card refunds of this register that are PENDING (default) or NEEDS_APPROVAL; another status is a 400. */
     void listPendingRefunds(Context ctx) {
         String status = ctx.queryParam("status");
-        if (status != null && !status.equals("PENDING")) {
-            throw ApiException.invalid("Only the status PENDING can be listed");
+        RefundState state;
+        if (status == null || status.equals("PENDING")) {
+            state = RefundState.PENDING;
+        } else if (status.equals("NEEDS_APPROVAL")) {
+            state = RefundState.NEEDS_APPROVAL;
+        } else {
+            throw ApiException.invalid("Only the status PENDING or NEEDS_APPROVAL can be listed");
         }
-        // §3.8: kind, id (the transaction ID of the return or rental return), date and amount
-        ctx.json(Map.of("refunds", handler.listPendingRefunds(number(ctx, "limit", 20), number(ctx, "offset", 0)).stream()
-                .map(r -> Map.of("kind", r.kind(), "id", r.transactionID(), "refundID", r.refundID(),
+        // §3.8: kind, id (the transaction ID of the return or rental return), status, date and amount
+        ctx.json(Map.of("refunds", handler.listPendingRefunds(state, number(ctx, "limit", 20), number(ctx, "offset", 0)).stream()
+                .map(r -> Map.of("kind", r.kind(), "id", r.transactionID(), "refundID", r.refundID(), "status", state.name(),
                         "amount", r.amount(), "date", r.since())).toList()));
     }
 

@@ -34,6 +34,7 @@ import com.newera.pos.application.interfaces.StorageException;
 import com.newera.pos.application.interfaces.StoreDatabaseSync;
 import com.newera.pos.application.interfaces.StoreResult;
 import com.newera.pos.application.interfaces.TransactionRepository;
+import com.newera.pos.domain.payments.RefundState;
 import com.newera.pos.domain.shared.Money;
 import com.newera.pos.domain.store.CashierSession;
 import com.newera.pos.domain.store.EmployeeRole;
@@ -105,6 +106,7 @@ class SessionHandlerTest {
     QueueStatus queueStatus;
     List<Transaction> savedTransactions;
     List<PendingRefund> pendingRefunds;
+    List<PendingRefund> refusedRefunds;
     List<String> printed;                       // receipt numbers sent to the printer
     PrinterStatus printerAnswer;
     Receipt lastReceipt;
@@ -137,6 +139,7 @@ class SessionHandlerTest {
         queueStatus = new QueueStatus(0, null, false, null, null);
         savedTransactions = new ArrayList<>();
         pendingRefunds = new ArrayList<>();
+        refusedRefunds = new ArrayList<>();
         printed = new ArrayList<>();
         printerAnswer = PrinterStatus.READY;
         lastReceipt = null;
@@ -158,7 +161,7 @@ class SessionHandlerTest {
                 "findOpenRentalOfItem", a -> openRentalOfItem,
                 "findReceipt", a -> savedTransactions.stream().filter(t -> t.transactionID().equals(a[0])).findFirst().map(Transaction::getReceipt),
                 "lastReceipt", a -> Optional.ofNullable(lastReceipt),
-                "findPendingRefunds", a -> pendingRefunds));
+                "findRefundsInState", a -> a[0] == RefundState.PENDING ? pendingRefunds : refusedRefunds));
         ItemRepository items = fake(ItemRepository.class, answers(
                 "localHolds", a -> localHolds,
                 "removeLocalHold", a -> { removedLocalHolds.add((String) a[0]); return null; }));
@@ -963,6 +966,21 @@ class SessionHandlerTest {
 
         assertEquals(List.of("RETURN", "RENTAL_RETURN"), list.stream().map(PendingRefund::kind).toList());
         assertEquals("RR-1", list.get(1).transactionID());
+    }
+
+    // TC-UC4-164: the refunds refused by the Payment Service are listed with the state NEEDS_APPROVAL, and only with it (FR-77)
+    @Test
+    void TC_UC4_164_refused_refunds_are_listed_with_their_own_state() {
+        pendingRefunds.add(new PendingRefund("RET-1", "RETURN", "F-1", Money.ofCents(2_500), "REF-1", NOW));
+        refusedRefunds.add(new PendingRefund("RR-7", "RENTAL_RETURN", "F-7", Money.ofCents(4_000), null, NOW));
+        SessionHandler handler = handler();
+
+        assertEquals(List.of("RR-7"), handler.listPendingRefunds(RefundState.NEEDS_APPROVAL, 20, 0).stream()
+                .map(PendingRefund::transactionID).toList());
+        assertEquals(List.of("RET-1"), handler.listPendingRefunds(RefundState.PENDING, 20, 0).stream()
+                .map(PendingRefund::transactionID).toList());
+        assertThrows(IllegalArgumentException.class, () -> handler.listPendingRefunds(RefundState.CARD_REFUNDED, 20, 0));
+        assertThrows(IllegalArgumentException.class, () -> handler.listPendingRefunds(RefundState.NEEDS_APPROVAL, 0, 0));
     }
 
     // TC-UC4-158: a wrong page (limit 0 or more than 100, negative offset) is refused

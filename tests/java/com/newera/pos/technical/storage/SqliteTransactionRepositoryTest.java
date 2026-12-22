@@ -267,6 +267,27 @@ class SqliteTransactionRepositoryTest {
         assertEquals("R02-000153", LocalTestDb.text(db, "SELECT original_transaction_id FROM return_line WHERE transaction_id = 'R01-000003'"));
     }
 
+    // FR-77: a refund that the Payment Service refused is listed with NEEDS_APPROVAL, not with PENDING, until it is paid in cash
+    @Test
+    void aRefusedCardRefundIsListedAsNeedsApprovalUntilItIsPaidInCash() {
+        Sale card = paidSale("R01-000003", true);
+        saveSale(card);
+        Return ret = returnOf(card, "R01-000004", "P-1001", 1, ItemCondition.RESELLABLE, RefundOutcome.pending());
+        save(ret, ret.complete());
+        assertEquals(1, repo.findRefundsInState(RefundState.PENDING, 20, 0).size());
+        assertTrue(repo.findRefundsInState(RefundState.NEEDS_APPROVAL, 20, 0).isEmpty());
+
+        repo.addRefundStatus("R01-000004-R", RefundState.NEEDS_APPROVAL, null);
+        assertTrue(repo.findPendingRefunds(20, 0).isEmpty());
+        List<PendingRefund> refused = repo.findRefundsInState(RefundState.NEEDS_APPROVAL, 20, 0);
+        assertEquals(1, refused.size());
+        assertEquals("R01-000004", refused.get(0).transactionID());
+        assertEquals("RETURN", refused.get(0).kind());
+
+        repo.addRefundStatus("R01-000004-R", RefundState.CASH_PAID, null, "E-200", "Card refused");
+        assertTrue(repo.findRefundsInState(RefundState.NEEDS_APPROVAL, 20, 0).isEmpty());
+    }
+
     @Test
     void aCardRefundWithoutAnswerIsPendingUntilItsStatusChanges() {
         Sale card = paidSale("R01-000003", true);

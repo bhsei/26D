@@ -18,6 +18,7 @@ import com.newera.pos.application.interfaces.ItemRepository;
 import com.newera.pos.application.interfaces.PaymentService;
 import com.newera.pos.application.interfaces.PendingRefund;
 import com.newera.pos.application.interfaces.QueueStatus;
+import com.newera.pos.domain.payments.RefundState;
 import com.newera.pos.domain.transactions.Receipt;
 import com.newera.pos.application.interfaces.ReceiptPrinter;
 import com.newera.pos.application.interfaces.SessionRepository;
@@ -214,8 +215,9 @@ class SessionControllerTest {
     // TC-API-47: the pending refunds of the register with the kind of each one; another status is a 400 (FR-77)
     @Test
     void pendingRefunds() {
-        transactionAnswers.put("findPendingRefunds",
-                a -> List.of(new PendingRefund("RET-1", "RETURN", "F-1", Money.ofCents(2_500), "REF-1", NOW)));
+        transactionAnswers.put("findRefundsInState", a -> a[0] == RefundState.PENDING
+                ? List.of(new PendingRefund("RET-1", "RETURN", "F-1", Money.ofCents(2_500), "REF-1", NOW))
+                : List.of(new PendingRefund("RR-7", "RENTAL_RETURN", "F-7", Money.ofCents(4_000), null, NOW)));
 
         ApiTestServer.Answer answer = server.send("GET", "/api/refunds?status=PENDING&limit=20&offset=0", null);
 
@@ -223,7 +225,16 @@ class SessionControllerTest {
         assertEquals("RETURN", answer.json().path("refunds").get(0).path("kind").asText());
         assertEquals("RET-1", answer.json().path("refunds").get(0).path("id").asText());
         assertEquals("25.00", answer.json().path("refunds").get(0).path("amount").asText());
+        assertEquals("PENDING", answer.json().path("refunds").get(0).path("status").asText());
+        assertEquals("RET-1", server.send("GET", "/api/refunds", null).json().path("refunds").get(0).path("id").asText());   // default PENDING
+
+        ApiTestServer.Answer refused = server.send("GET", "/api/refunds?status=NEEDS_APPROVAL", null);
+        assertEquals(200, refused.status());
+        assertEquals("RR-7", refused.json().path("refunds").get(0).path("id").asText());
+        assertEquals("RENTAL_RETURN", refused.json().path("refunds").get(0).path("kind").asText());
+        assertEquals("NEEDS_APPROVAL", refused.json().path("refunds").get(0).path("status").asText());
         assertEquals(400, server.send("GET", "/api/refunds?status=DONE", null).status());
+        assertEquals(400, server.send("GET", "/api/refunds?status=CARD_REFUNDED", null).status());
         assertEquals(400, server.send("GET", "/api/refunds?limit=0", null).status());
     }
 

@@ -27,6 +27,7 @@ import com.newera.pos.application.interfaces.StoreResult;
 import com.newera.pos.application.interfaces.SystemStatusBoard;
 import com.newera.pos.application.interfaces.TransactionRepository;
 import com.newera.pos.domain.catalog.ProductCatalog;
+import com.newera.pos.domain.payments.RefundState;
 import com.newera.pos.domain.shared.Money;
 import com.newera.pos.domain.store.CashCount;
 import com.newera.pos.domain.store.CashierSession;
@@ -391,13 +392,24 @@ public class SessionHandler {
         }
     }
 
-    /** FR-77, FR-26, FR-55: the returns and rental returns of this register with a card refund still pending. */
-    public List<PendingRefund> listPendingRefunds(int limit, int offset) {
+    /**
+     * FR-77, FR-26, FR-55: the returns and rental returns of this register with a card refund that is still PENDING or
+     * that the Payment Service refused (NEEDS_APPROVAL); another state is an IllegalArgumentException (400).
+     */
+    public List<PendingRefund> listPendingRefunds(RefundState status, int limit, int offset) {
+        if (status != RefundState.PENDING && status != RefundState.NEEDS_APPROVAL) {
+            throw new IllegalArgumentException("Only the states PENDING and NEEDS_APPROVAL can be listed");
+        }
         if (limit < 1 || limit > ManagerHandler.MAX_LIMIT || offset < 0) {
             throw new IllegalArgumentException("The limit must be between 1 and " + ManagerHandler.MAX_LIMIT
                     + " and the offset 0 or more");
         }
-        return transactions.findPendingRefunds(limit, offset);
+        return transactions.findRefundsInState(status, limit, offset);
+    }
+
+    /** The pending refunds (state PENDING). */
+    public List<PendingRefund> listPendingRefunds(int limit, int offset) {
+        return listPendingRefunds(RefundState.PENDING, limit, offset);
     }
 
     /** The first page of the pending refunds. */

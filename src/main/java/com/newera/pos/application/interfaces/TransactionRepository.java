@@ -40,7 +40,16 @@ public interface TransactionRepository {
     /** The refund of a saved return or rental return with its current state, or empty when it has none. */
     Optional<RefundRecord> findRefund(String transactionID);
 
-    List<PendingRefund> findPendingRefunds(int limit, int offset);
+    /** The refunds whose current state is PENDING, oldest first (FR-77). */
+    default List<PendingRefund> findPendingRefunds(int limit, int offset) {
+        return findRefundsInState(RefundState.PENDING, limit, offset);
+    }
+
+    /**
+     * The returns and rental returns of this register whose card refund is in the given current state, oldest first:
+     * PENDING (not known yet) or NEEDS_APPROVAL (refused, a store manager can pay it in cash). FR-77, FR-26, FR-55.
+     */
+    List<PendingRefund> findRefundsInState(RefundState state, int limit, int offset);
 
     void saveOpenAuthorization(String transactionID, String paymentReference);
 
