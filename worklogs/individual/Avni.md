@@ -161,3 +161,15 @@
   - The test data had no `default_tax_rate` setting, so the default tax rate could not be read when the Tax Calculator was down; I told Borja and he added it to the test data on Sun 13 Dec (my integration test no longer adds it itself).
   - The card and check payment of a rental (FR-64, FR-65, FR-67) have no rental test case yet; they use the payment methods of UC1, which are tested there.
 - **Next:** Run the acceptance test cases AC-01 to AC-05 and write their results in the test report (W15), and prepare the release and the investment pitch (W16).
+
+## W15
+- **What I did:**
+  - Made the acceptance run of AC-01 to AC-05 (SRS 4.1): wrote `SaleAcceptanceTest`, which runs each case on the whole POS through the system API (routes of `SaleController`, real `SaleHandler`, SQLite with the test data, real cash and card payment methods, simulated card reader and printer, Payment Service stub behind its adapter). AC-01 card approved, AC-02 unknown item, AC-03 cash with change, AC-04 card declined, AC-05 Payment Service not available (retry approved once, or cash). All 5 cases Pass on GitHub Actions (6 tests; whole suite 597 tests, 0 failures).
+  - Wrote the results of AC-01 to AC-05 in the test report (section 4.1), with the differences from the written cases (shorter timeout in AC-05, answers of the API instead of the screen).
+  - Wrote the UC3 part of the test report (section 3.3): 60 cases (21 domain, 28 handler, 5 system API, 6 SQLite), all Pass; FR-30 to FR-39 covered; the card and check payment of a rental only covered through UC1 and AC-01.
+  - Set AC-01 to AC-05 to Pass in the test plan v0.1.19 (section 5.6).
+- **Hours:** 7 h
+- **Problems:**
+  - The test report structure came on Tuesday morning instead of Monday evening, so the run and the report parts were done on the last day.
+  - The Payment Service stub can only decline or be late from the code, not from the screens, so AC-04 and AC-05 cannot be tried by hand in the browser; they are run by the test.
+- **Next:** Release notes and investment pitch (W16), and the final presentation on Wed 30 Dec.
