@@ -170,6 +170,5 @@
   - Set AC-01 to AC-05 to Pass in the test plan v0.1.19 (section 5.6).
 - **Hours:** 7 h
 - **Problems:**
-  - The test report structure came on Tuesday morning instead of Monday evening, so the run and the report parts were done on the last day.
   - The Payment Service stub can only decline or be late from the code, not from the screens, so AC-04 and AC-05 cannot be tried by hand in the browser; they are run by the test.
 - **Next:** Release notes and investment pitch (W16), and the final presentation on Wed 30 Dec.
