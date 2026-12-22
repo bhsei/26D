@@ -9,6 +9,7 @@ Team D · Software Engineering · BUAA · Increment 3 (Implementation and test)
 | 0.3 | 2026-12-22 | Borja | UC5 (§3.5), whole suite with PostgreSQL (§5), defects of UC5 and of the storage (§6) and their limitations (§7) |
 | 0.4 | 2026-12-22 | Yasmine | S-07 tried in the browser with PostgreSQL (§4.2), its defect D-5 (§6, Issue #77) and the limit of the demo without PostgreSQL (§7) |
 | 0.5 | 2026-12-22 | Josué | UC4 and storage results (§3.4), my run of the whole suite (§5) and defects D-6, D-7 and D-8 (§6) |
+| 0.6 | 2026-12-22 | Avni | Acceptance run AC-01 to AC-05 with `SaleAcceptanceTest` (§4.1) |
 
 This report gives the results of the tests of `test_plan.md`: what was run, on which environment, the results and the defects found. The test cases themselves stay in the test plan; here every case is named only by its ID.
 
@@ -107,11 +108,19 @@ Run on the whole POS (screens or system API, real handlers, SQLite, stubs) on 22
 
 | ID | Title | Result | Notes |
 |---|---|---|---|
-| AC-01 | Normal sale, credit card approved | | |
-| AC-02 | Invalid item identifier | | |
-| AC-03 | Cash payment with change | | |
-| AC-04 | Credit card declined | | |
-| AC-05 | Payment Service not available | | |
+| AC-01 | Normal sale, credit card approved | Pass | Total 172.10 (tax 13.11); card approved with the last 4 digits 4242 only; the sale is saved; stock P-1001 4 → 3 and P-1002 10 → 8; the receipt shows the card tender, the total and only 4242 |
+| AC-02 | Invalid item identifier | Pass | `P-9999` answers 404 `UNKNOWN_ITEM` "Unknown item P-9999" and no line is added; the next item is line 2, subtotal 124.49, and the sale is paid |
+| AC-03 | Cash payment with change | Pass | Cash 100.00 is refused (422 `WRONG_AMOUNT`) and nothing is saved; cash 200.00 is approved with change 27.90 and the drawer opened; the receipt shows 200.00 tendered and 27.90 change |
+| AC-04 | Credit card declined | Pass | Card with a `DECLINE` token: DECLINED "insufficient funds"; nothing saved, stock unchanged (4 and 10), no receipt; then cash 200.00 completes the sale |
+| AC-05 | Payment Service not available | Pass | Two tests. The Payment Service answers after the timeout: NOT_AVAILABLE, nothing saved, the failed call is logged without card data. Then (a) the retry with the same transaction ID is approved with one authorization only (`AUTH000001`), or (b) cash completes the sale |
+
+How it runs: `SaleAcceptanceTest` (6 tests: AC-01 to AC-04 and two for AC-05), the same way as TC-UC2-51. A sale of the test data (P-1001 x 1 and P-1002 x 2) is made with the routes of `SaleController` and the real `SaleHandler`, on the local database (SQLite in memory with the test data), with the Tax Calculator stub, the real `CashPaymentMethod` and `CreditCardPaymentMethod`, the simulated card reader and printer, and the Payment Service stub behind the real `PaymentServiceAdapter`. Each case checks the answer that the cashier gets and what the POS saved, printed and took from the stock.
+
+Run on 22 Dec: by GitHub Actions on the push of `f845954` (`mvn -B test` with the PostgreSQL service): `SaleAcceptanceTest` 6 tests, 0 failures; whole suite 597 tests, 0 failures, 0 errors, 0 skipped, BUILD SUCCESS.
+
+Differences from the written cases (test plan §5.6):
+- AC-05: the adapter has a timeout of 0.3 s in the test instead of the 10 s of `PaymentServiceAdapter.TIMEOUT`, so the test does not wait 10 s; the stub answers after 2 s. The behaviour is the same.
+- The cases check the answers of the system API, not the text on the screen (for example the message of AC-05 that the card payment is not available). The Accounting record of AC-01 is not checked here; it is checked by the tests of the repository (`SqliteTransactionRepositoryTest`).
 
 ### 4.2 TC-UC2-51 (Yasmine)
 
