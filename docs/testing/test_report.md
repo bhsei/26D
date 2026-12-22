@@ -7,6 +7,7 @@ Team D · Software Engineering · BUAA · Increment 3 (Implementation and test)
 | 0.1 | 2026-12-22 | Alfonso | Structure of the report and owners of each section |
 | 0.2 | 2026-12-22 | Yasmine | UC2 results (section 3.2) and the acceptance case TC-UC2-51 (section 4.2) |
 | 0.3 | 2026-12-22 | Borja | UC5 (§3.5), whole suite with PostgreSQL (§5), defects of UC5 and of the storage (§6) and their limitations (§7) |
+| 0.4 | 2026-12-22 | Yasmine | S-07 tried in the browser with PostgreSQL (§4.2), its defect D-5 (§6, Issue #77) and the limit of the demo without PostgreSQL (§7) |
 
 This report gives the results of the tests of `test_plan.md`: what was run, on which environment, the results and the defects found. The test cases themselves stay in the test plan; here every case is named only by its ID.
 
@@ -61,7 +62,7 @@ What was added and checked in W14 and W15:
 - the pending refund mode of S-07 (`GET /api/returns/{id}/refund`, TC-UC2-52);
 - FR-29: the receipt of a return shows the receipt number of the original sale (TC-UC2-53, TC-UC2-51).
 
-Defects: see section 6. One defect of the screens was found while trying S-07 in the browser: the hint "No open cashier session" was shown for every 409 answer (for example "Store database not available"). It is fixed in commit `ec8c718`.
+Defects: see section 6. One defect of the screens was found while trying S-07 in the browser: the hint "No open cashier session" was shown for every 409 answer (for example "Store database not available"). It is defect D-5 (section 6, Issue #77) and is fixed in commit `ec8c718`.
 
 ### 3.3 UC3 Process Rental (Avni)
 
@@ -108,6 +109,15 @@ Checked in both parts:
 - **Card:** the confirmation answers `CARD_REFUNDED`; the refund answers `CARD_REFUNDED` and the tender `CREDIT_CARD`; the Payment Service stub has approved the refund of the return.
 - In both: the refund is the total of the sale, and the printed receipt of the return has the receipt number of the sale (FR-29) and its own receipt number.
 
+S-07 in the browser, by hand: the screen of the return was tried on 22 Dec (by Haifa, on her computer) with a temporary PostgreSQL store database (empty, with the schema and the permissions only), the demo data (`-Dpos.demo=true`) and the cashier `E-100`. Result: **Pass**.
+
+| Sale | Return | Refund | Result |
+|---|---|---|---|
+| R01-000002, tent, 97.41 €, cash | R01-000004 | in cash | Pass |
+| R01-000003, tent, 97.41 €, card | R01-000005 | on the card | Pass |
+
+Both return receipts show "Original sale R01-00000x" (FR-29). In the local database the refunds are `CASH_PAID` and `CARD_REFUNDED`, and the menu showed the store database online. Note for the run on the store database: with an empty store database nothing is sent up (the session cannot be written without the register R01, and a sale waits until the products are there); the POS keeps everything in its queue and sends it when the store database has the register and the catalog.
+
 ### 4.3 TC-UC4-100 to TC-UC4-109 (Josué)
 
 Run by hand on 22 Dec with the demo data (`-Dpos.demo=true`), the local SQLite database, the stubs wired in `PosApplication` and no PostgreSQL (the POS goes on with its local copy). The requests were sent to the API with `curl.exe` (no screens); the database was read with Python `sqlite3`. The amounts of the API are strings in currency units (`"100.00"`), not cents.
@@ -146,8 +156,9 @@ Every defect found is an Issue on GitHub.
 | D-2 | TC-UC5-27, TC-UC2-53 | "Print again" of S-06 answered 404 after a return or a rental return, because only sales and rentals were read back by their number (FR-29, FR-59) | High | Fixed in W15 |
 | D-3 | TC-UC4-203, TC-UC4-204 | The second conflict of one rental, and a conflict of a rental that was already returned, could not be resolved: the answer was "store database not available" | Medium | Fixed in W15 |
 | D-4 | TC-UC5-27 | "Reprint last receipt" of S-02 found no receipt when the last transaction was a rental return | Medium | Fixed in W15 |
+| D-5 | S-07 (manual trial, Issue #77) | The hint "No open cashier session" was shown for every 409 answer of the return screen (for example "Store database not available"), because `noSessionText` of `app.js` added it to every 409 except three | Low | Fixed in W15 (`ec8c718`) |
 
-D-1 to D-4 were found and fixed by Borja on the same day, before an Issue was opened.
+D-1 to D-4 were found and fixed by Borja on the same day, before an Issue was opened. D-5 has the Issue #77.
 
 ## 7. Known limitations
 
@@ -158,3 +169,4 @@ What the tests showed and is not changed in this increment, with the reason.
 | A card refund that never reached the Payment Service stays `PENDING` for ever: `checkRefundStatus` (UC2, UC5) only asks for the status, and the Payment Service answers `PROCESSING` for a refund that it does not know | The rule is never to pay cash while the result is unknown (FR-55) | Send the refund again with the same transaction ID, which never refunds twice (IR-02) |
 | The expected cash of the session does not count a cash refund that is approved after the return was saved, nor the cash refund of a closed rental conflict, so closing the session shows a difference | The session counts the transactions made in it, and the approval only adds a row to `refund_status` | Add the approved cash refunds of the session to the expected cash |
 | The receipt of a rental return does not have every field of FR-59 | The receipt has only description, quantity, price and amount in each line | Add the dates, the condition and the amount kept to the lines of the receipt |
+| The screen of the return (S-07) cannot be tried in the demo without the PostgreSQL store database | A return needs the quantities already returned at the other registers (review #70 E-2); when the store database does not answer, the return is refused | A demo with a store database (schema and permissions, register R01 and the catalog); not changed in this increment |
