@@ -8,6 +8,7 @@ Team D · Software Engineering · BUAA · Increment 3 (Implementation and test)
 | 0.2 | 2026-12-22 | Yasmine | UC2 results (section 3.2) and the acceptance case TC-UC2-51 (section 4.2) |
 | 0.3 | 2026-12-22 | Borja | UC5 (§3.5), whole suite with PostgreSQL (§5), defects of UC5 and of the storage (§6) and their limitations (§7) |
 | 0.4 | 2026-12-22 | Yasmine | S-07 tried in the browser with PostgreSQL (§4.2), its defect D-5 (§6, Issue #77) and the limit of the demo without PostgreSQL (§7) |
+| 0.5 | 2026-12-22 | Josué | UC4 and storage results (§3.4), my run of the whole suite (§5) and defects D-6, D-7 and D-8 (§6) |
 
 This report gives the results of the tests of `test_plan.md`: what was run, on which environment, the results and the defects found. The test cases themselves stay in the test plan; here every case is named only by its ID.
 
@@ -67,6 +68,22 @@ Defects: see section 6. One defect of the screens was found while trying S-07 in
 ### 3.3 UC3 Process Rental (Avni)
 
 ### 3.4 UC4 Start Up and cashier session, storage (Josué)
+
+UC4 has 191 cases in the test plan (section 5.1 and the system API cases TC-API-40 to TC-API-48 and TC-API-60 to TC-API-70). The cases of the plan were run on 22 Dec with `mvn test` (Windows, Maven; BUILD SUCCESS, 591 tests, 0 failures, 0 errors, 62 skipped: the tests that need PostgreSQL, section 5). The 10 acceptance cases were run by hand on the demo (section 4.3).
+
+| Level | Cases | Pass | Partly | Fail | Not run |
+|---|---|---|---|---|---|
+| Unit (fakes for the repositories, the store database, the stubs) | 154 | 154 | 0 | 0 | 0 |
+| Integration with SQLite (TC-UC4-212) | 1 | 1 | 0 | 0 | 0 |
+| Integration with PostgreSQL (TC-UC4-195 to TC-UC4-200) | 6 | 6 | 0 | 0 | 0 |
+| System API (TC-API-40 to TC-API-48, TC-API-60 to TC-API-70) | 20 | 20 | 0 | 0 | 0 |
+| Acceptance (TC-UC4-100 to TC-UC4-109, section 4.3) | 10 | 2 | 3 | 0 | 5 |
+| **Total** | **191** | **183** | **3** | **0** | **5** |
+
+- **Covered:** start-up, login (also with the local employee list), opening and closing cash, the review of a session with a difference above 5.00, the background jobs (copy down and sending up), the status of the external systems, the reprints, the 12 operations of the store manager and the routes of the session and of the manager.
+- **PostgreSQL:** the six cases of `ManagerHandlerWithStoreTest` (holds, tax rate, review of a session, catalog import, store database down) pass on a PostgreSQL 16 store database (Haifa, 22 Dec). They found defect D-6.
+- **Cases that are not Pass:** TC-UC4-100, 101 and 109 are Partly (the screens were not used, section 4.3). TC-UC4-102, 103, 104, 105 and 108 are Not run: the stubs can be set to "no answer" or to a delay only in test code; each one is covered by an automated test (section 4.3).
+- **Defects:** D-6, D-7 and D-8 of section 6, fixed in W15.
 
 ### 3.5 UC5 Return Rental (Borja)
 
@@ -141,6 +158,7 @@ Run by hand on 22 Dec with the demo data (`-Dpos.demo=true`), the local SQLite d
 |---|---|---|---|---|
 | Whole suite with PostgreSQL 16 (Borja, 22 Dec, `main` at ec8c718 with the W15 changes of the storage) | 589 | 0 | 0 | 0 |
 | of these, the tests that need PostgreSQL | 62 | 0 | 0 | 0 |
+| Whole suite with `mvn test`, without PostgreSQL (Josué, 22 Dec, Windows) | 591 | 0 | 0 | 62 |
 
 The tests that need PostgreSQL are `JdbcStoreDatabaseSyncTest` (50), `ManagerHandlerWithStoreTest` (6), `RegisterToStoreFlowTest` (4) and `RentalConflictFlowTest` (2). The register connects as `pos_register`, so they also show that the permissions of `store_permissions.sql` are enough. Without a PostgreSQL server they are skipped.
 
@@ -157,8 +175,11 @@ Every defect found is an Issue on GitHub.
 | D-3 | TC-UC4-203, TC-UC4-204 | The second conflict of one rental, and a conflict of a rental that was already returned, could not be resolved: the answer was "store database not available" | Medium | Fixed in W15 |
 | D-4 | TC-UC5-27 | "Reprint last receipt" of S-02 found no receipt when the last transaction was a rental return | Medium | Fixed in W15 |
 | D-5 | S-07 (manual trial, Issue #77) | The hint "No open cashier session" was shown for every 409 answer of the return screen (for example "Store database not available"), because `noSessionText` of `app.js` added it to every 409 except three | Low | Fixed in W15 (`ec8c718`) |
+| D-6 | TC-UC4-163 (found while writing TC-UC4-195 to TC-UC4-200 with PostgreSQL) | The hold of an item that was rented at the same register could be removed: `findOpenRentalOfItem` of the store database sees only the rentals of the other registers | Medium | Fixed in W15 |
+| D-7 | S-02 (manual trial by Haifa, Issue #78) | `GET /api/refunds` did not list the card refunds that the Payment Service refused (`NEEDS_APPROVAL`), so the store manager could not find them to approve the payment in cash | Medium | Fixed in W15 (TC-UC4-164, TC-UC4-212, TC-API-47) |
+| D-8 | TC-UC4-100 (found by Yasmine) | The API read a bare number as an amount in euros (`{"amount": 10000}` was 10000.00) instead of answering 400, although the amounts are strings (`"100.00"`) | Low | Fixed in W15 (`ApiJson`, TC-API-02) |
 
-D-1 to D-4 were found and fixed by Borja on the same day, before an Issue was opened. D-5 has the Issue #77.
+D-1 to D-4 and D-6 were found and fixed on the same day, before an Issue was opened. D-5 has the Issue #77 and D-7 the Issue #78. D-8 was found by Yasmine and fixed by Alfonso.
 
 ## 7. Known limitations
 
