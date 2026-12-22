@@ -86,8 +86,12 @@ public final class ApiJson {
         return value.asInt();
     }
 
-    /** An amount of money: a string with at most two decimals, for example "37.90" (DR-17). */
+    /** An amount of money: a string with at most two decimals, for example "37.90" (DR-17); a bare number is a 400. */
     public static Money money(JsonNode body, String field) {
+        JsonNode value = body.get(field);
+        if (value != null && value.isNumber()) {
+            throw ApiException.invalid("The field " + field + " must be a string with two decimals, for example \"37.90\"");
+        }
         return money(text(body, field), field);
     }
 
