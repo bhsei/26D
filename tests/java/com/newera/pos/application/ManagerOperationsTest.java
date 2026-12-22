@@ -34,9 +34,12 @@ import com.newera.pos.domain.transactions.Rental;
 import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.time.Instant;
+import com.newera.pos.domain.catalog.Item;
+import com.newera.pos.domain.catalog.ItemStatus;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -62,6 +65,7 @@ class ManagerOperationsTest {
     StoreResult settingAnswer;
     StoreResult writeAnswer;
     RentalResult openRental;
+    Item localItem;
     CatalogImport importAnswer;
     List<FlaggedProduct> belowThreshold;
     FakeSettings settings;
@@ -81,6 +85,7 @@ class ManagerOperationsTest {
         settingAnswer = StoreResult.OK;
         writeAnswer = StoreResult.OK;
         openRental = RentalResult.notFound();
+        localItem = null;
         importAnswer = CatalogImport.noNewFile();
         belowThreshold = List.of();
         settings = new FakeSettings();
@@ -102,7 +107,8 @@ class ManagerOperationsTest {
                 + ((CatalogFileInfo) a[1]).name() + "/" + a[2]); return writeAnswer; });
         StoreDatabaseSync both = fake(StoreDatabaseSync.class, store);
         ItemRepository items = fake(ItemRepository.class, answers(
-                "listBelowThreshold", a -> { calls.add("below " + a[0] + "/" + a[1]); return belowThreshold; }));
+                "listBelowThreshold", a -> { calls.add("below " + a[0] + "/" + a[1]); return belowThreshold; },
+                "findItem", a -> Optional.ofNullable(localItem)));
         EmployeeList employees = fake(EmployeeList.class, answers(
                 "setLocallyDisabled", a -> { calls.add("disabled " + a[0] + "=" + a[1] + "/" + a[2]); return null; }));
         AccountingQueue queue = fake(AccountingQueue.class, answers(
@@ -234,6 +240,19 @@ class ManagerOperationsTest {
         assertEquals(StoreResult.OK, handler.removeHold("SN-2", "E-200", "9999", "old"));
 
         assertEquals(List.of("holds 100/0", "holds 100/100", "removeHold SN-2/T-SN-2"), calls);
+    }
+
+    // TC-UC4-163: the rental of this register is not seen by findOpenRentalOfItem (other registers only): the local item says RENTED
+    @Test
+    void TC_UC4_163_hold_of_an_item_rented_at_this_register_is_kept() {
+        handler = handlerWith(Page.of(List.of(hold("SN-1")), false));
+        localItem = new Item("SN-1", ItemStatus.RENTED, null);
+        openRental = RentalResult.notFound();
+
+        assertThrows(IllegalStateException.class, () -> handler.removeHold("SN-1", "E-200", "9999", "x"));
+
+        localItem = new Item("SN-1", ItemStatus.AVAILABLE, null);
+        assertEquals(StoreResult.OK, handler.removeHold("SN-1", "E-200", "9999", "x"));
     }
 
     // TC-UC4-179: an item that is rented now keeps its hold (409); an item without hold or a store that is down change nothing

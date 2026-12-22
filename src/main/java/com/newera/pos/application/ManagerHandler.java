@@ -15,6 +15,7 @@ import com.newera.pos.application.interfaces.SessionToReview;
 import com.newera.pos.application.interfaces.SettingsRepository;
 import com.newera.pos.application.interfaces.StoreDatabaseSync;
 import com.newera.pos.application.interfaces.StoreResult;
+import com.newera.pos.domain.catalog.ItemStatus;
 import com.newera.pos.technical.logging.EventLog;
 import java.math.BigDecimal;
 import java.nio.file.Path;
@@ -118,6 +119,11 @@ public class ManagerHandler {
         }
         if (hold.isEmpty()) {
             return StoreResult.NOT_TO_REVIEW;
+        }
+        // findOpenRentalOfItem sees the open rentals of the other registers only, so a rental of this register is checked
+        // with the item of the local copy (it is RENTED from the moment the rental is completed)
+        if (items.findItem(serialNumber).map(item -> item.status() == ItemStatus.RENTED).orElse(false)) {
+            throw new IllegalStateException("The item " + serialNumber + " is rented: its hold cannot be removed");
         }
         RentalResult open = sync.findOpenRentalOfItem(serialNumber);
         if (open.status() == RentalResult.Status.NOT_AVAILABLE) {
