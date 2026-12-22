@@ -347,8 +347,13 @@
       if (e.key === "Enter") findRental();
     });
 
-    update();
-    start();
+    // pending refund mode (system_interfaces.md §3.8): opened from the pending refunds of S-02, no new rental return
+    if (pendingRefundID()) {
+      openPendingRefund({ kind: "RENTAL_RETURN", path: "/api/rental-returns/", id: pendingRefundID(), text: "Rental return" });
+    } else {
+      update();
+      start();
+    }
   </script>
 </body>
 </html>

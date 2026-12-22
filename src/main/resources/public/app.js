@@ -223,6 +223,100 @@ function fillTopbar() {
 
 document.addEventListener("DOMContentLoaded", fillTopbar);
 
+// ---------- pending refund mode of S-07 and S-09 (system_interfaces.md §3.8) ----------
+// The ID of a saved return or rental return opened from the pending refunds of S-02 (?refund=ID), or "" when the
+// screen is opened to make a new one.
+function pendingRefundID() {
+  var id = new URLSearchParams(window.location.search).get("refund");
+  return id ? id.trim().toUpperCase() : "";
+}
+
+// A refund refused by the Payment Service is NEEDS_APPROVAL, so GET /api/refunds?status=PENDING does not list it any
+// more: S-02 keeps it in this list until a store manager approves the cash (9b2a).
+function keepToApprove(kind, id, amount, keep) {
+  var list = (getList("refunds_to_approve") || []).filter(function (x) { return x.id !== id; });
+  if (keep) list.push({ id: id, kind: kind, amount: amount, needsApproval: true });
+  setList("refunds_to_approve", list);
+}
+
+// Shows the saved refund in place of the screen and sends only GET …/refund, then POST …/refund-status while it is
+// PENDING, and POST …/cash-approval with D-01 when it is NEEDS_APPROVAL. No new return is created.
+// opts: { kind: "RETURN" or "RENTAL_RETURN", path: "/api/returns/" or "/api/rental-returns/", id, text }
+function openPendingRefund(opts) {
+  var base = opts.path + encodeURIComponent(opts.id);
+  var refund = null;
+  var main = document.querySelector(".main");
+  main.innerHTML =
+    "<div class='left'><div class='panel'>" +
+      "<h2>Pending refund · " + esc(opts.text) + " " + esc(opts.id) + "</h2>" +
+      "<div class='status-list' style='font-size:16px'>" +
+        "<div><span>State</span><strong id='p-state'>-</strong></div>" +
+        "<div><span>Amount</span><strong id='p-amount'>-</strong></div>" +
+        "<div><span>Tender</span><strong id='p-tender'>-</strong></div>" +
+      "</div>" +
+      "<div id='p-msg' class='msg hidden' style='margin-top:12px'></div>" +
+    "</div></div>" +
+    "<div class='right'>" +
+      "<button id='p-check' class='btn btn-big hidden'>Check status</button>" +
+      "<button id='p-cash' class='btn btn-primary btn-big hidden'>Pay in cash (manager)</button>" +
+      "<div style='flex:1'></div>" +
+      "<a class='btn btn-big' href='menu.html'>Back to menu</a>" +
+    "</div>";
+  var STATES = { PENDING: "Pending (card)", NEEDS_APPROVAL: "Refused, needs approval", CARD_REFUNDED: "Refunded to the card",
+                 CASH_PAID: "Paid in cash" };
+  var TENDERS = { CASH: "Cash", CREDIT_CARD: "Credit card", CHECK: "Check" };
+
+  function draw(state) {
+    refund.refund = state;
+    document.getElementById("p-state").textContent = STATES[state] || state;
+    document.getElementById("p-amount").textContent = money(num(refund.amount));
+    document.getElementById("p-tender").textContent = TENDERS[refund.tender] || refund.tender;
+    document.getElementById("p-check").classList.toggle("hidden", state !== "PENDING");
+    document.getElementById("p-cash").classList.toggle("hidden", state !== "NEEDS_APPROVAL");
+    keepToApprove(opts.kind, opts.id, refund.amount, state === "NEEDS_APPROVAL");
+  }
+
+  // checkRefundStatus (9b2b): asks the Payment Service again with the same transaction ID
+  function check() {
+    showMsg("p-msg", "info", "Asking the Payment Service...");   // NFR-18
+    api("POST", base + "/refund-status").then(function (r) {
+      draw(r.refund);
+      if (r.refund === "PENDING") showMsg("p-msg", "warn", "The refund is still pending. Do not pay cash.");
+      else if (r.refund === "NEEDS_APPROVAL") showMsg("p-msg", "warn", "The card refund was refused. A store manager can approve it in cash.");
+      else showMsg("p-msg", "ok", "The refund to the card is confirmed.");
+    }, function (e) { showMsg("p-msg", "error", noSessionText(e)); });
+  }
+
+  // approveCashRefund (Contract 9) with D-01; the receipt was printed at the confirmation (reprintReceipt for a copy)
+  function approve(error) {
+    managerApproval({ title: "Approve cash refund", text: "Refund " + money(num(refund.amount)) + " in cash (card refund refused).",
+                      reason: true, error: error }, function (m) {
+      api("POST", base + "/cash-approval", { reason: m.reason, manager: { employeeID: m.id, pin: m.pin } }).then(function (r) {
+        draw("CASH_PAID");
+        recordCash(-num(refund.amount));
+        showMsg("p-msg", r.drawerStatus === "ERROR" ? "warn" : "ok", "Pay " + money(num(refund.amount)) + " in cash, approved by " +
+          m.id + "." + (r.drawerStatus === "ERROR" ? " The cash drawer did not open: open it with the key." : ""));
+      }, function (e) {
+        if (e.status === 403) approve("Not approved: " + m.id + " is not an active store manager, or the PIN is wrong.");
+        else showMsg("p-msg", "error", noSessionText(e));
+      });
+    });
+  }
+
+  document.getElementById("p-check").addEventListener("click", check);
+  document.getElementById("p-cash").addEventListener("click", function () { approve(); });
+
+  api("GET", base + "/refund").then(function (r) {
+    refund = r;
+    draw(r.refund);
+    if (r.refund === "PENDING") check();
+    else if (r.refund !== "NEEDS_APPROVAL") showMsg("p-msg", "ok", "This refund is done; nothing is left to do.");
+  }, function (e) {
+    if (e.status === 404) keepToApprove(opts.kind, opts.id, null, false);
+    showMsg("p-msg", "error", e.status === 404 ? "No saved refund for " + opts.id + "." : noSessionText(e));
+  });
+}
+
 // ---------- D-01 manager approval (dialog) ----------
 // Asks for the employee ID and the PIN of a store manager and, when needed, a reason.
 // opts: { title, text, reason: true/false, extra: "label of an extra field" }

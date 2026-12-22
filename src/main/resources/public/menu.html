@@ -98,8 +98,8 @@
     // S-02 Menu: status, pending refunds and reprint through the system API (system_interfaces.md §3.2, §3.8)
     var SYSTEMS = { "Payment Service": "s-pay", "Tax Calculator": "s-tax", "Accounting System": "s-acc", "HR System": "s-hr" };
     var KINDS = {
-      RETURN: { text: "Return", path: "/api/returns/" },
-      RENTAL_RETURN: { text: "Rental return", path: "/api/rental-returns/" }
+      RETURN: { text: "Return", screen: "return.html" },
+      RENTAL_RETURN: { text: "Rental return", screen: "return-rental.html" }
     };
     var pending = [];
 
@@ -144,56 +144,12 @@
         box.innerHTML = "<p style='color:#7b8794'>None.</p>";
         return;
       }
-      box.innerHTML = pending.map(function (p, i) {
+      box.innerHTML = pending.map(function (p) {
         return "<div class='row' style='align-items:center; margin-bottom:8px'>" +
-          "<span style='flex:1'>" + p.id + " · " + KINDS[p.kind].text + " · " + money(num(p.amount)) + "</span>" +
-          (p.needsApproval
-            ? "<button class='btn btn-small' onclick='approveCash(" + i + ")'>Approve cash</button></div>"
-            : "<button class='btn btn-small' onclick='checkStatus(" + i + ")'>Check status</button></div>");
+          "<span style='flex:1'>" + esc(p.id) + " · " + KINDS[p.kind].text + " · " + money(num(p.amount)) +
+          (p.needsApproval ? " · needs approval" : "") + "</span>" +
+          "<a class='btn btn-small' href='" + KINDS[p.kind].screen + "?refund=" + encodeURIComponent(p.id) + "'>Open</a></div>";
       }).join("");
-    }
-
-    function keepToApprove(p, keep) {
-      var list = (getList("refunds_to_approve") || []).filter(function (x) { return x.id !== p.id; });
-      if (keep) list.push({ id: p.id, kind: p.kind, amount: p.amount, needsApproval: true });
-      setList("refunds_to_approve", list);
-    }
-
-    // checkRefundStatus (9b2b): asks the Payment Service again with the same transaction ID
-    function checkStatus(i) {
-      var p = pending[i];
-      showMsg("pending-msg", "info", "Asking the Payment Service...");   // NFR-18
-      api("POST", KINDS[p.kind].path + p.id + "/refund-status").then(function (r) {
-        if (r.refund === "PENDING") {
-          showMsg("pending-msg", "warn", "The refund of " + p.id + " is still pending. Do not pay cash.");
-        } else if (r.refund === "NEEDS_APPROVAL") {
-          keepToApprove(p, true);
-          showMsg("pending-msg", "warn", "The card refund of " + p.id + " was refused. A store manager can approve it in cash.");
-        } else {
-          showMsg("pending-msg", "ok", "Refund of " + p.id + " confirmed (" + money(num(p.amount)) + ").");
-        }
-        loadPending();
-        loadStatus();
-      }, function (e) {
-        showMsg("pending-msg", "error", noSessionText(e));
-      });
-    }
-
-    // approveCashRefund (Contract 9) with D-01
-    function approveCash(i) {
-      var p = pending[i];
-      managerApproval({ title: "Approve cash refund", text: "Refund " + money(num(p.amount)) + " in cash (card refund refused).",
-                        reason: true }, function (m) {
-        api("POST", KINDS[p.kind].path + p.id + "/cash-approval", { reason: m.reason, manager: { employeeID: m.id, pin: m.pin } })
-          .then(function () {
-            keepToApprove(p, false);
-            showMsg("pending-msg", "ok", "Pay " + money(num(p.amount)) + " in cash for " + p.id + ", approved by " + m.id + ".");
-            loadPending();
-          }, function (e) {
-            showMsg("pending-msg", "error", e.status === 403
-              ? "Not approved: " + m.id + " is not an active store manager, or the PIN is wrong." : noSessionText(e));
-          });
-      });
     }
 
     // reprintLastReceipt (FR-17): shows the state of the printer, S-06 does not open

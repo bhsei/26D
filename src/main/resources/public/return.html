@@ -276,8 +276,13 @@
       if (e.key === "Enter") findSale();
     });
 
-    update();
-    start();
+    // pending refund mode (system_interfaces.md §3.8): opened from the pending refunds of S-02, no new return
+    if (pendingRefundID()) {
+      openPendingRefund({ kind: "RETURN", path: "/api/returns/", id: pendingRefundID(), text: "Return" });
+    } else {
+      update();
+      start();
+    }
   </script>
 </body>
 </html>
