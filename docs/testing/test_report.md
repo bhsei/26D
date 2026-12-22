@@ -11,20 +11,34 @@ Team D · Software Engineering · BUAA · Increment 3 (Implementation and test)
 | 0.5 | 2026-12-22 | Josué | UC4 and storage results (§3.4), my run of the whole suite (§5) and defects D-6, D-7 and D-8 (§6) |
 | 0.6 | 2026-12-22 | Avni | Acceptance run AC-01 to AC-05 with `SaleAcceptanceTest` (§4.1) |
 | 0.7 | 2026-12-22 | Avni | UC3 results (§3.3) |
+| 0.8 | 2026-12-23 | Alfonso | Summary (§1), version under test (§2) and UC1 results (§3.1) |
 
 This report gives the results of the tests of `test_plan.md`: what was run, on which environment, the results and the defects found. The test cases themselves stay in the test plan; here every case is named only by its ID.
 
 ## 1. Summary
 
-Owner: Alfonso. *(Written last, from sections 3 to 6: total cases, Pass / Fail / Not run, open defects and whether the exit criteria of test plan §9 are met.)*
+Owner: Alfonso. From sections 3 to 6.
 
-| Level | Cases | Pass | Fail | Not run |
+| Level | Cases | Pass | Partly | Fail | Not run |
+|---|---|---|---|---|---|
+| Unit | 304 | 304 | 0 | 0 | 0 |
+| Integration (SQLite, stubs, system API) | 47 | 47 | 0 | 0 | 0 |
+| Integration (PostgreSQL) | 8 | 8 | 0 | 0 | 0 |
+| Acceptance | 16 | 8 | 3 | 0 | 5 |
+| **Total** | **375** | **367** | **3** | **0** | **5** |
+
+| Use case | Cases | Pass | Partly | Not run |
 |---|---|---|---|---|
-| Unit | | | | |
-| Integration (SQLite, stubs) | | | | |
-| Integration (PostgreSQL) | | | | |
-| Acceptance | | | | |
-| **Total** | | | | |
+| UC1 Process Sale | 32 | 32 | 0 | 0 |
+| UC2 Handle Returns | 56 | 56 | 0 | 0 |
+| UC3 Process Rental | 60 | 60 | 0 | 0 |
+| UC4 Start Up and cashier session | 191 | 183 | 3 | 5 |
+| UC5 Return Rental | 36 | 36 | 0 | 0 |
+
+- **No case fails.** `mvn test` on the last `main` of 22 Dec (`0532281`) runs 597 tests with 0 failures; GitHub Actions runs them with the PostgreSQL service, so none is skipped there.
+- **Defects:** 8 found in W15 (section 6), all fixed in W15. Issue #78 (D-7) is fixed and still open until the menu uses the new status.
+- **Not fully run:** 8 acceptance cases of UC4 (TC-UC4-100, 101, 102, 103, 104, 105, 108, 109). The stubs can be set to "no answer" or to a delay only in test code, so each of them is covered by an automated test instead (section 4.3).
+- **Exit criteria (test plan §9):** UC1, UC2, UC3 and UC5 meet them: every case is run and passes, and no `bug` Issue is open. UC4 meets them except that 8 acceptance cases are not run in full; every *Must* requirement of UC4 has at least one case that passes. The *Should* requirement FR-59 is met only in part (section 7).
 
 ## 2. Test environment
 
@@ -32,7 +46,7 @@ Owner: Alfonso.
 
 | Item | Value |
 |---|---|
-| Version under test | Commit of `main` used for the acceptance run |
+| Version under test | `main` of 22 Dec: the acceptance run on `f845954` (AC-01 to AC-05) and on `ec8c718` to `0532281` (the other cases); last whole run on `0532281` |
 | Java, Maven | Java 17, Maven 3 |
 | Local database | SQLite |
 | Store database | PostgreSQL 16 (`pos_test`), user `pos_register` |
@@ -42,9 +56,23 @@ Owner: Alfonso.
 
 ## 3. Results by use case
 
-For each use case: number of cases by status, the cases that are not Pass with the reason, and the defects (section 5).
+For each use case: number of cases by status, the cases that are not Pass with the reason, and the defects (section 6).
 
 ### 3.1 UC1 Process Sale (Alfonso)
+
+UC1 has 32 cases: the unit cases TC-UC1-01 to TC-UC1-23 (test plan §5.2), the system API cases TC-API-01 to TC-API-04 (`SaleControllerTest`) and the acceptance cases AC-01 to AC-05 (section 4.1). All of them were run on 22 Dec with `mvn test` and by GitHub Actions, and all are **Pass**.
+
+| Level | Cases | Pass | Fail | Not run |
+|---|---|---|---|---|
+| Unit, domain classes (`SaleTest`, `PaymentMethodsTest`; TC-UC1-01 to TC-UC1-14) | 14 | 14 | 0 | 0 |
+| Unit, `SaleHandler` with fakes (`SaleHandlerTest`; TC-UC1-15 to TC-UC1-23) | 9 | 9 | 0 | 0 |
+| Integration, system API with the real `SaleHandler` and SQLite (`SaleControllerTest`; TC-API-01 to TC-API-04) | 4 | 4 | 0 | 0 |
+| Acceptance (`SaleAcceptanceTest`; AC-01 to AC-05, section 4.1) | 5 | 5 | 0 | 0 |
+| **Total** | **32** | **32** | **0** | **0** |
+
+- **Covered:** contracts 1 to 4 and 31 to 33, the main success scenario with cash, card and check, and the extensions 4a, 6a, 7a, 9a, 9b1a, 9b2a, 9b2b and 11c; through the API also the price override by a store manager (`403` without approval), the removal of a line, the cancel of a sale and the tenders of the configuration.
+- **Cases that are not Pass:** none. TC-API-01 to TC-API-04 are in the tests but not yet in the tables of the test plan.
+- **Defects:** D-8 (section 6), found by Yasmine in a case of UC4: the system API read a bare number as an amount. It is shared by every route with an amount, the payment of a sale included, and is fixed with a check in TC-API-02.
 
 ### 3.2 UC2 Handle Returns (Yasmine)
 
