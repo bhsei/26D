@@ -1,5 +1,5 @@
 @startuml
-' NewEra POS - Design sequence diagram: UC5 Return Rental, start and find the rental (Contracts 22 to 25), W11, review #68, W12 review #71 (comment 3)
+' NewEra POS - Design sequence diagram: UC5 Return Rental, start and find the rental (Contracts 22 to 25), W11, review #68, W12 review #71 (comment 3), W15 review #75 (findings 2 and 3)
 ' Team D - editable source of assets/dsd_uc5_find_rental.png
 ' Render with: java -jar plantuml.jar -charset UTF-8 -tpng assets/dsd_uc5_find_rental.puml
 ' Participants: classes of the logical view (architecture.md 4.2). Operations: system_interfaces.md 3.5 and 4.3.
@@ -32,7 +32,6 @@ box "application" #E8EEF7
   participant ":RentalReturn\nHandler" as H
 end box
 box "domain" #FFF7E0
-  participant "reg:\nRegister" as Reg
   participant "session:\nCashierSession" as S
   participant "rr:\nRentalReturn" as RR
   participant "rental:\nRental" as R
@@ -44,13 +43,12 @@ end box
 
 == makeNewRentalReturn() - Contract 22 ==
 [-> Ctl : POST /api/rental-returns
-Ctl -> H : makeNewRentalReturn()
-H -> Reg : currentSession()
-Reg --> H : session
-note right of Reg
-  The open CashierSession of the register,
-  as in UC4 (dsd_uc4_closeSession).
+note over Ctl, H
+  The handler is built with the open CashierSession
+  (supplier SessionScoped of the API): without an open
+  session the API answers 409 before the handler is reached.
 end note
+Ctl -> H : makeNewRentalReturn()
 H -> Repo : nextTransactionID()
 Repo --> H : id (e.g. R03-000160)
 H -> S : createRentalReturn(id)
@@ -72,11 +70,7 @@ alt rental receipt number
   Repo --> H : Optional<Transaction>
   opt empty (not on this register)
     H -> Sync : findTransaction(transactionID)
-    Sync --> H : TransactionResult: FOUND, NOT_FOUND or NOT_AVAILABLE
-    opt FOUND
-      H -> Repo : find(transactionID)
-      Repo --> H : Optional<Transaction> (read-only copy)
-    end
+    Sync --> H : TransactionResult: FOUND (with the transaction), NOT_FOUND or NOT_AVAILABLE
   end
   H -> H : the Transaction is a Rental?\n(a sale or a return: same answer as 5a)
 else serial number
@@ -84,17 +78,13 @@ else serial number
   Repo --> H : Optional<Rental>
   opt empty (not on this register)
     H -> Sync : findOpenRentalOfItem(serialNumber)
-    Sync --> H : RentalResult: FOUND, NOT_FOUND or NOT_AVAILABLE
-    opt FOUND
-      H -> Repo : findOpenRentalOfItem(serialNumber)
-      Repo --> H : Optional<Rental> (read-only copy)
-    end
+    Sync --> H : RentalResult: FOUND (with the rental), NOT_FOUND or NOT_AVAILABLE
   end
 end
 note right of Sync
-  With FOUND, StoreDatabaseSync keeps a read-only copy
-  in the local database (AD-05), so the rental is always
-  the result of a TransactionRepository message.
+  With FOUND, the handler takes the rental from the
+  answer of the store database (AD-05); no local copy
+  is kept (review #75, finding 2).
 end note
 alt NOT_AVAILABLE (store database down, the rental is not on this register)
   H --> Ctl : RENTAL_NOT_AVAILABLE
@@ -141,17 +131,13 @@ alt empty: unknown customer
   [<-- Ctl : 404 "Customer not found"
 else customer
   H -> Sync : findOpenRentalsOfCustomer(customerID)
-  Sync --> H : RentalsResult: FOUND, NOT_FOUND or NOT_AVAILABLE
-  note right of Sync
-    FOUND: the rentals of the other registers are
-    kept as read-only copies (AD-05).
-  end note
+  Sync --> H : RentalsResult: FOUND (with the rentals of the other registers), NOT_FOUND or NOT_AVAILABLE
   H -> Repo : findOpenRentalsOfCustomer(customerID)
-  Repo --> H : openRentals: List<Rental>
-  note right of Repo
-    The repository merges the rentals of this register
-    and the read-only copies, one per rental ID
-    (no duplicates for the rentals already sent up).
+  Repo --> H : List<Rental> (this register)
+  H -> H : openRentals = local rentals + rentals of the store database, one per rental ID
+  note right of H
+    A rental already sent up is in both lists
+    and is listed once (review #75, finding 1).
   end note
   H -> RR : setCustomer(customer, openRentals)
   alt NOT_AVAILABLE
@@ -188,9 +174,9 @@ end
 legend bottom left
   **GRASP**
   Controller: RentalReturnController receives the system operations of S-09 and gives them to RentalReturnHandler (one handler per use case).
-  Creator: CashierSession creates the RentalReturn, because the session records its transactions (Contract 22). The handler gets the current session from Register, as in UC4.
+  Creator: CashierSession creates the RentalReturn, because the session records its transactions (Contract 22). The handler is built with the open session (SessionScoped).
   Information Expert: Rental finds its open line (NONE when it is closed, SEVERAL when the code does not say which item); RentalReturn knows its customer, its open rentals and its rental line.
   Indirection, Protected Variations: the handler sees only TransactionRepository and StoreDatabaseSync; the local and the store
-  database (AD-05) can change without changing the handler. TransactionRepository merges the local rentals and the read-only copies.
+  database (AD-05) can change without changing the handler. A rental of another register comes from the answer of StoreDatabaseSync; the handler merges it with the local ones.
 endlegend
 @enduml

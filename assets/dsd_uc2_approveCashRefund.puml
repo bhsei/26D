@@ -1,5 +1,5 @@
 @startuml dsd_uc2_approveCashRefund
-' NewEra POS - Design sequence diagram, UC2 Handle Returns: approveCashRefund(managerID, pin, reason) (Contract 9, shared with UC5), W11
+' NewEra POS - Design sequence diagram, UC2 Handle Returns: approveCashRefund(managerID, pin, reason) (Contract 9, shared with UC5), W11, W15 review #75 (findings 4 and 5)
 ' Team D - editable source of assets/dsd_uc2_approveCashRefund.png
 ' Render with: java -jar plantuml.jar -charset UTF-8 -tpng assets/dsd_uc2_approveCashRefund.puml
 ' Participants: logical view (architecture.md 4.2). Operations: system_interfaces.md 3.3, 3.7, 4.1 to 4.3; AD-05, AD-07, AD-08, AD-09.
@@ -69,7 +69,7 @@ else f waits for approval
     R --> H : original
     H -> PMS : get(CASH)
     PMS --> H : cash
-    H -> PM : refund(original, f.amount, employeeID)
+    H -> PM : refund(returnID, original, f.amount, employeeID)
     note right of PM : the same PaymentMethod interface as in confirmReturn (AD-08): the handler does not depend on a tender class
     PM -> DR : open(CASH_REFUND, employeeID)
     DR --> PM : OPENED (logged, IR-14)
@@ -82,25 +82,28 @@ else f waits for approval
       R --> H : AccountingRecord
       H -> TR : saveCompleted(r, record)
       note right of TR : ONE database transaction, as in confirmReturn (AD-05, AD-06), with the first row of refund_status (CASH_PAID)
+      H -> R : getReceipt()
+      R --> H : receipt
+      H -> PRT : print(receipt)
+      PRT --> H : READY (NO_PAPER: saved, reprint later, IR-13)
+      H --> C : CASH_PAID, receiptNumber, printerStatus
+      C -->[ : 200 refund paid in cash, receipt number
     else the return is already saved (the card refund was PENDING and then failed)
       note over H, TR : complete(), the stock and saveCompleted are NOT done again: the transaction and its Accounting record exist (accounting_queue.transaction_id is unique).
       H -> F : setState(CASH_PAID) <<new>>
-      H -> TR : addRefundStatus(f.id, CASH_PAID, null)
+      H -> TR : addRefundStatus(f.id, CASH_PAID, null, managerID, reason)
       note right of TR : new row of refund_status, insert only; also queued for the store database
+      note over H, PRT : nothing is printed: the receipt was printed when the return was confirmed;\na copy is printed with reprintReceipt (FR-29, review #75, finding 4)
+      H --> C : CASH_PAID, return ID as receipt number, no printer status
+      C -->[ : 200 refund paid in cash
     end
-    H -> R : getReceipt()
-    R --> H : receipt
-    H -> PRT : print(receipt)
-    PRT --> H : READY (NO_PAPER: saved, reprint later, IR-13)
-    H --> C : CASH_PAID, receiptNumber
-    C -->[ : 200 refund paid in cash, receipt number
   end
 end
 
 note over H, PM
   UC5 (Contract 28) uses the same steps with RentalReturnHandler and RentalReturn: ManagerApproval, Refund.approve() and the cash PaymentMethod are shared.
   A card refund that is still PENDING is not approved here: it is asked again with checkRefundStatus; only when it failed (NEEDS_APPROVAL) does this operation pay it in cash.
-  For a return already saved, UC5 does the same: only the CASH_PAID row of refund_status, then the receipt.
+  For a return already saved, UC5 does the same: only the CASH_PAID row of refund_status, no receipt (reprintReceipt).
 end note
 note over H
   GRASP

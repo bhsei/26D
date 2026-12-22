@@ -1,5 +1,5 @@
 @startuml
-' NewEra POS - Design sequence diagram: UC5 Return Rental, confirm and refund (Contract 28), W11, review #68, W12 review #71 (comments 2 and 3)
+' NewEra POS - Design sequence diagram: UC5 Return Rental, confirm and refund (Contract 28), W11, review #68, W12 review #71 (comments 2 and 3), W15 review #75 (findings 4 and 5)
 ' Team D - editable source of assets/dsd_uc5_confirm_rental_return.png
 ' Render with: java -jar plantuml.jar -charset UTF-8 -tpng assets/dsd_uc5_confirm_rental_return.puml
 ' Participants: classes of the logical view (architecture.md 4.2). Operations: system_interfaces.md 3.5, 3.7, 4.1 to 4.3; PaymentMethod of AD-08.
@@ -72,11 +72,13 @@ else amount > 0
   RR --> H : original (tender of the rental, BR-08)
   H -> PMs : get(original.tenderType)
   PMs --> H : pm
-  H -> PM : refund(original, amount, employeeID) <<new>>
+  H -> PM : refund(rentalReturnID, original, amount, employeeID) <<new>>
   note right of PM
     Polymorphism (AD-08): the handler never checks the tender.
     Cash: CashPaymentMethod. Card: CreditCardPaymentMethod.
     Check: CheckPaymentMethod answers NEEDS_APPROVAL (9c, FR-25).
+    rentalReturnID: the transaction ID of the refund, so
+    refundStatus finds it later (review #75, finding 5).
     employeeID: the cashier of the current session
     (CashierSession --> Employee), needed by the cash drawer.
   end note
@@ -95,7 +97,8 @@ else amount > 0
   else credit card (9b)
     PM -> Pay : refund(RefundRequest)
     note right of Pay
-      RefundRequest = transaction ID of the refund,
+      RefundRequest = transaction ID of the refund
+      (the rental return ID, as the return ID in UC2),
       payment reference of the rental (DR-19), amount.
       Timeout 10 s in the adapter (AD-07).
     end note
@@ -186,9 +189,11 @@ else NEEDS_APPROVAL (card declined, or check)
     - rental return not saved yet (card declined, or check): the completion above, with the first
       row of refund_status (CASH_PAID) inside saveCompleted;
     - rental return already saved (the card refund was PENDING, then failed): no complete() and
-      no saveCompleted again, only Refund.setState(CASH_PAID) and the new row addRefundStatus(refundID, CASH_PAID),
-      then the receipt. With that row the rental goes from "Closed, refund pending" to "Closed"
-      (state diagram 7.2); the item status was already set at the confirmation.
+      no saveCompleted again, only the new row addRefundStatus(refundID, CASH_PAID) with the manager and the reason.
+      Nothing is printed: the receipt was printed at the confirmation, and a copy is printed with reprintReceipt (FR-29,
+      review #75, finding 4). The answer has the rental return ID as receipt number and no printer status.
+      With that row the rental goes from "Closed, refund pending" to "Closed" (state diagram 7.2);
+      the item status was already set at the confirmation.
   end ref
 end
 
