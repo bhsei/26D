@@ -440,6 +440,9 @@ class SqliteTransactionRepositoryTest {
         assertEquals(TenderType.CASH, afterReturn.getTender());
         assertEquals(1, afterReturn.getLines().size());
         assertEquals("Tent 2 persons", afterReturn.getLines().get(0).description());
+        assertEquals("RETURN", repo.findReceipt("R01-000004").orElseThrow().getType());                   // S-06 asks by number (FR-29)
+        assertEquals("SALE", repo.findReceipt("R01-000003").orElseThrow().getType());
+        assertTrue(repo.findReceipt("R01-999999").isEmpty());
     }
 
     @Test
@@ -494,6 +497,23 @@ class SqliteTransactionRepositoryTest {
         assertEquals("R01-000003", LocalTestDb.text(db, "SELECT last_transaction_id FROM register_state WHERE register_id = 'R01'"));
         assertEquals(1, LocalTestDb.count(db, "SELECT count(*) FROM store_sync_list WHERE kind = 'TRANSACTION' AND record_id = 'R01-000003'"));
         assertEquals(1, LocalTestDb.count(db, "SELECT count(*) FROM accounting_queue WHERE transaction_id = 'R01-000003'"));
+    }
+
+    // TC-UC5-27: UC5 ext. 11a: the receipt of the rental return can be printed again, with the lines of the first print
+    @Test
+    void theLastReceiptOfARentalReturnHasTheDepositTheLateFeeAndTheRefund() {
+        CompletedRentalReturn rr = rentalReturn("R01-000003", ItemCondition.UNDAMAGED)
+                .late(2, Money.ofCents(5000), Money.ofCents(412)).amounts(Money.ZERO, Money.ofCents(4588), null);
+        save(rr);
+        Receipt last = repo.lastReceipt().orElseThrow();
+        assertEquals("R01-000003", last.getNumber());
+        assertEquals("RENTAL_RETURN", last.getType());
+        assertEquals(List.of("Deposit Kayak (rental) KY-0001", "Late fee, days", "Deposit refunded"),
+                last.getLines().stream().map(Receipt.Line::description).toList());
+        assertEquals(Money.ofCents(2500), last.getLines().get(1).unitPrice());
+        assertEquals(Money.ofCents(4588), last.getLines().get(2).subtotal());
+        assertEquals(Money.ofCents(412), last.getTax());
+        assertEquals("RENTAL_RETURN", repo.findReceipt("R01-000003").orElseThrow().getType());            // S-06 asks by number
     }
 
     @Test

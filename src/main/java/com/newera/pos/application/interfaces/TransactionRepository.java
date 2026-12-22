@@ -48,5 +48,8 @@ public interface TransactionRepository {
 
     List<String> findOpenAuthorizations();
 
+    /** The receipt of a saved transaction of any type, to print it again (FR-17, FR-29, FR-59). */
+    Optional<Receipt> findReceipt(String receiptNumber);
+
     Optional<Receipt> lastReceipt();
 }

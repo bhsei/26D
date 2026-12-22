@@ -235,7 +235,7 @@ class SessionControllerTest {
 
         transactionAnswers.put("lastReceipt", a -> Optional.of(new Receipt("S-1", "SALE", NOW, List.of(), Money.ZERO,
                 Money.ZERO, Money.ZERO, false, null, null, null, null, null)));
-        transactionAnswers.put("find", a -> Optional.of(new Sale("S-7", NOW)));
+        transactionAnswers.put("findReceipt", a -> Optional.of(new Sale("S-7", NOW).getReceipt()));
         printerAnswer = PrinterStatus.NO_PAPER;
 
         assertEquals("NO_PAPER", server.send("POST", "/api/receipts/last/print", null).text("printerStatus"));

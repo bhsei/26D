@@ -36,7 +36,6 @@ import com.newera.pos.domain.store.Register;
 import com.newera.pos.domain.store.Store;
 import com.newera.pos.domain.transactions.Receipt;
 import com.newera.pos.domain.transactions.Rental;
-import com.newera.pos.domain.transactions.Transaction;
 import com.newera.pos.technical.logging.EventLog;
 import java.time.Clock;
 import java.time.Duration;
@@ -407,12 +406,12 @@ public class SessionHandler {
     }
 
     /**
-     * FR-17: prints the receipt of a saved transaction again (the receipt number is the transaction ID). The transaction
+     * FR-17, FR-29, FR-59: prints the receipt of a saved transaction of any type again (the receipt number is the transaction ID). The transaction
      * is already saved, so a printer that fails (NO_PAPER, ERROR) changes nothing. NoSuchElementException (404) when this
      * register has no such transaction.
      */
     public PrinterStatus reprintReceipt(String receiptNumber) {
-        Receipt receipt = transactions.find(receiptNumber).map(Transaction::getReceipt)
+        Receipt receipt = transactions.findReceipt(receiptNumber)
                 .orElseThrow(() -> new NoSuchElementException("No receipt " + receiptNumber));
         return printer.print(receipt);
     }

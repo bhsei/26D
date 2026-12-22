@@ -156,7 +156,7 @@ class SessionHandlerTest {
                 "findOpenAuthorizations", a -> new ArrayList<>(authorizationsOnDisk),
                 "deleteOpenAuthorization", a -> { deletedAuthorizations.add((String) a[0]); return null; },
                 "findOpenRentalOfItem", a -> openRentalOfItem,
-                "find", a -> savedTransactions.stream().filter(t -> t.transactionID().equals(a[0])).findFirst(),
+                "findReceipt", a -> savedTransactions.stream().filter(t -> t.transactionID().equals(a[0])).findFirst().map(Transaction::getReceipt),
                 "lastReceipt", a -> Optional.ofNullable(lastReceipt),
                 "findPendingRefunds", a -> pendingRefunds));
         ItemRepository items = fake(ItemRepository.class, answers(

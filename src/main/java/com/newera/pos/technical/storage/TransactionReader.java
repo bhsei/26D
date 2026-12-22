@@ -93,7 +93,7 @@ final class TransactionReader {
         return rental;
     }
 
-    private static Optional<Payment> readPayment(Connection c, String transactionID) throws SQLException {
+    static Optional<Payment> readPayment(Connection c, String transactionID) throws SQLException {
         return SqliteDatabase.query(c,
                 "SELECT tender, amount_cents, paid_at, cash_tendered_cents, card_last4, authorization_code, payment_reference"
                         + " FROM payment WHERE transaction_id = ?",

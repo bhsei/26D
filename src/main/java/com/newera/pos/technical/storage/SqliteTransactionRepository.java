@@ -373,19 +373,65 @@ public class SqliteTransactionRepository implements TransactionRepository {
         return db.inTransaction(c -> {
             List<String[]> last = SqliteDatabase.query(c,
                     "SELECT t.transaction_id, t.type FROM pos_transaction t JOIN cashier_session s ON s.session_id = t.session_id"
-                            + " WHERE s.register_id = ? AND t.is_complete = 1 ORDER BY t.created_at DESC, t.rowid DESC LIMIT 1",
-                    r -> new String[] {r.getString(1), r.getString(2)}, registerID);
-            if (last.isEmpty()) {
-                return Optional.<Receipt>empty();
-            }
-            String id = last.get(0)[0];
-            return switch (last.get(0)[1]) {
-                case "SALE" -> Optional.of(TransactionReader.readSale(c, id).getReceipt());
-                case "RENTAL" -> Optional.of(TransactionReader.readRental(c, id).getReceipt());
-                case "RETURN" -> Optional.of(returnReceipt(c, id));
-                default -> Optional.<Receipt>empty();
-            };
+                            // not the copies of rental returns of other registers, nor the closing of a rental conflict (no receipt)
+                            + " WHERE s.register_id = ? AND t.is_complete = 1 AND t.transaction_id LIKE ? AND t.transaction_id NOT LIKE '%-X'"
+                            + " ORDER BY t.created_at DESC, t.rowid DESC LIMIT 1",
+                    r -> new String[] {r.getString(1), r.getString(2)}, registerID, registerID + "-%");
+            return last.isEmpty() ? Optional.<Receipt>empty() : receipt(c, last.get(0)[0], last.get(0)[1]);
         });
+    }
+
+    @Override
+    public Optional<Receipt> findReceipt(String receiptNumber) {
+        return db.inTransaction(c -> {
+            List<String> type = SqliteDatabase.query(c, "SELECT type FROM pos_transaction WHERE transaction_id = ? AND is_complete = 1",
+                    r -> r.getString(1), receiptNumber);
+            return type.isEmpty() ? Optional.<Receipt>empty() : receipt(c, receiptNumber, type.get(0));
+        });
+    }
+
+    private static Optional<Receipt> receipt(Connection c, String id, String type) throws SQLException {
+        return switch (type) {
+            case "SALE" -> Optional.of(TransactionReader.readSale(c, id).getReceipt());
+            case "RENTAL" -> Optional.of(TransactionReader.readRental(c, id).getReceipt());
+            case "RETURN" -> Optional.of(returnReceipt(c, id));
+            case "RENTAL_RETURN" -> Optional.of(rentalReturnReceipt(c, id));
+            default -> Optional.<Receipt>empty();
+        };
+    }
+
+    /** The receipt of a saved rental return, with the lines of {@code RentalReturn.receiptLines} (UC5 ext. 11a). */
+    private static Receipt rentalReturnReceipt(Connection c, String id) throws SQLException {
+        List<Receipt.Line> lines = new ArrayList<>();
+        SqliteDatabase.query(c,
+                "SELECT rr.rental_transaction_id, rr.days_late, rr.late_fee_cents, rr.amount_kept_cents, rr.refund_total_cents,"
+                        + " p.name || ' ' || l.serial_number AS item FROM rental_return_line rr"
+                        + " LEFT JOIN rental_line l ON l.transaction_id = rr.rental_transaction_id AND l.line_no = rr.rental_line_no"
+                        + " LEFT JOIN item i ON i.serial_number = l.serial_number LEFT JOIN product p ON p.item_id = i.item_id"
+                        + " WHERE rr.transaction_id = ?",
+                r -> {
+                    // the item of a rental of another register is not in this database: its receipt number is printed
+                    String item = r.getString("item") == null ? "rental " + r.getString("rental_transaction_id") : r.getString("item");
+                    Money refunded = SqliteDatabase.money(r, "refund_total_cents");
+                    Money deposit = refunded.plus(SqliteDatabase.money(r, "amount_kept_cents"));
+                    lines.add(new Receipt.Line("Deposit " + item, 1, deposit, deposit));
+                    int days = r.getInt("days_late");
+                    if (days > 0) {
+                        Money fee = SqliteDatabase.money(r, "late_fee_cents");
+                        lines.add(new Receipt.Line("Late fee, days", days, Money.ofCents(fee.cents() / days), fee));
+                    }
+                    return lines.add(new Receipt.Line("Deposit refunded", 1, refunded, refunded));
+                }, id);
+        Payment paid = TransactionReader.readPayment(c, id).orElse(null);
+        return SqliteDatabase.query(c,
+                "SELECT created_at, subtotal_cents, tax_cents, total_cents, tax_to_correct FROM pos_transaction WHERE transaction_id = ?",
+                r -> new Receipt(id, "RENTAL_RETURN", SqliteDatabase.instant(r, "created_at"), lines, SqliteDatabase.money(r, "subtotal_cents"),
+                        SqliteDatabase.money(r, "tax_cents"), SqliteDatabase.money(r, "total_cents"), r.getBoolean("tax_to_correct"),
+                        paid == null ? null : paid.tender(), paid instanceof CashPayment cash ? cash.getAmountTendered() : null,
+                        paid instanceof CashPayment cash ? cash.getChangeDue() : null,
+                        paid instanceof CreditCardPayment card ? card.getLast4() : null,
+                        paid instanceof CreditCardPayment card ? card.getAuthorizationCode()
+                                : paid instanceof CheckPayment check ? check.getAuthorizationCode() : null), id).get(0);
     }
 
     private static Receipt returnReceipt(Connection c, String id) throws SQLException {
