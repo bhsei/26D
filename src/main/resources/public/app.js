@@ -79,10 +79,11 @@ function api(method, path, body) {
   });
 }
 
-// 409 without an open cashier session: the routes of UC4 log the cashier in first
+// 409 without an open cashier session: the routes of UC4 log the cashier in first. Only that 409 gets the hint; the
+// other 409 (store database not available, item not in the sale...) show their own message.
 function noSessionText(e) {
-  return e.status === 409 && e.error !== "NOT_ENDED" && e.error !== "ALREADY_PAID" && e.error !== "NO_LINES"
-    ? "No open cashier session. Log in and enter the opening cash first. (" + e.message + ")"
+  return e.status === 409 && /no open cashier session/i.test(e.message || "")
+    ? "No open cashier session. Log in and enter the opening cash first."
     : e.message;
 }
 
