@@ -10,6 +10,7 @@ Team D · Software Engineering · BUAA · Increment 3 (Implementation and test)
 | 0.4 | 2026-12-22 | Yasmine | S-07 tried in the browser with PostgreSQL (§4.2), its defect D-5 (§6, Issue #77) and the limit of the demo without PostgreSQL (§7) |
 | 0.5 | 2026-12-22 | Josué | UC4 and storage results (§3.4), my run of the whole suite (§5) and defects D-6, D-7 and D-8 (§6) |
 | 0.6 | 2026-12-22 | Avni | Acceptance run AC-01 to AC-05 with `SaleAcceptanceTest` (§4.1) |
+| 0.7 | 2026-12-22 | Avni | UC3 results (§3.3) |
 
 This report gives the results of the tests of `test_plan.md`: what was run, on which environment, the results and the defects found. The test cases themselves stay in the test plan; here every case is named only by its ID.
 
@@ -67,6 +68,28 @@ What was added and checked in W14 and W15:
 Defects: see section 6. One defect of the screens was found while trying S-07 in the browser: the hint "No open cashier session" was shown for every 409 answer (for example "Store database not available"). It is defect D-5 (section 6, Issue #77) and is fixed in commit `ec8c718`.
 
 ### 3.3 UC3 Process Rental (Avni)
+
+UC3 has 60 cases in the test plan (section 5.5 and traceability 6.6): TC-UC3-01 to TC-UC3-49, TC-API-20 to TC-API-24 and TC-UC3-INT-01 to TC-UC3-INT-06. All of them were run on 22 Dec by GitHub Actions on the push of `f845954` (`mvn -B test`, BUILD SUCCESS), and all are **Pass**.
+
+| Level | Cases | Pass | Fail | Not run |
+|---|---|---|---|---|
+| Unit, domain classes (`RentalLineItemTest` 5, `RentalTest` 11, `CustomerTest` 2, `ItemAndProductDescriptionTest` 3; TC-UC3-01 to TC-UC3-21) | 21 | 21 | 0 | 0 |
+| Unit, `RentalHandler` with fakes (`RentalHandlerTest`; TC-UC3-22 to TC-UC3-49) | 28 | 28 | 0 | 0 |
+| Integration, system API with the real `RentalHandler` and SQLite (`RentalControllerTest`; TC-API-20 to TC-API-24) | 5 | 5 | 0 | 0 |
+| Integration, real SQLite repositories (`RentalWithSqliteTest`; TC-UC3-INT-01 to TC-UC3-INT-06) | 6 | 6 | 0 | 0 |
+| **Total** | 60 | 60 | 0 | 0 |
+
+Every requirement FR-30 to FR-39 of UC3 has at least one case that passes (test plan §6.6). Cases that are not Pass: none. No case of UC3 needs the PostgreSQL store database: the store database is a fake that can be down (DC-01); the rental across registers is tested in UC5 (`RentalConflictFlowTest`).
+
+What the cases check, in short:
+- the rules of a rental: periods of 1, 3 or 7 days (BR-15), fee = fee per day x days, due date, deposit not taxed (BR-10), a customer with an overdue rental refused (BR-12), only Available items (BR-11);
+- the payment of a rental with the payment methods of UC1: cash with change, a declined card, a card without an answer that is voided before another tender (IR-15), and the cancel (FR-36);
+- what a rental saves in the local database: transaction, line, payment, new customer, Accounting record and the record for the store database (TC-UC3-INT-01), and nothing for a refused or cancelled rental (TC-UC3-INT-02);
+- the store database down (local hold, AD-05) and the Tax Calculator down (default tax rate and `tax_to_correct`, IR-05).
+
+Not covered by a case of UC3: an approved card (FR-64), a check (FR-65) and a card that cannot be read (FR-67) for a rental. They use the same payment methods as a sale, which are tested in UC1 (approved card TC-UC1-11, card that cannot be read TC-UC1-12, check in `PaymentMethodsTest`) and in the acceptance run (AC-01, section 4.1).
+
+Defects: none found in UC3 in W15. In W14, TC-UC3-INT-05 showed that the test data had no `default_tax_rate`, so the default tax rate could not be read when the Tax Calculator was down; Borja added it to the test data (commit `c472f55`). In W14 the UC3 tests were also reviewed and 11 tests that only checked a getter or repeated another test were removed.
 
 ### 3.4 UC4 Start Up and cashier session, storage (Josué)
 
