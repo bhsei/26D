@@ -20,6 +20,7 @@ Team D · Software Engineering · BUAA · Increment 3 (Implementation and test)
 | 0.1.13 | 2026-12-22 | Josué | UC4 W15: TC-UC4-163 (hold of an item rented at the same register is kept) and the integration cases TC-UC4-195 to TC-UC4-200 of the store manager operations with the real store database (`ManagerHandlerWithStoreTest`)
 | 0.1.14 | 2026-12-22 | Yasmine | UC2 W15: TC-UC2-53 (FR-29, receipt number of the original sale on the return receipt) |
 | 0.1.15 | 2026-12-22 | Yasmine | UC2 W15: acceptance case TC-UC2-51 (return of a sale paid in cash and of a sale paid by card through the API with the simulators) written and passing |
+| 0.1.16 | 2026-12-22 | Borja | UC5: the cases of the W14 code TC-UC5-16 to TC-UC5-26 and TC-API-10 to TC-API-13, and the W15 cases TC-UC5-27 to TC-UC5-32 (section 5.4); UC4: refund and Accounting record of a closed rental conflict, TC-UC4-201 to TC-UC4-211 (section 5.1.3) |
 
 > **Status: v0.1 (W13).** This is the first version of the plan. The list of test cases per requirement (section 6.2) is completed in v0.2 (W14); the results go into the test report (W15).
 
@@ -403,6 +404,17 @@ The unit cases are in the test classes of the table (`StoreSyncJobTest`, `Accoun
 | TC-UC4-198 | A session is reviewed once; a wrong session ID is not found (404), an empty reason or a wrong PIN write nothing (Contract 29, issue #73) | FR-74, AD-05 | `ManagerHandlerWithStoreTest` (PostgreSQL) | Pass |
 | TC-UC4-199 | The catalog file is imported once; stock and the RENTED status are kept; a second import is NO_NEW_FILE | IR-17 | `ManagerHandlerWithStoreTest` (PostgreSQL) | Pass |
 | TC-UC4-200 | With the store database down the operations answer not available and change nothing | AD-05 | `ManagerHandlerWithStoreTest` (PostgreSQL) | Pass |
+| TC-UC4-201 | The rental return that closes a rental conflict is saved at the register of the store manager with its Accounting record (type `RETURN`, the amounts of the rental); the rows do not go up again | AD-05, AD-06, IR-06 | `JdbcStoreDatabaseSyncTest` (PostgreSQL) | Pass |
+| TC-UC4-202 | When the register cannot save the Accounting record, nothing is saved in the store database and the conflict stays open | DR-13, IR-07 | `JdbcStoreDatabaseSyncTest` (PostgreSQL) | Pass |
+| TC-UC4-203 | A rental that was returned meanwhile is not refunded: only the conflict is marked as resolved | AD-05 | `JdbcStoreDatabaseSyncTest` (PostgreSQL) | Pass |
+| TC-UC4-204 | A rental with two conflicts is closed and refunded once; the second conflict can still be resolved | AD-05 | `JdbcStoreDatabaseSyncTest` (PostgreSQL) | Pass |
+| TC-UC4-205 | The register of the closed rental finds the rental that keeps the item after the next copy of the master data | AD-05, QA-16 | `JdbcStoreDatabaseSyncTest` (PostgreSQL) | Pass |
+| TC-UC4-206 | A card refund approved by the Payment Service becomes `CARD_REFUNDED` with its reference | IR-03, FR-55 | `RentalConflictRefundTest` | Pass |
+| TC-UC4-207 | Payment Service without answer: the status is asked once with the same transaction ID | IR-02, AD-07 | `RentalConflictRefundTest` | Pass |
+| TC-UC4-208 | An unknown or refused card refund stays `PENDING` and the conflict is resolved | FR-55, FR-77 | `RentalConflictRefundTest` | Pass |
+| TC-UC4-209 | The Payment Service is not called for a cash rental or for a conflict that was not resolved | FR-55 | `RentalConflictRefundTest` | Pass |
+| TC-UC4-210 | Two registers rent the same kayak: the store manager resolves the conflict, the card is refunded and the result reaches the store database | AD-05, QA-16, IR-03 | `RentalConflictFlowTest` (PostgreSQL) | Pass |
+| TC-UC4-211 | The same with the Payment Service down: the refund is in the pending refunds of the register | FR-77 | `RentalConflictFlowTest` (PostgreSQL) | Pass |
 
 | ID | Title and expected result (system API, level: integration) | Requirements | Status |
 |---|---|---|---|
@@ -533,7 +545,7 @@ The routes of `ReturnController` are tested with the real `ReturnHandler`, the l
 
 ### 5.4 Test cases of UC5 Return Rental (Alfonso)
 
-Owner: Alfonso (UC5 was designed by Haifa, who reviews the code in W14). The unit cases below are in the tests of the W13 code (the case number is in the comment above the test method), with fakes for the repositories, the external systems and the devices (DC-01). The main success scenario (contracts 22, 23, 26, 28) and the extensions 5a, 6a (contract 27), 7a1 and the cancel (contract 35) are covered. Planned for W14: 5b (contracts 24 and 25), 7b payment (contract 4), the card refund and 9b2a, 9b2b, 9c (contracts 9 and 30), and the save of a rental return in the local database.
+Owner: Alfonso (UC5 was designed by Haifa, who reviews the code in W14). The unit cases below are in the tests of the W13 code (the case number is in the comment above the test method), with fakes for the repositories, the external systems and the devices (DC-01). The main success scenario (contracts 22, 23, 26, 28) and the extensions 5a, 6a (contract 27), 7a1 and the cancel (contract 35) are covered. The W14 cases (TC-UC5-16 to TC-UC5-26) cover 5b (contracts 24 and 25), the 7b payment (contract 4), 9b2a, 9b2b and 9c (contracts 9 and 30); section 5.4.2 has the cases with the real database and through the system API.
 
 #### 5.4.1 Unit cases (level: unit)
 
@@ -554,6 +566,32 @@ Owner: Alfonso (UC5 was designed by Haifa, who reviews the code in W14). The uni
 | TC-UC5-13 | 7a1 Tax Calculator not available: default rate and the mark; 7b amount still due blocks the confirmation until it is paid | 7a1, 7b, IR-05 | `RentalReturnHandlerTest` | Pass |
 | TC-UC5-14 | 6a damaged item: pending until a store manager with the right PIN confirms it; then no refund and the item under maintenance | 6a, FR-52, BR-04 | `RentalReturnHandlerTest` | Pass |
 | TC-UC5-15 | Cancel a rental return that is not confirmed: the rental, its line and the item do not change; nothing is saved | Contract 35, FR-56 | `RentalReturnHandlerTest` | Pass |
+| TC-UC5-16 | 7b the customer pays the amount still due in cash; then the rental return is saved without a refund | 7b, FR-73, Contract 4 | `RentalReturnHandlerTest` | Pass |
+| TC-UC5-17 | 7b no payment before the condition is recorded, nor when nothing is still due (409) | 7b, FR-73 | `RentalReturnHandlerTest` | Pass |
+| TC-UC5-18 | 5b no receipt and no readable serial number: the open rentals of the customer are listed and one is selected | 5b, FR-51, Contracts 24 and 25 | `RentalReturnHandlerTest` | Pass |
+| TC-UC5-19 | 5b a rental with two items still out needs the serial number; with the store database down only the rentals of this register are listed | 5b, AD-05 | `RentalReturnHandlerTest` | Pass |
+| TC-UC5-20 | 5b only an open rental of the list of the customer can be selected | 5b, Contracts 24 and 25 | `RentalReturnTest` | Pass |
+| TC-UC5-21 | 7b the amount still due is paid before the rental return is complete, exactly for a card or a check | 7b, FR-73 | `RentalReturnTest` | Pass |
+| TC-UC5-22 | 9c rental paid by check: no refund at the confirmation; a store manager approves the cash refund | 9c, FR-55, Contract 9 | `RentalReturnHandlerTest` | Pass |
+| TC-UC5-23 | 9b2b a card refund saved as `PENDING`: still processing, then `CARD_REFUNDED` | 9b2b, FR-55, FR-77, Contract 30 | `RentalReturnHandlerTest` | Pass |
+| TC-UC5-24 | 9b2b then 9b2a: the pending card refund failed; the store manager approves the cash refund | 9b2a, FR-55, Contract 9 | `RentalReturnHandlerTest` | Pass |
+| TC-UC5-25 | Contract 9: a refund that waits for approval becomes `CASH_PAID` with the store manager and the reason | FR-55, Contract 9 | `RefundTest` | Pass |
+| TC-UC5-26 | 5b the customer also has a rental made at another register: it is listed and can be selected | 5b, AD-05 | `RentalReturnHandlerTest` | Pass |
+
+#### 5.4.2 Cases with the database and through the system API (level: integration)
+
+| ID | Title and expected result | Requirements | Test class | Status |
+|---|---|---|---|---|
+| TC-UC5-27 | 11a the receipt of a rental return is printed again, by its number and as the last receipt, with the deposit, the late fee and the refund | 11a, FR-59, NFR-11 | `SqliteTransactionRepositoryTest` | Pass |
+| TC-UC5-28 | A rental returned at another register is closed in the local database too, so it cannot be returned twice; a second copy changes nothing | FR-57, AD-05 | `JdbcStoreDatabaseSyncTest` (PostgreSQL) | Pass |
+| TC-UC5-29 | UC3 then UC5: the rented kayak comes back undamaged, the deposit is refunded, the item is available and the rental is closed | FR-54, FR-55, FR-57 | `HandlersWithSqliteTest` | Pass |
+| TC-UC5-30 | UC3 then UC5 with a damaged kayak: a wrong PIN is refused, the store manager confirms and the item is under maintenance | 6a, FR-52, FR-57, FR-72 | `HandlersWithSqliteTest` | Pass |
+| TC-UC5-31 | The open rental of the test data is found by its customer and returned | 5b, FR-51 | `HandlersWithSqliteTest` | Pass |
+| TC-UC5-32 | The item is on hold in the store database during the rental, and available without a hold when the return is sent | AD-05, FR-57 | `RegisterToStoreFlowTest` (PostgreSQL) | Pass |
+| TC-API-10 | 5b and 7b through the API: list of the open rentals, late fee above the deposit, payment of the amount still due, confirmation | 5b, 7b, FR-51, FR-73 | `RentalReturnControllerTest` | Pass |
+| TC-API-11 | Found by serial number; 409 when the rentals of a customer are asked and the store database is down | FR-51, AD-05 | `RentalReturnControllerTest` | Pass |
+| TC-API-12 | A damaged item needs a store manager (403 with a wrong PIN); the whole deposit is kept | 6a, FR-52, FR-72 | `RentalReturnControllerTest` | Pass |
+| TC-API-13 | Refund status and cash approval of a rental return without a saved refund are 409; without a store manager 403 | FR-55, FR-77 | `RentalReturnControllerTest` | Pass |
 
 ### 5.5 Test cases of UC3 Process Rental (Avni)
 
@@ -736,7 +774,7 @@ Owner: Avni. The acceptance criteria AC-01 to AC-05 of SRS §4.1 (UC1) are writt
 | FR-20 to FR-29 | UC2 Handle Returns | Unit, integration, acceptance | Test | Yasmine | W13 main scenario, W14 extensions |
 | FR-30 to FR-39, FR-64 to FR-67 | UC3 Process Rental | Unit, integration, acceptance | Test | Avni | W13 main scenario, W14 extensions |
 | FR-40 to FR-49, FR-60 to FR-63, FR-74, FR-75 | UC4 Start Up, login, close session, session review | Unit, integration, acceptance | Test | Josué | W13 main scenario, W14 extensions |
-| FR-50 to FR-59, FR-72, FR-73 | UC5 Return Rental | Unit, integration, acceptance | Test | To be decided in the W14 plan | W14 |
+| FR-50 to FR-59, FR-72, FR-73 | UC5 Return Rental | Unit, integration | Test (TC-UC5-01 to TC-UC5-32, TC-API-10 to TC-API-13) | Alfonso, Borja | W13 main scenario, W14 extensions, W15 database |
 | FR-68 to FR-70, FR-76, FR-77 | Store manager functions (reorder list, tax rate, disable employee, Accounting queue, pending card refunds) | Integration | Test | Owner of the handler (`ManagerHandler`) | W14 |
 | FR-71 | Receipts of all types | Inspection | Test / Inspection | Haifa | W15 |
 
@@ -854,7 +892,7 @@ Every FR of UC4 (FR-40 to FR-49, FR-60 to FR-63, FR-74, FR-75) has at least one 
 | IR-17 | TC-UC4-184, TC-UC4-185, TC-UC4-199, TC-API-69 |
 | NFR-15 | TC-UC4-150 to TC-UC4-154, TC-UC4-122, TC-UC4-190 to TC-UC4-192, TC-API-46 |
 | BR-04, NFR-07 | TC-UC4-172, TC-API-41, TC-API-60 |
-| AD-05 | TC-UC4-113, TC-UC4-163, TC-UC4-174, TC-UC4-175, TC-UC4-177 to TC-UC4-179, TC-UC4-195, TC-UC4-198, TC-UC4-200, TC-API-62, TC-API-63, TC-API-65 |
+| AD-05 | TC-UC4-113, TC-UC4-163, TC-UC4-174, TC-UC4-175, TC-UC4-177 to TC-UC4-179, TC-UC4-195, TC-UC4-198, TC-UC4-200 to TC-UC4-205, TC-UC4-210, TC-API-62, TC-API-63, TC-API-65 |
 
 ### 6.5 Traceability of UC2 (Yasmine)
 
