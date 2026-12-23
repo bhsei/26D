@@ -150,6 +150,6 @@ Team: D · Project: NewEra POS / Role: Quality and Requirements
 - Recorded TC-UC4-100 to 109 results from section 4.3 (Yasmine/Haifa): 106 and 107 Pass; 100, 101, 109 Partly; 102-105, 108 Not run with automated coverage.
 - Confirmed storage gaps (`removeHold` audit, `CONFLICT_NOT_OPEN`) need no code change; documented as reviewed and accepted.
 - Wrote section 3.4 and contributed to D-6, D-7 and D-8 in `docs/testing/test_report.md`; aligned `system_interfaces.md` §3.1 for confirm-close.
-**Hours:** 12
+**Hours:** 10
 **Problems:** PostgreSQL tests could not be run on my laptop; Haifa ran them with PostgreSQL 16. The 400 for a bare number was fixed by Alfonso in ApiJson (D-8, TC-API-02). confirm-close wording aligned in §3.1. #78 remains open until Haifa's menu uses NEEDS_APPROVAL.
 **Next:** Close remaining defects from the acceptance run, close #78 after Haifa's menu update, and prepare W16 release notes and final pitch.
