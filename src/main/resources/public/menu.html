@@ -127,11 +127,11 @@
       });
     }
 
-    // listPendingRefunds (FR-77). A refund that the Payment Service refused is not PENDING any more, so the POS does not
-    // list it: this page keeps it until a store manager approves the cash (9b2a)
+    // listPendingRefunds (FR-77, #78): the card refunds still PENDING and those the Payment Service refused, which wait
+    // for a store manager to approve the cash (NEEDS_APPROVAL, 9b2a)
     function loadPending() {
-      api("GET", "/api/refunds?status=PENDING").then(function (r) {
-        pending = (getList("refunds_to_approve") || []).concat(r.refunds);
+      Promise.all([api("GET", "/api/refunds?status=NEEDS_APPROVAL"), api("GET", "/api/refunds?status=PENDING")]).then(function (r) {
+        pending = r[0].refunds.concat(r[1].refunds);
         drawPending();
       }, function (e) {
         showMsg("pending-msg", "error", e.message);
@@ -147,7 +147,7 @@
       box.innerHTML = pending.map(function (p) {
         return "<div class='row' style='align-items:center; margin-bottom:8px'>" +
           "<span style='flex:1'>" + esc(p.id) + " · " + KINDS[p.kind].text + " · " + money(num(p.amount)) +
-          (p.needsApproval ? " · needs approval" : "") + "</span>" +
+          (p.status === "NEEDS_APPROVAL" ? " · needs approval" : "") + "</span>" +
           "<a class='btn btn-small' href='" + KINDS[p.kind].screen + "?refund=" + encodeURIComponent(p.id) + "'>Open</a></div>";
       }).join("");
     }

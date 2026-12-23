@@ -232,14 +232,6 @@ function pendingRefundID() {
   return id ? id.trim().toUpperCase() : "";
 }
 
-// A refund refused by the Payment Service is NEEDS_APPROVAL, so GET /api/refunds?status=PENDING does not list it any
-// more: S-02 keeps it in this list until a store manager approves the cash (9b2a).
-function keepToApprove(kind, id, amount, keep) {
-  var list = (getList("refunds_to_approve") || []).filter(function (x) { return x.id !== id; });
-  if (keep) list.push({ id: id, kind: kind, amount: amount, needsApproval: true });
-  setList("refunds_to_approve", list);
-}
-
 // Shows the saved refund in place of the screen and sends only GET …/refund, then POST …/refund-status while it is
 // PENDING, and POST …/cash-approval with D-01 when it is NEEDS_APPROVAL. No new return is created.
 // opts: { kind: "RETURN" or "RENTAL_RETURN", path: "/api/returns/" or "/api/rental-returns/", id, text }
@@ -274,7 +266,6 @@ function openPendingRefund(opts) {
     document.getElementById("p-tender").textContent = TENDERS[refund.tender] || refund.tender;
     document.getElementById("p-check").classList.toggle("hidden", state !== "PENDING");
     document.getElementById("p-cash").classList.toggle("hidden", state !== "NEEDS_APPROVAL");
-    keepToApprove(opts.kind, opts.id, refund.amount, state === "NEEDS_APPROVAL");
   }
 
   // checkRefundStatus (9b2b): asks the Payment Service again with the same transaction ID
@@ -313,7 +304,6 @@ function openPendingRefund(opts) {
     if (r.refund === "PENDING") check();
     else if (r.refund !== "NEEDS_APPROVAL") showMsg("p-msg", "ok", "This refund is done; nothing is left to do.");
   }, function (e) {
-    if (e.status === 404) keepToApprove(opts.kind, opts.id, null, false);
     showMsg("p-msg", "error", e.status === 404 ? "No saved refund for " + opts.id + "." : noSessionText(e));
   });
 }
