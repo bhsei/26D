@@ -12,6 +12,7 @@ Team D · Software Engineering · BUAA · Increment 3 (Implementation and test)
 | 0.6 | 2026-12-22 | Avni | Acceptance run AC-01 to AC-05 with `SaleAcceptanceTest` (§4.1) |
 | 0.7 | 2026-12-22 | Avni | UC3 results (§3.3) |
 | 0.8 | 2026-12-23 | Alfonso | Summary (§1), version under test (§2) and UC1 results (§3.1) |
+| 0.9 | 2026-12-23 | Josué | Issue number of D-8 (§6) |
 
 This report gives the results of the tests of `test_plan.md`: what was run, on which environment, the results and the defects found. The test cases themselves stay in the test plan; here every case is named only by its ID.
 
@@ -239,7 +240,7 @@ Every defect found is an Issue on GitHub.
 | D-7 | S-02 (manual trial by Haifa, Issue #78) | `GET /api/refunds` did not list the card refunds that the Payment Service refused (`NEEDS_APPROVAL`), so the store manager could not find them to approve the payment in cash | Medium | Fixed in W15 (TC-UC4-164, TC-UC4-212, TC-API-47) |
 | D-8 | TC-UC4-100 (found by Yasmine) | The API read a bare number as an amount in euros (`{"amount": 10000}` was 10000.00) instead of answering 400, although the amounts are strings (`"100.00"`) | Low | Fixed in W15 (`ApiJson`, TC-API-02) |
 
-D-1 to D-4 and D-6 were found and fixed on the same day, before an Issue was opened. D-5 has the Issue #77 and D-7 the Issue #78. D-8 was found by Yasmine and fixed by Alfonso.
+D-1 to D-4 and D-6 were found and fixed on the same day, before an Issue was opened. D-5 has the Issue #77 and D-7 the Issue #78. D-8 has the Issue #79 (found by Yasmine, fixed by Alfonso in `54b92e1`).
 
 ## 7. Known limitations
 
