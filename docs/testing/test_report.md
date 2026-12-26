@@ -13,6 +13,7 @@ Team D · Software Engineering · BUAA · Increment 3 (Implementation and test)
 | 0.7 | 2026-12-22 | Avni | UC3 results (§3.3) |
 | 0.8 | 2026-12-23 | Alfonso | Summary (§1), version under test (§2) and UC1 results (§3.1) |
 | 0.9 | 2026-12-23 | Josué | Issue number of D-8 (§6) |
+| 1.0 | 2026-12-26 | Borja | Results after the last fixes: S-09 tried in the browser (§4.4), last run of the whole suite (§5), defect D-9 (§6), limitations (§7) and the totals (§1, §3) |
 
 This report gives the results of the tests of `test_plan.md`: what was run, on which environment, the results and the defects found. The test cases themselves stay in the test plan; here every case is named only by its ID.
 
@@ -22,22 +23,22 @@ Owner: Alfonso. From sections 3 to 6.
 
 | Level | Cases | Pass | Partly | Fail | Not run |
 |---|---|---|---|---|---|
-| Unit | 304 | 304 | 0 | 0 | 0 |
+| Unit | 307 | 307 | 0 | 0 | 0 |
 | Integration (SQLite, stubs, system API) | 47 | 47 | 0 | 0 | 0 |
 | Integration (PostgreSQL) | 8 | 8 | 0 | 0 | 0 |
-| Acceptance | 16 | 8 | 3 | 0 | 5 |
-| **Total** | **375** | **367** | **3** | **0** | **5** |
+| Acceptance | 17 | 9 | 3 | 0 | 5 |
+| **Total** | **379** | **371** | **3** | **0** | **5** |
 
 | Use case | Cases | Pass | Partly | Not run |
 |---|---|---|---|---|
-| UC1 Process Sale | 32 | 32 | 0 | 0 |
-| UC2 Handle Returns | 56 | 56 | 0 | 0 |
+| UC1 Process Sale | 33 | 33 | 0 | 0 |
+| UC2 Handle Returns | 57 | 57 | 0 | 0 |
 | UC3 Process Rental | 60 | 60 | 0 | 0 |
 | UC4 Start Up and cashier session | 191 | 183 | 3 | 5 |
-| UC5 Return Rental | 36 | 36 | 0 | 0 |
+| UC5 Return Rental | 38 | 38 | 0 | 0 |
 
-- **No case fails.** `mvn test` on the last `main` of 22 Dec (`0532281`) runs 597 tests with 0 failures; GitHub Actions runs them with the PostgreSQL service, so none is skipped there.
-- **Defects:** 8 found in W15 (section 6), all fixed in W15. Issue #78 (D-7) is fixed and still open until the menu uses the new status.
+- **No case fails.** `mvn test` on the last `main` of 22 Dec (`0532281`) runs 597 tests with 0 failures; GitHub Actions runs them with the PostgreSQL service, so none is skipped there. After the fixes of 26 Dec there are 599 tests, with 0 failures and none skipped (section 5).
+- **Defects:** 9 found (section 6), all fixed: 8 in W15 and D-9 in W16. For D-7 (Issue #78) the menu uses the new status since `355121e`.
 - **Not fully run:** 8 acceptance cases of UC4 (TC-UC4-100, 101, 102, 103, 104, 105, 108, 109). The stubs can be set to "no answer" or to a delay only in test code, so each of them is covered by an automated test instead (section 4.3).
 - **Exit criteria (test plan §9):** UC1, UC2, UC3 and UC5 meet them: every case is run and passes, and no `bug` Issue is open. UC4 meets them except that 8 acceptance cases are not run in full; every *Must* requirement of UC4 has at least one case that passes. The *Should* requirement FR-59 is met only in part (section 7).
 
@@ -47,7 +48,7 @@ Owner: Alfonso.
 
 | Item | Value |
 |---|---|
-| Version under test | `main` of 22 Dec: the acceptance run on `f845954` (AC-01 to AC-05) and on `ec8c718` to `0532281` (the other cases); last whole run on `0532281` |
+| Version under test | `main` of 22 Dec: the acceptance run on `f845954` (AC-01 to AC-05) and on `ec8c718` to `0532281` (the other cases); last whole run of W15 on `0532281`. W16: `44933f0` with the fix of D-9 (sections 4.4 and 5) |
 | Java, Maven | Java 17, Maven 3 |
 | Local database | SQLite |
 | Store database | PostgreSQL 16 (`pos_test`), user `pos_register` |
@@ -61,30 +62,30 @@ For each use case: number of cases by status, the cases that are not Pass with t
 
 ### 3.1 UC1 Process Sale (Alfonso)
 
-UC1 has 32 cases: the unit cases TC-UC1-01 to TC-UC1-23 (test plan §5.2), the system API cases TC-API-01 to TC-API-04 (`SaleControllerTest`) and the acceptance cases AC-01 to AC-05 (section 4.1). All of them were run on 22 Dec with `mvn test` and by GitHub Actions, and all are **Pass**.
+UC1 has 33 cases: the unit cases TC-UC1-01 to TC-UC1-24 (test plan §5.2), the system API cases TC-API-01 to TC-API-04 (`SaleControllerTest`) and the acceptance cases AC-01 to AC-05 (section 4.1). All of them were run on 22 Dec with `mvn test` and by GitHub Actions (TC-UC1-24 on 26 Dec, section 5), and all are **Pass**.
 
 | Level | Cases | Pass | Fail | Not run |
 |---|---|---|---|---|
 | Unit, domain classes (`SaleTest`, `PaymentMethodsTest`; TC-UC1-01 to TC-UC1-14) | 14 | 14 | 0 | 0 |
-| Unit, `SaleHandler` with fakes (`SaleHandlerTest`; TC-UC1-15 to TC-UC1-23) | 9 | 9 | 0 | 0 |
+| Unit, `SaleHandler` with fakes (`SaleHandlerTest`; TC-UC1-15 to TC-UC1-24) | 10 | 10 | 0 | 0 |
 | Integration, system API with the real `SaleHandler` and SQLite (`SaleControllerTest`; TC-API-01 to TC-API-04) | 4 | 4 | 0 | 0 |
 | Acceptance (`SaleAcceptanceTest`; AC-01 to AC-05, section 4.1) | 5 | 5 | 0 | 0 |
-| **Total** | **32** | **32** | **0** | **0** |
+| **Total** | **33** | **33** | **0** | **0** |
 
 - **Covered:** contracts 1 to 4 and 31 to 33, the main success scenario with cash, card and check, and the extensions 4a, 6a, 7a, 9a, 9b1a, 9b2a, 9b2b and 11c; through the API also the price override by a store manager (`403` without approval), the removal of a line, the cancel of a sale and the tenders of the configuration.
 - **Cases that are not Pass:** none. TC-API-01 to TC-API-04 are in the tests but not yet in the tables of the test plan.
-- **Defects:** D-8 (section 6), found by Yasmine in a case of UC4: the system API read a bare number as an amount. It is shared by every route with an amount, the payment of a sale included, and is fixed with a check in TC-API-02.
+- **Defects:** D-8 (section 6), found by Yasmine in a case of UC4: the system API read a bare number as an amount. It is shared by every route with an amount, the payment of a sale included, and is fixed with a check in TC-API-02. D-9 (section 6): a sale that was left with the back button blocked the next sale; fixed in W16 with TC-UC1-24.
 
 ### 3.2 UC2 Handle Returns (Yasmine)
 
-UC2 has 56 cases in the test plan (section 5.3 and traceability 6.5): TC-UC2-01 to TC-UC2-53 and TC-API-30 to TC-API-32. All of them were run on 22 Dec with `mvn test` (Windows, JDK 21, Maven 3.9.9; BUILD SUCCESS), and all are **Pass**.
+UC2 has 57 cases in the test plan (section 5.3 and traceability 6.5): TC-UC2-01 to TC-UC2-54 and TC-API-30 to TC-API-32. They were run on 22 Dec with `mvn test` (Windows, JDK 21, Maven 3.9.9; BUILD SUCCESS), and TC-UC2-54 (defect D-9) on 26 Dec (section 5). All are **Pass**.
 
 | Level | Cases | Pass | Fail | Not run |
 |---|---|---|---|---|
-| Unit (fakes for the repositories, the store database, the devices) | 52 | 52 | 0 | 0 |
+| Unit (fakes for the repositories, the store database, the devices) | 53 | 53 | 0 | 0 |
 | Integration (system API with the real `ReturnHandler` and SQLite, TC-API-30 to TC-API-32) | 3 | 3 | 0 | 0 |
 | Acceptance (TC-UC2-51, section 4.2) | 1 | 1 | 0 | 0 |
-| **Total** | 56 | 56 | 0 | 0 |
+| **Total** | 57 | 57 | 0 | 0 |
 
 Every requirement FR-20 to FR-29 and FR-77 (pending refunds, UC2 part) has at least one case that passes (test plan §6.5). Cases that are not Pass: none. No case of UC2 needs the PostgreSQL store database: the store database is a fake in the UC2 tests (DC-01).
 
@@ -118,7 +119,7 @@ What the cases check, in short:
 
 Not covered by a case of UC3: an approved card (FR-64), a check (FR-65) and a card that cannot be read (FR-67) for a rental. They use the same payment methods as a sale, which are tested in UC1 (approved card TC-UC1-11, card that cannot be read TC-UC1-12, check in `PaymentMethodsTest`) and in the acceptance run (AC-01, section 4.1).
 
-Defects: none found in UC3 in W15. In W14, TC-UC3-INT-05 showed that the test data had no `default_tax_rate`, so the default tax rate could not be read when the Tax Calculator was down; Borja added it to the test data (commit `c472f55`). In W14 the UC3 tests were also reviewed and 11 tests that only checked a getter or repeated another test were removed.
+Defects: none found in UC3 in W15. In W16, D-9 (section 6): a rental that was left with the back button blocked the next rental; fixed, and TC-UC3-28 and TC-API-20 now check it. In W14, TC-UC3-INT-05 showed that the test data had no `default_tax_rate`, so the default tax rate could not be read when the Tax Calculator was down; Borja added it to the test data (commit `c472f55`). In W14 the UC3 tests were also reviewed and 11 tests that only checked a getter or repeated another test were removed.
 
 ### 3.4 UC4 Start Up and cashier session, storage (Josué)
 
@@ -142,15 +143,16 @@ UC4 has 191 cases in the test plan (section 5.1 and the system API cases TC-API-
 
 | Level | Cases | Pass | Fail | Not run |
 |---|---|---|---|---|
-| Unit (TC-UC5-01 to TC-UC5-26) | 26 | 26 | 0 | 0 |
+| Unit (TC-UC5-01 to TC-UC5-26, TC-UC5-33) | 27 | 27 | 0 | 0 |
 | Integration with SQLite and the stubs (TC-UC5-27, TC-UC5-29 to TC-UC5-31, TC-API-10 to TC-API-13) | 8 | 8 | 0 | 0 |
 | Integration with PostgreSQL (TC-UC5-28, TC-UC5-32) | 2 | 2 | 0 | 0 |
-| **Total** | **36** | **36** | **0** | **0** |
+| Acceptance on the screen S-09 (TC-UC5-34, section 4.4) | 1 | 1 | 0 | 0 |
+| **Total** | **38** | **38** | **0** | **0** |
 
 - **Covered:** the main success scenario, the extensions 5a, 5b, 6a, 7a, 7a1, 7b, 8a, 9b2a, 9b2b and 9c, and the reprint of 11a.
-- **Defects found:** D-1, D-2 and D-4 of section 6, fixed in W15.
-- **No acceptance case:** the test plan has none for UC5. TC-API-10 and TC-API-12 run whole scenarios through the system API with the real handlers, SQLite and the stubs, but they were not run on the screen S-09 for this report.
-- **FR-59 is met in part:** the receipt of the rental return prints the item, the deposit, the days late, the late fee, its tax and the refund. It does not print the rental, due and return dates, the condition or the amount kept (section 7). It is a *Should* requirement.
+- **Defects found:** D-1, D-2 and D-4 of section 6, fixed in W15, and D-9, fixed in W16.
+- **Acceptance:** TC-UC5-34 runs UC5 on the screens, from the rental to the receipt (section 4.4). The extensions 7a1, 9b2a and 9b2b are not in it, because the stubs can be set to "no answer" or to refuse a refund only in test code; they are covered by TC-UC5-13, TC-UC5-23 and TC-UC5-24.
+- **FR-59 is met in part:** the receipt on the screen (S-06) has every field, but the printed one does not. The printer prints the item, the deposit, the days late, the late fee, its tax and the refund. It does not print the rental, due and return dates, the condition or the amount kept (section 7). It is a *Should* requirement.
 
 ## 4. Acceptance run
 
@@ -213,6 +215,24 @@ Run by hand on 22 Dec with the demo data (`-Dpos.demo=true`), the local SQLite d
 | TC-UC4-108 | The login screen does not wait for the background jobs | Not run | Needs the HR, Payment Service and catalog-source stubs with delays (`setDelay`), only possible in test code. No automated test measures the time of the answer; `SessionHandlerTest` (TC-UC4-18) checks that a failing job is logged and the start-up goes on. |
 | TC-UC4-109 | The PIN is never in the log or in the database | Partly | The PINs of `E-100` and `E-200` are not found in the program output of the four runs, and not found in the SQLite file (every cell of every table, and the raw bytes of the file). `employee_copy` has only `pin_hash` and `pin_salt`. In the code, the PIN is only a parameter of `HRSystem.checkEmployee` and `EmployeeEntry.pinMatches`; `SessionController` returns and logs no PIN. Only the scenario of TC-UC4-100 (and of 101 and 107) was run: the scenarios of TC-UC4-104 and 106 were not, so the wrong-PIN and offline paths were not checked in the log. |
 
+### 4.4 TC-UC5-34 (Borja)
+
+Run on 26 Dec with the demo data (`-Dpos.demo=true`) on the screens S-01, S-02, S-08, S-05, S-09 and S-06, in Chromium driven by a script that clicks and types as the cashier, once without the store database and once with PostgreSQL 16. After every step the local database was read, and at the end the store database.
+
+| Step | Result | Notes |
+|---|---|---|
+| Rental returned 2 days late, paid in cash (7a) | Pass | `KY-0001`, found by its customer (5b) and by its serial number: late fee 50.00 and tax 4.13 kept from the deposit of 100.00, refund 45.87 in cash; the kayak is available |
+| No open rental for the code (5a), cancel (8a) | Pass | With the store database "No open rental for this item"; without it "Store database not available", because another register could have the rental. After the cancel the item is still rented and nothing is saved |
+| Damaged item (6a) | Pass | No confirmation without a description; a wrong PIN is refused; after the approval of `E-200` the deposit of 100.00 is kept and the kayak is under maintenance |
+| Rental paid by card, returned on time | Pass | Found by the receipt number; refund 80.00, `CARD_REFUNDED` |
+| Rental paid by check (9c) | Pass | The store manager approves the refund of 80.00 in cash, with the reason |
+| Late fee above the deposit (7b) | Pass | 6 days late (the date of the rental was changed in the database): 62.38 still due, paid with 100.00, change 37.62 |
+| Print again and Reprint last receipt (11a) | Pass | From S-06 after every rental return, and from S-02 after the last one |
+| Records in the store database | Pass | The five rental returns and their refunds are there, no item is on hold and each item has the right status |
+| S-09 left with the back button or reloaded | Pass after the fix | Defect D-9 (section 6). The same was tried on S-04, S-07 and S-08 |
+
+The POS was the manual build of section 5, with the small replacement of the Javalin server.
+
 ## 5. Whole suite with PostgreSQL (Borja, Josué)
 
 | Run | Tests | Failures | Errors | Skipped |
@@ -220,10 +240,11 @@ Run by hand on 22 Dec with the demo data (`-Dpos.demo=true`), the local SQLite d
 | Whole suite with PostgreSQL 16 (Borja, 22 Dec, `main` at ec8c718 with the W15 changes of the storage) | 589 | 0 | 0 | 0 |
 | of these, the tests that need PostgreSQL | 62 | 0 | 0 | 0 |
 | Whole suite with `mvn test`, without PostgreSQL (Josué, 22 Dec, Windows) | 591 | 0 | 0 | 62 |
+| Whole suite with PostgreSQL 16 after the last fixes (Borja, 26 Dec, `44933f0` with the fix of D-9) | 599 | 0 | 0 | 0 |
 
 The tests that need PostgreSQL are `JdbcStoreDatabaseSyncTest` (50), `ManagerHandlerWithStoreTest` (6), `RegisterToStoreFlowTest` (4) and `RentalConflictFlowTest` (2). The register connects as `pos_register`, so they also show that the permissions of `store_permissions.sql` are enough. Without a PostgreSQL server they are skipped.
 
-**How this run was made.** It was a manual build (Java 17, JUnit 5.10), not `mvn test`, and the system API tests used a small replacement of the Javalin server. The run with Maven and the real Javalin is the one of GitHub Actions, which runs `mvn -B test` with a PostgreSQL service on every push.
+**How the runs of Borja were made.** They were a manual build (Java 17, JUnit 5.10), not `mvn test`, and the system API tests used a small replacement of the Javalin server. The run with Maven and the real Javalin is the one of GitHub Actions, which runs `mvn -B test` with a PostgreSQL service on every push.
 
 ## 6. Defects
 
@@ -239,8 +260,9 @@ Every defect found is an Issue on GitHub.
 | D-6 | TC-UC4-163 (found while writing TC-UC4-195 to TC-UC4-200 with PostgreSQL) | The hold of an item that was rented at the same register could be removed: `findOpenRentalOfItem` of the store database sees only the rentals of the other registers | Medium | Fixed in W15 |
 | D-7 | S-02 (manual trial by Haifa, Issue #78) | `GET /api/refunds` did not list the card refunds that the Payment Service refused (`NEEDS_APPROVAL`), so the store manager could not find them to approve the payment in cash | Medium | Fixed in W15 (TC-UC4-164, TC-UC4-212, TC-API-47) |
 | D-8 | TC-UC4-100 (found by Yasmine) | The API read a bare number as an amount in euros (`{"amount": 10000}` was 10000.00) instead of answering 400, although the amounts are strings (`"100.00"`) | Low | Fixed in W15 (`ApiJson`, TC-API-02) |
+| D-9 | TC-UC5-34 | A sale, a rental or a rental return that was left without finishing it (back button, or S-09 reloaded) stayed open in the POS: the next one was refused ("is still open") and the session could not be closed (409) until the POS was started again. A return (S-07) did not block the next one, but it blocked the close of the session | High | Fixed in W16: starting a new one cancels the one that was left (TC-UC1-24, TC-UC2-54, TC-UC3-28, TC-UC5-33) |
 
-D-1 to D-4 and D-6 were found and fixed on the same day, before an Issue was opened. D-5 has the Issue #77 and D-7 the Issue #78. D-8 has the Issue #79 (found by Yasmine, fixed by Alfonso in `54b92e1`).
+D-1 to D-4, D-6 and D-9 were found and fixed on the same day, before an Issue was opened. D-5 has the Issue #77 and D-7 the Issue #78. D-8 has the Issue #79 (found by Yasmine, fixed by Alfonso in `54b92e1`).
 
 ## 7. Known limitations
 
@@ -250,5 +272,5 @@ What the tests showed and is not changed in this increment, with the reason.
 |---|---|---|
 | A card refund that never reached the Payment Service stays `PENDING` for ever: `checkRefundStatus` (UC2, UC5) only asks for the status, and the Payment Service answers `PROCESSING` for a refund that it does not know | The rule is never to pay cash while the result is unknown (FR-55) | Send the refund again with the same transaction ID, which never refunds twice (IR-02) |
 | The expected cash of the session does not count a cash refund that is approved after the return was saved, nor the cash refund of a closed rental conflict, so closing the session shows a difference | The session counts the transactions made in it, and the approval only adds a row to `refund_status` | Add the approved cash refunds of the session to the expected cash |
-| The receipt of a rental return does not have every field of FR-59 | The receipt has only description, quantity, price and amount in each line | Add the dates, the condition and the amount kept to the lines of the receipt |
-| The screen of the return (S-07) cannot be tried in the demo without the PostgreSQL store database | A return needs the quantities already returned at the other registers (review #70 E-2); when the store database does not answer, the return is refused | A demo with a store database (schema and permissions, register R01 and the catalog); not changed in this increment |
+| The printed receipt of a rental return does not have every field of FR-59 (the screen S-06 shows them all) | The printed receipt has only description, quantity, price and amount in each line | Add the dates, the condition and the amount kept to the lines of the receipt |
+| The screen of the return (S-07) cannot be tried in the demo without the PostgreSQL store database | A return needs the quantities already returned at the other registers (review #70 E-2); when the store database does not answer, the return is refused | `src/main/resources/db/demo_data_store.sql` (W16) has the demo data for a PostgreSQL store database; S-07 and S-09 were tried with it |
