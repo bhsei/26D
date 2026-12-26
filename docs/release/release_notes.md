@@ -42,7 +42,34 @@ Owner of each use case: its section. One short line per thing the user can do, i
 
 ### 2.4 UC4 Start Up and cashier session, store manager (Haifa)
 
-> ⚠️ **To write (Haifa).**
+**Cashier**
+
+| What the cashier can do | Screen |
+|---|---|
+| Log in with the employee ID and the PIN, and count the opening cash in the drawer to start the session | S-01 Login |
+| Log in when the HR System is down: the POS uses the employee list it saved last and says from when it is | S-01 Login |
+| See who is logged in, the register and whether the external systems are up | S-02 Menu |
+| Start a sale, a return, a rental or a rental return | S-02 Menu |
+| Finish a card refund that was still pending: ask the Payment Service again, or pay it in cash with the approval of the store manager when it was refused | S-02 Menu, then S-07 or S-09 |
+| Print the last receipt again | S-02 Menu |
+| Count the closing cash and close the session; if the difference is larger than 5,00 €, the store manager reviews the session later | S-03 Close session |
+
+A session cannot be closed while a sale, return, rental or rental return is still open. When the store database is not reachable the register keeps working and sends the session and the sales later.
+
+**Store manager**
+
+The store manager opens _Manager functions_ on the menu and enters the employee ID and the PIN for every action; there is no separate manager login.
+
+| What the store manager can do | Screen |
+|---|---|
+| See the products below the reorder threshold and the products whose stock must be checked | M-01 Reorder and stock check |
+| See the items rented twice by two registers and decide which rental stays, with a reason | M-01 Reorder and stock check |
+| Review the sessions with a cash difference larger than 5,00 €, or interrupted before the cash was counted, and confirm the review with a reason | M-02 Sessions to review |
+| Change the default tax rate | M-03 Default tax rate |
+| Import the product catalog from the file of the back-office system | M-04 Catalog import |
+| Disable or enable an employee in the local list of the register | M-05 Local employees |
+| See the queue of records for the Accounting System and send a rejected record again, with a reason | M-06 Accounting queue |
+| Approve a price change, a cash refund or a damage on a rental return | D-01 Manager approval, over S-04, S-07 and S-09 |
 
 ### 2.5 UC5 Return Rental (Borja)
 
