@@ -183,6 +183,19 @@ class ReturnHandlerTest {
         assertTrue(s.session.getTransactions().isEmpty());
     }
 
+    // TC-UC2-54: a return left without confirming it (S-07 reloaded) is cancelled by the next one, so the session can be closed
+    @Test
+    void aNewReturnCancelsTheOneThatWasNotConfirmed() {
+        Setup s = new Setup();
+        ReturnHandler handler = s.handler();
+        handler.makeNewReturn();
+        handler.makeNewReturn();
+        assertEquals(1, s.session.getTransactions().size());
+
+        handler.cancelReturn();
+        assertFalse(s.session.hasOpenTransaction());
+    }
+
     // TC-UC2-13: there is nothing to cancel when no return is active
     @Test
     void cancelWithoutAReturnIsRefused() {

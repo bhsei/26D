@@ -282,10 +282,15 @@ class SaleHandlerTest {
         assertEquals(1, saved.size());
     }
 
+    // TC-UC1-24: one sale at a time: a sale left without paying it (back from S-04) is cancelled by the next one (D-9)
     @Test
     void oneSaleAtATime() {
         handler.makeNewSale();
-        assertThrows(IllegalStateException.class, () -> handler.makeNewSale());
+        handler.enterItem("P-HAMMER", 1);
+        handler.makeNewSale();
+        assertEquals(1, session.getTransactions().size());
+        assertTrue(handler.currentSale().get().lines().isEmpty());
+        assertEquals(1, hammer.getStockLevel());
         assertSame(handler.currentSale().get(), session.getTransactions().get(0));
         assertNull(handler.currentSale().get().getPayment());
     }

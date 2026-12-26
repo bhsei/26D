@@ -89,12 +89,13 @@ class RentalControllerTest {
         return "/api/rentals/" + created.text("rentalID");
     }
 
-    // TC-API-20: a new rental (201), one rental at a time (409), unknown rental in the path (404)
+    // TC-API-20: a new rental (201), one rental at a time (the one that was left is cancelled, 404), unknown rental (404)
     @Test
     void newRental_oneAtATime() {
         String rental = newRental();
         assertTrue(rental.startsWith("/api/rentals/R01-"));
-        assertEquals(409, server.send("POST", "/api/rentals", null).status());
+        assertEquals(201, server.send("POST", "/api/rentals", null).status());
+        assertEquals(404, server.send("POST", rental + "/customer", null).status());
         ApiTestServer.Answer unknown = server.send("POST", "/api/rentals/R01-999999/customer", null);
         assertEquals(404, unknown.status());
         assertEquals("RENTAL_NOT_FOUND", unknown.text("error"));

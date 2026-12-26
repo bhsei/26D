@@ -58,10 +58,13 @@ public class SaleHandler {
         return Optional.ofNullable(sale);
     }
 
-    /** Contract 1: a new sale of the open session; nothing is saved before the payment. */
+    /**
+     * Contract 1: a new sale of the open session; nothing is saved before the payment. A sale that was left without paying
+     * it (the cashier went back from S-04) is cancelled as in contract 33, so it does not block the register (D-9).
+     */
     public String makeNewSale() {
         if (sale != null) {
-            throw new IllegalStateException("the sale " + sale.transactionID() + " is still open");
+            cancelSale();
         }
         String id = transactions.nextTransactionID();
         sale = session.createSale(id);

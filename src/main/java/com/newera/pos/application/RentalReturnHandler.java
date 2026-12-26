@@ -83,13 +83,17 @@ public class RentalReturnHandler {
         return Optional.ofNullable(rentalReturn);
     }
 
-    /** Contract 22: a new rental return of the open session; nothing is saved before it is confirmed. */
+    /**
+     * Contract 22: a new rental return of the open session; nothing is saved before it is confirmed. One that was left
+     * without confirming it (S-09 was reloaded or closed) is cancelled as in contract 35, so it does not block the screen
+     * nor the closing of the session (D-9). It is a 409 when its amount due is already paid.
+     */
     public String makeNewRentalReturn() {
         if (!session.isOpen()) {
             throw new IllegalStateException("a rental return can only be made inside an open cashier session");
         }
         if (rentalReturn != null) {
-            throw new IllegalStateException("the rental return " + rentalReturn.transactionID() + " is still open");
+            cancelRentalReturn();
         }
         String id = transactions.nextTransactionID();
         rentalReturn = session.createRentalReturn(id, clock.instant());

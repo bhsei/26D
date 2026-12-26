@@ -253,14 +253,16 @@ class RentalHandlerTest {
         assertTrue(h.currentRental().isEmpty());
     }
 
-    // TC-UC3-28: Only one rental at a time; after a cancel a new one can start
+    // TC-UC3-28: Only one rental at a time: a rental left without paying it (back from S-08) is cancelled by the next one (D-9)
     @Test
     void onlyOneRentalAtATime() {
-        RentalHandler h = new Setup().handler();
+        Setup s = new Setup();
+        RentalHandler h = s.handler();
         h.makeNewRental();
-        assertThrows(IllegalStateException.class, h::makeNewRental);
+        h.makeNewRental();
+        assertEquals(1, s.session.getTransactions().size());
         h.cancelRental();
-        assertEquals("R01-000001", h.makeNewRental());
+        assertFalse(s.session.hasOpenTransaction());
     }
 
     // TC-UC3-29: No rental outside an open cashier session

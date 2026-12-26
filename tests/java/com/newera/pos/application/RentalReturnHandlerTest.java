@@ -375,6 +375,27 @@ class RentalReturnHandlerTest {
         assertThrows(IllegalStateException.class, handler::cancelRentalReturn);
     }
 
+    // TC-UC5-33: a rental return left without confirming it (S-09 reloaded) is cancelled by the next one, which finds the same
+    // rental; the session can be closed. When its amount due is already paid it must be confirmed first (409)
+    @Test
+    void aNewRentalReturnCancelsTheOneThatWasNotConfirmed() {
+        localRental = Optional.of(cashRental(LocalDate.of(2026, 11, 18), "KY-0001"));       // 15 days late, 32.50 due
+        handler.makeNewRentalReturn();
+        handler.findRental("KY-0001");
+        handler.makeNewRentalReturn();
+        assertEquals(1, session.getTransactions().size());
+        assertEquals(FindRentalResult.Status.FOUND, handler.findRental("KY-0001").status());
+        handler.cancelRentalReturn();
+        assertFalse(session.hasOpenTransaction());
+
+        handler.makeNewRentalReturn();
+        handler.findRental("KY-0001");
+        handler.recordCondition(ItemCondition.UNDAMAGED, null);
+        handler.makePayment(Money.ofCents(4000), TenderType.CASH);
+        assertThrows(IllegalStateException.class, handler::makeNewRentalReturn);
+        assertTrue(handler.confirmRentalReturn().isSaved());
+    }
+
     // TC-UC5-22: 9c the rental was paid by check: no refund at confirmRentalReturn; a store manager approves the cash
     // refund, then the rental return is saved with the approval in its CASH_PAID row (Contract 9)
     @Test

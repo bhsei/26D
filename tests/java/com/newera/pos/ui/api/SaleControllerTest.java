@@ -111,7 +111,8 @@ class SaleControllerTest {
         assertEquals(400, server.send("POST", sale + "/payment", "{\"tenderType\": \"CASH\", \"amount\": 10000}").status());
         assertEquals(404, server.send("POST", "/api/sales/R01-999999/end", null).status());
         assertEquals("NO_LINES", server.send("POST", sale + "/end", null).text("error"));
-        assertEquals(409, server.send("POST", "/api/sales", null).status());     // one sale at a time
+        assertEquals(201, server.send("POST", "/api/sales", null).status());     // one sale at a time: the one that was left
+        assertEquals(404, server.send("POST", sale + "/end", null).status());    // is cancelled (D-9)
     }
 
     // TC-API-03: price override needs a store manager (403); remove a line; cancel the sale (204)

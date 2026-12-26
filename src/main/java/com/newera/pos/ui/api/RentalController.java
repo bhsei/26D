@@ -37,7 +37,7 @@ public class RentalController {
         app.delete("/api/rentals/{rentalID}", this::cancelRental);
     }
 
-    /** Contract 10: 201 with the rental ID; 409 when a rental is still open. */
+    /** Contract 10: 201 with the rental ID; a rental that was not paid is cancelled. */
     void makeNewRental(Context ctx) {
         String rentalID = handler.get().makeNewRental();
         ctx.status(201).json(Map.of("rentalID", rentalID));

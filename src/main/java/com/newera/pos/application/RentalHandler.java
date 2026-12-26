@@ -71,13 +71,17 @@ public class RentalHandler {
         return Optional.ofNullable(rental);
     }
 
-    /** Contract 10: a new rental of this session; nothing is saved before the payment. */
+    /**
+     * Contract 10: a new rental of this session; nothing is saved before the payment. A rental that was left without paying
+     * it (the cashier went back from S-08) is cancelled with its holds as in contract 34, so it does not block the register
+     * (D-9).
+     */
     public String makeNewRental() {
         if (!session.isOpen()) {
             throw new IllegalStateException("a rental can only be made inside an open cashier session");
         }
         if (rental != null) {
-            throw new IllegalStateException("the rental " + rental.transactionID() + " is still open");
+            cancelRental();
         }
         String id = transactions.nextTransactionID();
         rental = session.createRental(id, clock.instant());

@@ -66,10 +66,17 @@ public class ReturnHandler {
         return Optional.ofNullable(ret);
     }
 
-    /** Contract 5: a new return of this session; nothing is saved before it is confirmed. */
+    /**
+     * Contract 5: a new return of this session; nothing is saved before it is confirmed. One that was left without
+     * confirming it (S-07 was reloaded or closed) is cancelled as in contract 36, so it does not block the closing of the
+     * session (D-9).
+     */
     public String makeNewReturn() {
         if (!session.isOpen()) {
             throw new IllegalStateException("A return can only be made inside an open cashier session (FR-20)");
+        }
+        if (ret != null && !ret.isComplete()) {
+            cancelReturn();
         }
         String id = transactions.nextTransactionID();
         ret = session.createReturn(id);
