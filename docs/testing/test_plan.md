@@ -24,6 +24,7 @@ Team D · Software Engineering · BUAA · Increment 3 (Implementation and test)
 | 0.1.17 | 2026-12-22 | Josué | UC4 W15: `GET /api/refunds` also lists `NEEDS_APPROVAL`: TC-UC4-164, TC-UC4-212 and TC-API-47 extended (FR-77); money in the steps of TC-UC4-100 and TC-UC4-106 written as the API takes it (`"100.00"`, not cents) |
 | 0.1.18 | 2026-12-22 | Josué | UC4 W15: my case of the refused refunds is TC-UC4-212 (TC-UC4-201 to TC-UC4-211 are Borja's); status of TC-UC4-100 to 109 from the manual run (test report 4.3); TC-UC4-164, TC-UC4-212 and TC-API-47 Pass after `mvn test` |
 | 0.1.19 | 2026-12-22 | Avni | AC-01 to AC-05 Pass after the acceptance run with `SaleAcceptanceTest` (section 5.6) |
+| 0.1.20 | 2026-12-26 | Borja | Defect D-9 (a transaction left without finishing it): TC-UC1-24, TC-UC2-54 and TC-UC5-33, new result of TC-UC3-28 and TC-API-20; acceptance case of UC5 on the screens, TC-UC5-34 (section 5.4.3) |
 
 > **Status: v0.1 (W13).** This is the first version of the plan. The list of test cases per requirement (section 6.2) is completed in v0.2 (W14); the results go into the test report (W15).
 
@@ -475,6 +476,7 @@ Owner: Alfonso. The unit cases below are in the tests of the W13 code (the case 
 | TC-UC1-21 | 9b2b: card not available, then cash: the card authorization is voided before the cash payment | AD-07, IR-15 | `SaleHandlerTest` | Pass |
 | TC-UC1-22 | A line is removed; a new price needs a store manager with the right PIN | FR-05, FR-06, BR-04 | `SaleHandlerTest` | Pass |
 | TC-UC1-23 | Cancel a sale that is not paid: no stock change, nothing saved | Contract 33, FR-07 | `SaleHandlerTest` | Pass |
+| TC-UC1-24 | One sale at a time: a sale left without paying it is cancelled when the next one starts (defect D-9) | Contracts 1 and 33, FR-07 | `SaleHandlerTest` | Pass |
 
 ### 5.3 Test cases of UC2 Handle Returns (Yasmine)
 
@@ -536,6 +538,7 @@ Owner: Yasmine. The unit cases below are in the tests of the W13 code (the case 
 | TC-UC2-50 | A retry of the same return sends the same refund request (same transaction ID, same payment reference), so the Payment Service never refunds twice (IR-02); a payment that is not a card payment is refused | FR-26, IR-02 | `PaymentMethodsTest` | Pass |
 | TC-UC2-52 | Pending refund mode (§3.8): the saved refund of a return is read with its current state; an unknown ID or a rental return has none | FR-77, FR-26 | `ReturnHandlerTest` | Pass |
 | TC-UC2-53 | FR-29: the receipt of a return shows the receipt number of the original sale; the receipt of a sale has none; the printed receipt and the reprint read from the database show it too | FR-29, FR-71 | `ReturnTest`, `ReturnHandlerTest`, `SqliteTransactionRepositoryTest` | Pass |
+| TC-UC2-54 | A return left without confirming it is cancelled when the next one starts, so the session can be closed (defect D-9) | Contracts 5 and 36, FR-24 | `ReturnHandlerTest` | Pass |
 
 #### 5.3.2 System API cases (level: integration)
 
@@ -582,6 +585,7 @@ Owner: Alfonso (UC5 was designed by Haifa, who reviews the code in W14). The uni
 | TC-UC5-24 | 9b2b then 9b2a: the pending card refund failed; the store manager approves the cash refund | 9b2a, FR-55, Contract 9 | `RentalReturnHandlerTest` | Pass |
 | TC-UC5-25 | Contract 9: a refund that waits for approval becomes `CASH_PAID` with the store manager and the reason | FR-55, Contract 9 | `RefundTest` | Pass |
 | TC-UC5-26 | 5b the customer also has a rental made at another register: it is listed and can be selected | 5b, AD-05 | `RentalReturnHandlerTest` | Pass |
+| TC-UC5-33 | A rental return left without confirming it is cancelled when the next one starts, which finds the same rental; when its amount due is already paid it is 409 (defect D-9) | Contracts 22 and 35, FR-56 | `RentalReturnHandlerTest` | Pass |
 
 #### 5.4.2 Cases with the database and through the system API (level: integration)
 
@@ -597,6 +601,12 @@ Owner: Alfonso (UC5 was designed by Haifa, who reviews the code in W14). The uni
 | TC-API-11 | Found by serial number; 409 when the rentals of a customer are asked and the store database is down | FR-51, AD-05 | `RentalReturnControllerTest` | Pass |
 | TC-API-12 | A damaged item needs a store manager (403 with a wrong PIN); the whole deposit is kept | 6a, FR-52, FR-72 | `RentalReturnControllerTest` | Pass |
 | TC-API-13 | Refund status and cash approval of a rental return without a saved refund are 409; without a store manager 403 | FR-55, FR-77 | `RentalReturnControllerTest` | Pass |
+
+#### 5.4.3 Acceptance case on the screens
+
+| ID | Title and expected result | Requirements | How | Status |
+|---|---|---|---|---|
+| TC-UC5-34 | UC5 on the screens S-08, S-05, S-09 and S-06 with the demo data: returned late (7a), 5a, 5b, damaged (6a), cancel (8a), card, check with the approval of a store manager (9c), amount still due (7b), reprint (11a) and S-09 left without finishing. The amounts, the status of the item and the records of the store database are right | FR-50 to FR-59, FR-72, FR-73 | In the browser, with and without PostgreSQL (test report §4.4) | Pass |
 
 ### 5.5 Test cases of UC3 Process Rental (Avni)
 
@@ -633,7 +643,7 @@ Owner: Avni. The unit cases below are in the tests of the UC3 code (the case num
 | TC-UC3-25 | Card without an answer, then cash: the card is voided first | FR-66, IR-15, AD-07 | `RentalHandlerTest` | Pass |
 | TC-UC3-26 | Cancel after a card without an answer: the card is voided and the hold removed | FR-36, IR-15 | `RentalHandlerTest` | Pass |
 | TC-UC3-27 | The rental in progress is known until it is paid | Contract 10 | `RentalHandlerTest` | Pass |
-| TC-UC3-28 | Only one rental at a time; after a cancel a new one can start | Contract 10 | `RentalHandlerTest` | Pass |
+| TC-UC3-28 | Only one rental at a time: a rental left without paying it is cancelled when the next one starts (defect D-9) | Contract 10 | `RentalHandlerTest` | Pass |
 | TC-UC3-29 | No rental outside an open cashier session | Contract 10, FR-30 | `RentalHandlerTest` | Pass |
 | TC-UC3-30 | The operations need a rental in progress | Contracts 11 to 15 | `RentalHandlerTest` | Pass |
 | TC-UC3-31 | A customer of the local copy is accepted | Contract 11, FR-31 | `RentalHandlerTest` | Pass |
@@ -662,7 +672,7 @@ The routes of `RentalController` (system_interfaces.md §3.4) with the real `Ren
 
 | ID | Title and expected result | Requirements | Status |
 |---|---|---|---|
-| TC-API-20 | `POST /api/rentals` answers 201 with the rental ID; a second rental while one is open is 409; an unknown rental in the path is 404 | Contract 10, FR-30 | Pass |
+| TC-API-20 | `POST /api/rentals` answers 201 with the rental ID; a second rental is 201 and cancels the one that was left (its path is then 404); an unknown rental in the path is 404 | Contract 10, FR-30 | Pass |
 | TC-API-21 | `PUT …/customer`: unknown customer 404 (4a), customer with an overdue rental 409 (5a), missing ID 400; `POST …/customer` answers 201 with a new customer ID (4a.3) | FR-31, BR-12, DR-18 | Pass |
 | TC-API-22 | `POST …/lines`: unknown serial number 404 (7a), rented kayak 409 (7b), the available kayak gives description, fee per day and deposit; the same kayak twice is 409. `PUT …/lines/{n}/period`: 5 days, a wrong line or a line number that is not a number is 400; 3 days gives fee 75.00, due date and deposit 100.00 | FR-32 to FR-34, BR-11, BR-15 | Pass |
 | TC-API-23 | Main success scenario through the API: new customer, kayak for 3 days, `POST …/end` (fee 75.00, tax 6.19, deposit 100.00, total 181.19), cash 100.00 is 422, an unknown tender is 400, cash 200.00 is APPROVED with change 18.81 and a receipt number | FR-30 to FR-35, FR-37, BR-10 | Pass |
@@ -779,7 +789,7 @@ Owner: Avni. The acceptance criteria AC-01 to AC-05 of SRS §4.1 (UC1) are writt
 | FR-20 to FR-29 | UC2 Handle Returns | Unit, integration, acceptance | Test | Yasmine | W13 main scenario, W14 extensions |
 | FR-30 to FR-39, FR-64 to FR-67 | UC3 Process Rental | Unit, integration, acceptance | Test | Avni | W13 main scenario, W14 extensions |
 | FR-40 to FR-49, FR-60 to FR-63, FR-74, FR-75 | UC4 Start Up, login, close session, session review | Unit, integration, acceptance | Test | Josué | W13 main scenario, W14 extensions |
-| FR-50 to FR-59, FR-72, FR-73 | UC5 Return Rental | Unit, integration | Test (TC-UC5-01 to TC-UC5-32, TC-API-10 to TC-API-13) | Alfonso, Borja | W13 main scenario, W14 extensions, W15 database |
+| FR-50 to FR-59, FR-72, FR-73 | UC5 Return Rental | Unit, integration, acceptance | Test (TC-UC5-01 to TC-UC5-34, TC-API-10 to TC-API-13) | Alfonso, Borja | W13 main scenario, W14 extensions, W15 database |
 | FR-68 to FR-70, FR-76, FR-77 | Store manager functions (reorder list, tax rate, disable employee, Accounting queue, pending card refunds) | Integration | Test | Owner of the handler (`ManagerHandler`) | W14 |
 | FR-71 | Receipts of all types | Inspection | Test / Inspection | Haifa | W15 |
 
