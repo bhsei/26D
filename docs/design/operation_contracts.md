@@ -3,8 +3,8 @@
 | | |
 | --- | --- |
 | **Maintainer** | Josué |
-| **Version** | 1.1 |
-| **Last updated** | W12 (answers to the reviews of Teams E and F, Issues #70 and #71) |
+| **Version** | 1.2 |
+| **Last updated** | W16 (contracts 1, 5, 10 and 22: the transaction that was left is cancelled, defect D-9); W12 (answers to the reviews of Teams E and F, Issues #70 and #71) |
 | **Part of** | Increment 2 (Design) |
 
 An operation contract describes the behavior of a system operation. Postconditions strictly describe state changes (instances created/deleted, associations formed/broken, attributes modified). 
@@ -17,6 +17,7 @@ An operation contract describes the behavior of a system operation. Postconditio
 **Preconditions:** 
 - A `CashierSession` is open.
 **Postconditions:** 
+- If a `Sale` that was not paid was still open in this `CashierSession`, it was cancelled as in contract 33.
 - A new `Sale` instance was created.
 - The `Sale` was associated with the current `CashierSession`.
 - `Sale.isComplete` was set to false.
@@ -80,6 +81,7 @@ An operation contract describes the behavior of a system operation. Postconditio
 **Preconditions:** 
 - A `CashierSession` is open.
 **Postconditions:** 
+- If a `Return` that was not confirmed was still open in this `CashierSession`, it was cancelled as in contract 36.
 - A new `Return` instance was created.
 - The `Return` was associated with the current `CashierSession`.
 - `Return.isComplete` was set to false.
@@ -146,6 +148,7 @@ An operation contract describes the behavior of a system operation. Postconditio
 **Preconditions:** 
 - A `CashierSession` is open.
 **Postconditions:** 
+- If a `Rental` that was not paid was still open in this `CashierSession`, it was cancelled as in contract 34.
 - A new `Rental` instance was created.
 - The `Rental` was associated with the current `CashierSession`.
 - `Rental.isComplete` was set to false.
@@ -312,6 +315,7 @@ An operation contract describes the behavior of a system operation. Postconditio
 **Preconditions:**
 - A `CashierSession` is open.
 **Postconditions:**
+- If a `RentalReturn` that was not confirmed was still open in this `CashierSession`, it was cancelled as in contract 35.
 - A new `RentalReturn` instance was created.
 - The `RentalReturn` was associated with the current `CashierSession`.
 - `RentalReturn.isComplete` was set to false.
