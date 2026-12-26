@@ -22,7 +22,7 @@ NewEra POS is the point of sale of a store that sells and also rents equipment, 
 | **External systems** | Payment Service, Tax Calculator, Accounting System, HR System (stubs in this release, behind adapters) |
 | **Technology** | Java 17, Javalin, Maven; SQLite on each register, PostgreSQL for the store database; the screens are web pages served by the register |
 | **Size** | 177 classes, about 12,200 lines of code and 12,700 lines of tests |
-| **Tests** | 597 automated tests on every push (GitHub Actions, with PostgreSQL); test report: 375 test cases, 0 failing |
+| **Tests** | 599 automated tests on every push (GitHub Actions, with PostgreSQL); test report: 379 test cases, 0 failing |
 
 ## 2. What is in the release
 
@@ -73,7 +73,19 @@ The store manager opens _Manager functions_ on the menu and enters the employee 
 
 ### 2.5 UC5 Return Rental (Borja)
 
-> ⚠️ **To write (Borja).**
+| What the cashier can do | Screen |
+|---|---|
+| Find the rental by the serial number of the item or by the number of the rental receipt | S-09 Return rental |
+| Find it with the customer ID when the customer has no receipt: the POS lists the open rentals of the customer | S-09 Return rental |
+| Take back an item that was rented at another register of the store | S-09 Return rental |
+| See at once whether the item is late, the late fee with its tax, and what the customer gets back from the deposit | S-09 Return rental |
+| Record a damage with a description: a store manager confirms it, the store keeps the whole deposit and the item goes to maintenance | S-09, with D-01 Manager approval |
+| Refund the deposit the same way the customer paid: in cash or on the card. A check, or a card that refuses the refund, is refunded in cash with the approval of a store manager | S-09, with D-01 Manager approval |
+| Charge the rest when the late fee is larger than the deposit | S-09, then S-05 Payment |
+| Cancel before confirming: the rental stays open and nothing changes | S-09 Return rental |
+| Print the receipt, and print it again | S-06 Receipt |
+
+The late fee is one day of rental for each whole day late. After the return the item can be rented again at every register of the store. When the store database is not reachable, the register finds only the rentals that it made itself.
 
 ## 3. Install and run
 
@@ -95,11 +107,29 @@ The demo data has 6 products to sell, 2 kayaks and 2 bikes to rent, and a rental
 
 ## 4. How it was tested (Borja)
 
-> ⚠️ **To write (Borja), from the test report v1.0:** the levels of test, the number of cases and their results, the acceptance run, and GitHub Actions.
+| Level | What is tested | Cases | Pass |
+|---|---|---|---|
+| Unit | The rules of the store: prices, tax, deposits, late fees, refunds, approvals | 307 | 307 |
+| Integration | The use cases with the real database of the register, the system API and the store database (PostgreSQL) | 55 | 55 |
+| Acceptance | Whole scenarios, as the cashier does them | 17 | 9 |
+| **Total** | | **379** | **371** |
+
+- **No case fails.** The 8 acceptance cases that are not a full Pass belong to the start-up and the cashier session: 3 were run in part and 5 were not run by hand, because the simulated external systems can be set to "no answer" only by test code. Automated tests cover that behaviour, except the time that the login takes while the background jobs run.
+- **Acceptance run:** five sales (AC-01 to AC-05), returns paid in cash and by card, and the rental return on the screens, with and without the store database.
+- **Every change is tested:** GitHub Actions builds the POS on a clean machine and runs the 599 automated tests, with a PostgreSQL store database, on every push.
+- **Defects:** the tests found 9 defects, and all of them are fixed.
+
+The details, case by case, are in the [test report](../testing/test_report.md).
 
 ## 5. Known limitations (Borja)
 
-> ⚠️ **To write (Borja):** the limitations of section 7 of the test report, in the words of a store owner, and what the next release would change.
+| What to know | What to do today | Next release |
+|---|---|---|
+| **The external systems are simulated.** Payment Service, Tax Calculator, Accounting System and HR System are stubs, and so are the card reader, the printer and the cash drawer: this release does not charge real cards | Use it for demonstrations and trials | Connect the systems and devices of the store: each one has its own adapter, so the rest of the POS does not change |
+| **A return of a sale needs the store database.** Without it the POS refuses the return, because the same item could have been returned at another register | Sales and rentals go on; make the return when the connection is back | – (this protects the store) |
+| **A card refund can stay pending** when the request never reached the Payment Service: asking again does not finish it, and the POS does not pay cash while the result is unknown | Check the refund with the payment provider | Send the same refund again; the Payment Service never refunds the same one twice |
+| **Some cash refunds are not in the expected cash:** a refund that a store manager approves in cash after the return was saved, and the one of an item that two registers rented at the same time. The close of the session then shows a difference | The store manager gives the reason when reviewing the session | Count these refunds in the expected cash |
+| **The printed receipt of a rental return is short:** it has no dates, condition or amount kept. The screen shows them | Show the customer the screen S-06 | Print every field |
 
 ## 6. Documents of the release (Alfonso)
 
@@ -109,12 +139,13 @@ The demo data has 6 products to sell, 2 kayaks and 2 bikes to rent, and a rental
 | [Design Specification](../design/design_specification.md) (entry document of the design) | 1.1 |
 | [Architecture description](../design/architecture.md) | 1.2 |
 | [Detailed design](../design/detailed_design.md) | 1.1 |
-| [Domain model](../design/domain_model.md), [SSDs](../design/system_sequence_diagrams.md), [operation contracts](../design/operation_contracts.md) | 1.1 |
+| [Domain model](../design/domain_model.md), [SSDs](../design/system_sequence_diagrams.md) | 1.1 |
+| [Operation contracts](../design/operation_contracts.md) | 1.2 |
 | [System interfaces](../design/system_interfaces.md) | 1.5 |
 | [Data model](../design/data_model.md) | 1.2 |
 | [UI design](../design/ui_design.md) | 1.1 |
 | [Test plan](../testing/test_plan.md) | 0.1 (W13), with the case list of W14 |
-| [Test report](../testing/test_report.md) | ⚠️ 1.0 (Borja, Sun 27 Dec) |
+| [Test report](../testing/test_report.md) | 1.0 |
 | [Investment pitch](investment_pitch.md) | ⚠️ Alfonso, Sun 27 Dec |
 
 ## 7. Team
