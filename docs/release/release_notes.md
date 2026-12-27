@@ -5,6 +5,7 @@ Team D · Software Engineering · BUAA · Release (W16)
 | Version | Date | Author | Changes |
 |---|---|---|---|
 | 0.1 | 2026-12-24 | Alfonso | Structure, owners of each section, summary (§1), what is in the release (§2), run with the demo data (§3.1) and versions of the documents (§6) |
+| 0.2 | 2026-12-27 | Yasmine | What the cashier can do in UC1 (§2.1) and UC2 (§2.2), link to the demo video |
 
 These notes describe the first release of NewEra POS: what it does, how to install and run it, how it was tested and what it does not do yet. The details are in the documents of section 6.
 
@@ -30,11 +31,34 @@ Owner of each use case: its section. One short line per thing the user can do, i
 
 ### 2.1 UC1 Process Sale (Yasmine)
 
-> ⚠️ **To write (Yasmine).**
+| What the cashier can do | Screen |
+|---|---|
+| Scan or type each item, with its quantity: the name and the price come from the catalog, and an unknown code is refused with a clear message | S-04 Sale |
+| Remove a line, or cancel the whole sale before the payment: nothing changes in the stock | S-04 Sale |
+| Change the price of an item with the approval of a store manager | S-04, with D-01 Manager approval |
+| See the subtotal, the tax and the total before the customer pays | S-05 Payment |
+| Take the payment in cash: the POS calculates the change and opens the drawer | S-05 Payment |
+| Take the payment by card or by check. When it is declined, or when the Payment Service does not answer, try again or choose another way to pay: nothing is saved until a payment is accepted | S-05 Payment |
+| Print the receipt, and print it again | S-06 Receipt |
+
+After the last item a sale needs three clicks when the customer pays the exact amount in cash. When the stock of a product is too low, the POS warns the cashier but does not block the sale. When the Tax Calculator does not answer, the POS uses the default tax rate and marks the sale to be corrected later. When the store database is not reachable the register keeps selling and sends the sales later.
+
+The video [demo_sale_return.mp4](demo_sale_return.mp4) (1 min 48 s, with the demo data) shows a sale paid in cash and then the return of one of its items.
 
 ### 2.2 UC2 Handle Returns (Yasmine)
 
-> ⚠️ **To write (Yasmine).**
+| What the cashier can do | Screen |
+|---|---|
+| Find the sale by the number of its receipt, up to 30 days after the sale | S-07 Return |
+| See what the customer bought and what was already returned, also at another register of the store | S-07 Return |
+| Take back one item, some of them or all, and say if each one can be sold again: only those go back to the stock | S-07 Return |
+| See the refund before confirming it: the price paid plus its tax | S-07 Return |
+| Refund the same way the customer paid: in cash or on the card. A check, or a card that refuses the refund, is refunded in cash with the approval of a store manager | S-07, with D-01 Manager approval |
+| Find a card refund that is not confirmed yet, and ask the Payment Service again | S-02 Menu, then S-07 |
+| Cancel before confirming: nothing changes | S-07 Return |
+| Print the receipt of the return, which shows the number of the original sale, and print it again | S-06 Receipt |
+
+A return needs the number of the receipt and the connection to the store database (section 5): without it the POS cannot check what was already returned at the other registers.
 
 ### 2.3 UC3 Process Rental (Avni)
 
