@@ -43,7 +43,7 @@ Owner of each use case: its section. One short line per thing the user can do, i
 
 After the last item a sale needs three clicks when the customer pays the exact amount in cash. When the stock of a product is too low, the POS warns the cashier but does not block the sale. When the Tax Calculator does not answer, the POS uses the default tax rate and marks the sale to be corrected later. When the store database is not reachable the register keeps selling and sends the sales later.
 
-The video [demo_sale_return.mp4](demo_sale_return.mp4) (1 min 48 s, with the demo data) shows a sale paid in cash and then the return of one of its items.
+The video [demo_sale_return.mp4](demo_sale_return.mp4) (2 min 8 s, with the demo data and an English voice-over) shows a sale paid in cash and then the return of one of its items.
 
 ### 2.2 UC2 Handle Returns (Yasmine)
 
