@@ -6,6 +6,7 @@ Team D · Software Engineering · BUAA · Release (W16)
 |---|---|---|---|
 | 0.1 | 2026-12-24 | Alfonso | Structure, owners of each section, summary (§1), what is in the release (§2), run with the demo data (§3.1) and versions of the documents (§6) |
 | 0.2 | 2026-12-27 | Yasmine | What the cashier can do in UC1 (§2.1) and UC2 (§2.2), link to the demo video |
+| 0.3 | 2026-12-27 | Haifa | What the cashier and the store manager can do in UC4 (§2.4), link to the demo video of the store manager |
 
 These notes describe the first release of NewEra POS: what it does, how to install and run it, how it was tested and what it does not do yet. The details are in the documents of section 6.
 
@@ -94,6 +95,8 @@ The store manager opens _Manager functions_ on the menu and enters the employee 
 | Disable or enable an employee in the local list of the register | M-05 Local employees |
 | See the queue of records for the Accounting System and send a rejected record again, with a reason | M-06 Accounting queue |
 | Approve a price change, a cash refund or a damage on a rental return | D-01 Manager approval, over S-04, S-07 and S-09 |
+
+The video [demo_session_manager.mp4](demo_session_manager.mp4) (1 min 39 s, with the demo data, the PostgreSQL store database and an English voice-over) shows a cashier session closed with 10,00 € missing and then the store manager screens, the review of that session included.
 
 ### 2.5 UC5 Return Rental (Borja)
 
