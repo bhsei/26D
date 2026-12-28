@@ -144,7 +144,49 @@ The demo data has 6 products to sell, 2 kayaks and 2 bikes to rent, and a rental
 
 ### 3.2 Install with the PostgreSQL store database (Josué)
 
-> ⚠️ **To write (Josué):** create the store database (schema and permissions of `src/main/resources/db/`), register R01 and the catalog, the settings of the register, and the `POS_TEST_PG_*` variables to run its tests.
+The store database is shared by all the registers of a store. Without it the register works offline with its local copy, but a return (S-07) is refused (section 5). PostgreSQL 16 is needed (the tests of GitHub Actions use the same version).
+
+**1. Create the store database and load the scripts** (as the owner of the database, for example `postgres`; the scripts are in `src/main/resources/db/`):
+
+| Step | Command |
+|---|---|
+| Create the database | `createdb newera` |
+| Tables | `psql -d newera -f src/main/resources/db/store_schema.sql` |
+| Rights of the register | `psql -d newera -f src/main/resources/db/store_permissions.sql` |
+| Password of the register user | `psql -d newera -c "ALTER ROLE pos_register PASSWORD 'choose-a-password'"` |
+| Demo data (only for the demo) | `psql -d newera -f src/main/resources/db/demo_data_store.sql` |
+
+`store_permissions.sql` creates the user `pos_register` without a password (the password is not in the repository, so set your own). This user can only insert completed transactions, make the few updates the register needs and delete nothing, so a register cannot rewrite the history of the store. Run `demo_data_store.sql` once, after the two scripts above and on the day of the demo: it loads the register `R01`, the 6 products, the 2 kayaks and 2 bikes, the customers and the rental `R01-000001`.
+
+**2. Start the register with the store database:**
+
+| What | Value |
+|---|---|
+| Password of the store user | environment variable `NEWERA_STORE_PASSWORD` (never in a file or on the command line) |
+| User | `-Dpos.storeDatabase.user=pos_register` (the default `newera_pos` does not exist: `store_permissions.sql` creates `pos_register`) |
+| Address | `-Dpos.storeDatabase.url=jdbc:postgresql://localhost:5432/newera` (this is the default) |
+| Demo data of the register | `-Dpos.demo=true` |
+
+```bash
+set NEWERA_STORE_PASSWORD=choose-a-password
+mvn compile exec:java -Dpos.demo=true -Dpos.storeDatabase.user=pos_register
+```
+
+On Linux or macOS use `export NEWERA_STORE_PASSWORD=...`. In PowerShell write `$env:NEWERA_STORE_PASSWORD="..."` and put the options in quotes: `"-Dpos.demo=true" "-Dpos.storeDatabase.user=pos_register"`. Then open http://localhost:7070. The menu shows the store database as online. If the store database has no register and no catalog, nothing is sent up: the POS keeps everything in its queue until they are there.
+
+Other options of the register: `-Dpos.registerID` (default `R01`), `-Dpos.store` (default `NewEra`), `-Dpos.port` (default `7070`) and `-Dpos.localDatabase` (the SQLite file, default `newera-pos-<registerID>.db`).
+
+**3. Run the tests of the store database.** Without a server they are skipped, so `mvn test` works anyway. To run them, make an empty database whose name has "test" in it and set the owner:
+
+```bash
+createdb pos_test
+set POS_TEST_PG_URL=jdbc:postgresql://localhost:5432/pos_test
+set POS_TEST_PG_USER=postgres
+set POS_TEST_PG_PASSWORD=your-password
+mvn test
+```
+
+The tests load the scripts and connect as `pos_register` (password in `POS_TEST_PG_REGISTER_PASSWORD`, none by default), so they also check that its rights are enough. GitHub Actions runs them on every push with a PostgreSQL 16 service.
 
 ## 4. How it was tested (Borja)
 
