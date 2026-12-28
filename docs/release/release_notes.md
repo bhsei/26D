@@ -7,6 +7,7 @@ Team D · Software Engineering · BUAA · Release (W16)
 | 0.1 | 2026-12-24 | Alfonso | Structure, owners of each section, summary (§1), what is in the release (§2), run with the demo data (§3.1) and versions of the documents (§6) |
 | 0.2 | 2026-12-27 | Yasmine | What the cashier can do in UC1 (§2.1) and UC2 (§2.2), link to the demo video |
 | 0.3 | 2026-12-27 | Haifa | What the cashier and the store manager can do in UC4 (§2.4), link to the demo video of the store manager |
+| 0.4 | 2026-12-28 | Avni | What the cashier can do in UC3 (§2.3) |
 
 These notes describe the first release of NewEra POS: what it does, how to install and run it, how it was tested and what it does not do yet. The details are in the documents of section 6.
 
@@ -63,7 +64,19 @@ A return needs the number of the receipt and the connection to the store databas
 
 ### 2.3 UC3 Process Rental (Avni)
 
-> ⚠️ **To write (Avni).**
+| What the cashier can do | Screen |
+|---|---|
+| Start a rental and enter the customer ID: the POS finds the customer, also one registered at another register of the store | S-08 Rental |
+| Register a new customer with one click: the POS gives the new customer ID and keeps no other personal data | S-08 Rental |
+| See at once when a customer has an overdue rental: that customer cannot rent until the item is returned | S-08 Rental |
+| Scan or type the serial number of each item: the POS shows its name, the rental fee per day and the deposit, and refuses an item that is rented, under maintenance, already in this rental or held at another register | S-08 Rental |
+| Choose the rental period of each item, 1, 3 or 7 days, and change it before the end: the POS shows the rental fee and the due date | S-08 Rental |
+| End the rental and see the rental fee, the tax, the deposit and the total before the customer pays | S-08 Rental |
+| Take the payment in cash, by card or by check, as for a sale: after the payment each item is rented | S-05 Payment |
+| Cancel before the payment: the items stay available and nothing is saved | S-08 Rental |
+| Print the receipt, with the customer and the due date | S-06 Receipt |
+
+The tax is only on the rental fee: the deposit is not taxed, and the customer gets it back when the item is returned in good condition (UC5). Each item is held for the rental while the cashier works, so two registers cannot rent the same item at the same time. When the store database is not reachable, the register rents from its own copy, keeps the hold on the register and sends the rental later; it then checks only the overdue rentals that it made itself. When the Tax Calculator does not answer, the POS uses the default tax rate and marks the rental to be corrected later. A rental that is left unfinished is cancelled when the next one starts, so the register is never blocked.
 
 ### 2.4 UC4 Start Up and cashier session, store manager (Haifa)
 
