@@ -293,5 +293,19 @@ class SaleHandlerTest {
         assertEquals(1, hammer.getStockLevel());
         assertSame(handler.currentSale().get(), session.getTransactions().get(0));
         assertNull(handler.currentSale().get().getPayment());
+
+        // the card of the sale that was left got no answer: its authorization is voided, as in cancelSale (IR-15)
+        String left = handler.currentSale().get().transactionID();
+        handler.enterItem("P-HAMMER", 1);
+        taxAnswer = TaxResult.ok(List.of(new LineTax(1, Money.ofCents(125))));
+        handler.endSale();
+        paymentAnswers.add(PaymentResult.notAvailable("timeout"));
+        assertEquals(PaymentOutcome.Status.NOT_AVAILABLE,
+                handler.makePayment(Money.ofCents(1375), TenderType.CREDIT_CARD).status());
+        assertTrue(voided.isEmpty());
+        handler.makeNewSale();
+        assertEquals(List.of(left), voided);
+        assertEquals(1, session.getTransactions().size());
+        assertTrue(saved.isEmpty());
     }
 }

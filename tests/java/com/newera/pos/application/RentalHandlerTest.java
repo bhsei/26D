@@ -263,6 +263,18 @@ class RentalHandlerTest {
         assertEquals(1, s.session.getTransactions().size());
         h.cancelRental();
         assertFalse(s.session.hasOpenTransaction());
+
+        // the card of the rental that was left got no answer: it is voided and the hold is removed, as in cancelRental (IR-15)
+        Setup unanswered = new Setup();
+        ScriptedCard card = new ScriptedCard(PaymentOutcome.notAvailable());
+        unanswered.extraMethods.add(card);
+        RentalHandler left = endedRental(unanswered);
+        left.makePayment(Money.ofCents(3650), TenderType.CREDIT_CARD);
+        assertTrue(card.givenUp.isEmpty());
+        left.makeNewRental();
+        assertEquals(1, card.givenUp.size());
+        assertEquals(List.of("S1"), unanswered.removedHolds);
+        assertEquals(1, unanswered.session.getTransactions().size());
     }
 
     // TC-UC3-29: No rental outside an open cashier session
