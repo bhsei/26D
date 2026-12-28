@@ -7,6 +7,7 @@ Team D · Software Engineering · BUAA · Product launch, Wed 30 Dec 2026, 19:00
 | 0.1 | 2026-12-28 | Alfonso | Story of the pitch, opening video, demo with the videos of Yasmine and Haifa, competitors, slides and script with the time of each part |
 | 0.2 | 2026-12-28 | Alfonso | No speakers in the plan (the team decides them); notes at the start brought up to date |
 | 0.3 | 2026-12-28 | Avni | Competitors of slide 10 checked: Lightspeed line and Shopify price corrected in the slides, sources in `market_competitors.md` |
+| 0.4 | 2026-12-28 | Alfonso | Security points of Josué on slide 9 (only what the code does today) |
 
 The pitch sells NewEra POS to two audiences at once: **investors**, who want to know why it will sell, and **the people who will use it**, store owners and cashiers, who want to know what it does for them. It is not a report of our work. The slides are `investment_pitch.pptx`, beside this document.
 
@@ -79,7 +80,7 @@ Click on the video and let it play. Nobody speaks.
 "What makes NewEra POS different is what happens when things go wrong. Every register has its own database. When the network or the store server is down, the register keeps selling and renting, and it sends everything later, in order. When the card service does not answer, the cashier sees it at once and takes another payment, and nothing is lost. And a refund is never paid twice: the POS checks every return with the store, so the same item cannot be returned at two registers. For a store, that means no queue and no lost money on the worst day."
 
 ### Slide 9 · You can trust it (0:50)
-"We tested it like a product. 599 automated tests run on every change, on a clean machine, with the real store database. We wrote 379 test cases from the requirements, and none fails. The tests found 9 defects, and all of them are fixed. Every employee logs in with a PIN, and the store manager approves the risky actions: a price change, a cash refund, a damaged item."
+"We tested it like a product. 599 automated tests run on every change, on a clean machine, with the real store database. We wrote 379 test cases from the requirements, and none fails. The tests found 9 defects, and all of them are fixed. And it is safe at the counter: the PINs are kept only as a salted hash, the POS keeps no card number, only the last 4 digits, and the store manager approves every risky action with an ID and a PIN."
 
 ### Slide 10 · Who it is for (0:50)
 "Our first customers are the small and medium stores that sell and rent: outdoor, bikes, ski, tools, events. They can buy a good POS today: Square, Lightspeed or Shopify, from 49 to about 130 dollars a month for each store. But these are made for selling. The rental, with its deposit and its late fee, stays in the notebook. NewEra POS puts the sale and the rental on the same screen."
