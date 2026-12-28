@@ -14,6 +14,7 @@ Team D · Software Engineering · BUAA · Increment 3 (Implementation and test)
 | 0.8 | 2026-12-23 | Alfonso | Summary (§1), version under test (§2) and UC1 results (§3.1) |
 | 0.9 | 2026-12-23 | Josué | Issue number of D-8 (§6) |
 | 1.0 | 2026-12-26 | Borja | Results after the last fixes: S-09 tried in the browser (§4.4), last run of the whole suite (§5), defect D-9 (§6), limitations (§7) and the totals (§1, §3) |
+| 1.1 | 2026-12-28 | Borja | NFR-20: inspection of the stored payment data, met only in part (§1, §7) |
 
 This report gives the results of the tests of `test_plan.md`: what was run, on which environment, the results and the defects found. The test cases themselves stay in the test plan; here every case is named only by its ID.
 
@@ -39,6 +40,7 @@ Owner: Alfonso. From sections 3 to 6.
 
 - **No case fails.** `mvn test` on the last `main` of 22 Dec (`0532281`) runs 597 tests with 0 failures; GitHub Actions runs them with the PostgreSQL service, so none is skipped there. After the fixes of 26 Dec there are 599 tests, with 0 failures and none skipped (section 5).
 - **Defects:** 9 found (section 6), all fixed: 8 in W15 and D-9 in W16. For D-7 (Issue #78) the menu uses the new status since `355121e`.
+- **One *Must* requirement is met only in part:** NFR-20. No card data is kept, but the payment data that is stored is not encrypted yet (section 7).
 - **Not fully run:** 8 acceptance cases of UC4 (TC-UC4-100, 101, 102, 103, 104, 105, 108, 109). The stubs can be set to "no answer" or to a delay only in test code, so each of them is covered by an automated test instead (section 4.3).
 - **Exit criteria (test plan §9):** UC1, UC2, UC3 and UC5 meet them: every case is run and passes, and no `bug` Issue is open. UC4 meets them except that 8 acceptance cases are not run in full; every *Must* requirement of UC4 has at least one case that passes. The *Should* requirement FR-59 is met only in part (section 7).
 
@@ -272,5 +274,6 @@ What the tests showed and is not changed in this increment, with the reason.
 |---|---|---|
 | A card refund that never reached the Payment Service stays `PENDING` for ever: `checkRefundStatus` (UC2, UC5) only asks for the status, and the Payment Service answers `PROCESSING` for a refund that it does not know | The rule is never to pay cash while the result is unknown (FR-55) | Send the refund again with the same transaction ID, which never refunds twice (IR-02) |
 | The expected cash of the session does not count a cash refund that is approved after the return was saved, nor the cash refund of a closed rental conflict, so closing the session shows a difference | The session counts the transactions made in it, and the approval only adds a row to `refund_status` | Add the approved cash refunds of the session to the expected cash |
+| Stored payment data is not encrypted (NFR-20, *Must*). Inspection of 28 Dec, by reading the code and the database after a card sale: `payment` has only the last 4 digits, the authorization code and the payment reference, in plain text; the card token is neither in the database nor in the output of the POS | The encryption step of AD-09 was not written in the repositories; it was found after the code freeze of 26 Dec | Encrypt `authorization_code`, `payment_reference` and the `reference` of `refund_status` in the repositories, with a key in the configuration of the register (AD-09). For the data that is sent, the connection to the store database is encrypted with `sslmode=require`: tried with PostgreSQL 16 and TLS 1.3 |
 | The printed receipt of a rental return does not have every field of FR-59 (the screen S-06 shows them all) | The printed receipt has only description, quantity, price and amount in each line | Add the dates, the condition and the amount kept to the lines of the receipt |
 | The screen of the return (S-07) cannot be tried in the demo without the PostgreSQL store database | A return needs the quantities already returned at the other registers (review #70 E-2); when the store database does not answer, the return is refused | `src/main/resources/db/demo_data_store.sql` (W16) has the demo data for a PostgreSQL store database; S-07 and S-09 were tried with it |
