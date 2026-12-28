@@ -6,11 +6,12 @@ Team D · Software Engineering · BUAA · Product launch, Wed 30 Dec 2026, 19:00
 |---|---|---|---|
 | 0.1 | 2026-12-28 | Alfonso | Story of the pitch, opening video, demo with the videos of Yasmine and Haifa, competitors, slides and script with the time of each part |
 | 0.2 | 2026-12-28 | Alfonso | No speakers in the plan (the team decides them); notes at the start brought up to date |
+| 0.3 | 2026-12-28 | Avni | Competitors of slide 10 checked: Lightspeed line and Shopify price corrected in the slides, sources in `market_competitors.md` |
 
 The pitch sells NewEra POS to two audiences at once: **investors**, who want to know why it will sell, and **the people who will use it**, store owners and cashiers, who want to know what it does for them. It is not a report of our work. The slides are `investment_pitch.pptx`, beside this document.
 
 > ⚠️ **To confirm by the team before the rehearsal (Tue 29 Dec, 20:00):**
-> - **Competitors (slide 10):** public prices of the vendors' pages in December 2026, to check.
+> - **Competitors (slide 10):** checked by Avni on 28 Dec 2026 against the vendors' pages; the sources are in `market_competitors.md`.
 > - **Price and the ask (slides 11 and 14):** a proposal.
 
 ## 1. The pitch in one sentence
@@ -81,7 +82,7 @@ Click on the video and let it play. Nobody speaks.
 "We tested it like a product. 599 automated tests run on every change, on a clean machine, with the real store database. We wrote 379 test cases from the requirements, and none fails. The tests found 9 defects, and all of them are fixed. Every employee logs in with a PIN, and the store manager approves the risky actions: a price change, a cash refund, a damaged item."
 
 ### Slide 10 · Who it is for (0:50)
-"Our first customers are the small and medium stores that sell and rent: outdoor, bikes, ski, tools, events. They can buy a good POS today: Square, Lightspeed or Shopify, from 49 to 109 dollars a month for each store. But these are made for selling. The rental, with its deposit and its late fee, stays in the notebook. NewEra POS puts the sale and the rental on the same screen."
+"Our first customers are the small and medium stores that sell and rent: outdoor, bikes, ski, tools, events. They can buy a good POS today: Square, Lightspeed or Shopify, from 49 to about 130 dollars a month for each store. But these are made for selling. The rental, with its deposit and its late fee, stays in the notebook. NewEra POS puts the sale and the rental on the same screen."
 
 ### Slide 11 · How we earn money (0:40)
 "We earn money with a monthly subscription for each register, with the updates and the support included. The first stores start with a free pilot of three months, so a store pays only when the POS works for it. And a set-up payment covers the import of the catalog and the connection to the payment provider."
@@ -105,5 +106,5 @@ Questions from the room.
 | Opening video, 30 s, no sound | `opening_scene.mp4` | Alfonso |
 | Demo video of a sale and a return, 2:08 | `demo_sale_return.mp4` | Yasmine |
 | Demo video of the cashier session and the store manager, 1:39 | `demo_session_manager.mp4` | Haifa |
-| Competitors and their prices (slide 10) | Square for Retail, Lightspeed Retail and Shopify POS pricing pages, December 2026 | ⚠️ to check |
+| Competitors and their prices (slide 10) | Square for Retail, Lightspeed Retail and Shopify POS pricing pages, December 2026 (`market_competitors.md`) | Checked by Avni, 28 Dec |
 | Rehearsal with the clock | | Tue 29 Dec, 20:00 |
