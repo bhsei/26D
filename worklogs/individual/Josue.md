@@ -153,3 +153,14 @@ Team: D · Project: NewEra POS / Role: Quality and Requirements
 **Hours:** 10
 **Problems:** PostgreSQL tests could not be run on my laptop; Haifa ran them with PostgreSQL 16. The 400 for a bare number was fixed by Alfonso in ApiJson (D-8, TC-API-02). confirm-close wording aligned in §3.1. #78 remains open until Haifa's menu uses NEEDS_APPROVAL.
 **Next:** Close remaining defects from the acceptance run, close #78 after Haifa's menu update, and prepare W16 release notes and final pitch.
+
+### W16
+**What I did:**
+- Wrote section 3.2 of the release notes (`docs/release/release_notes.md`): install and run with the PostgreSQL store database, including scripts (`store_schema.sql`, `store_permissions.sql`, `demo_data_store.sql`) and `-Dpos.storeDatabase.user=pos_register` as noted by Borja.
+- Installed PostgreSQL 16 locally and verified section 3.2 end to end: created `newera`, loaded the three SQL scripts, set the password of `pos_register`, started the POS with `-Dpos.storeDatabase.user=pos_register` and confirmed that the menu (S-02) shows the store database as online.
+- Prepared security and privacy points for the pitch: 8 defensible points with evidence from code/tests and 3 things not to say (no field encryption yet for stored payment data / NFR-20, stubs simulate external systems, SQLite not encrypted). Proposed NFR-20 row for known limitations §5.
+- Reviewed and closed old review Issues (#50, #70, #71, and Team C #25-#49 without #32 after confirmation).
+- Coordinated D-9 with Borja: confirmed that cancelling a left-open sale/rental must also void an open card authorization (IR-15) and asked for test coverage.
+**Hours:** 12
+**Problems:** -
+**Next:** Pitch rehearsal on 29 Dec 20:00 and product launch on 30 Dec; support the security/privacy points in the pitch.
