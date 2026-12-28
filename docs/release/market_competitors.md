@@ -5,6 +5,7 @@ Team D · Software Engineering · BUAA · Release (W16) · Owner: Avni
 | Version | Date | Author | Changes |
 |---|---|---|---|
 | 0.1 | 2026-12-28 | Avni | Market, three competitors with their price and what they lack, and the points for the pitch |
+| 0.2 | 2026-12-28 | Avni | Shopify POS added (it is on slide 10 of the pitch); offline mode of Lightspeed |
 
 This page is for the investment pitch. Prices are the public list prices in US dollars, as found on 28 Dec 2026 (sources at the end); taxes and card fees are not included.
 
@@ -19,15 +20,17 @@ These stores need two things that a normal retail POS does not give together:
 
 Today they usually pay for a retail POS **and** a second rental program, or they write rentals on paper.
 
-## 2. Three competitors
+## 2. Four competitors
 
-| | Square for Retail | Lightspeed Retail | Loyverse POS |
-|---|---|---|---|
-| **For whom** | Small and medium stores, very popular in the US | Retail stores, also with several locations | Very small stores, cafés and restaurants |
-| **Price** | Free plan $0 per month; Plus $49 and Premium $149 per month; card fees on every payment | Basic $109, Core $179, Plus $339 per month (one register each; less if paid per year); more registers cost extra | Free; paid add-ons such as advanced inventory €25 per month per store and employee management €5 per month per employee |
-| **Rentals** | Not built in. A rental needs an app from another company (for example Rentrax or EZRentOut); a deposit is set up as a separate item by hand | Only a workaround: a rental is a non-inventory item (no rental time) or a quote; full rental needs another module | No rental feature |
-| **Serial number per rented item, due date, overdue check** | Only with the other app | Only with another module | No |
-| **When the internet is down** | Offline card payments are kept on the device and must be sent within 24 hours (72 hours at most), or they are lost; some features do not work offline | Not checked | Not checked |
+Square, Lightspeed and Shopify are the three on slide 10 of the pitch; Loyverse is the free option.
+
+| | Square for Retail | Lightspeed Retail | Shopify POS | Loyverse POS |
+|---|---|---|---|---|
+| **For whom** | Small and medium stores, very popular in the US | Retail stores, also with several locations | Stores that also sell online | Very small stores, cafés and restaurants |
+| **Price** | Free plan $0 per month; Plus $49 and Premium $149 per month; card fees on every payment | Basic $109, Core $179, Plus $339 per month (one register each; less if paid per year); more registers cost extra | A Shopify plan (Basic $39 per month, $29 if paid per year) plus POS Pro $89 per month for each store | Free; paid add-ons such as advanced inventory €25 per month per store and employee management €5 per month per employee |
+| **Rentals** | Not built in. A rental needs an app from another company (for example Rentrax or EZRentOut); a deposit is set up as a separate item by hand | Only a workaround: a rental is a non-inventory item (no rental time) or a quote; full rental needs another module | Not checked | No rental feature |
+| **Serial number per rented item, due date, overdue check** | Only with the other app | Only with another module | Not checked | No |
+| **When the internet is down** | Offline card payments are kept on the device and must be sent within 24 hours (72 hours at most), or they are lost; some features do not work offline | Offline mode built into the register app (it starts after two minutes without internet) | Not checked | Not checked |
 
 ## 3. What they lack, and what NewEra POS gives
 
@@ -46,7 +49,7 @@ Today they usually pay for a retail POS **and** a second rental program, or they
 
 - **Our customer:** a small store that sells and rents. Today it pays for a POS and a rental program, or it uses paper for rentals.
 - **Our message:** one POS for selling **and** renting, that keeps working when the network does not.
-- **Price comparison:** a store with Lightspeed Retail pays at least $109 per month before any rental module; with Square, rentals need another company's app. NewEra POS gives rentals in the same product.
+- **Price comparison:** a store with Lightspeed Retail pays at least $109 per month and with Shopify POS Pro $39 + $89, before any rental module; with Square, rentals need another company's app. NewEra POS gives rentals in the same product.
 
 ## Sources
 
@@ -59,4 +62,6 @@ Today they usually pay for a retail POS **and** a second rental program, or they
 - Lightspeed Retail pricing (Capterra Canada): https://www.capterra.ca/software/120491/lightspeed-retail
 - Lightspeed Retail, managing rentals: https://retail-support.lightspeedhq.com/hc/en-us/articles/228842127-Managing-rentals
 - Lightspeed Retail extra registers (Merchant Maverick): https://www.merchantmaverick.com/reviews/lightspeed-retail-review/
+- Lightspeed Retail, offline mode: https://x-series-support.lightspeedhq.com/hc/articles/25534272395163
+- Shopify POS pricing: https://shopify.com/pos/pricing and https://koronapos.com/blog/shopify-pos-pricing/
 - Loyverse pricing: https://loyverse.com/en-us/pricing and https://loyverse.com/llms.txt
