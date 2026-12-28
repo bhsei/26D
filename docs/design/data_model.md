@@ -3,8 +3,8 @@
 | | |
 | --- | --- |
 | **Maintainer** | Borja Nicolás |
-| **Version** | 1.2 (W15: Accounting record and card refund of a closed rental conflict; rental returns of other registers copied down); 1.1 (reviews #70 and #71: allowed updates of the store database user, scope of "completed rows never change", resend of a rejected Accounting record, holds of the register, resolution of a rental conflict, catalog import and item status, maximum age of the local employee list) |
-| **Last updated** | W15 |
+| **Version** | 1.3 (W16: the encryption of the card fields, NFR-20, is not in release 1.0); 1.2 (W15: Accounting record and card refund of a closed rental conflict; rental returns of other registers copied down); 1.1 (reviews #70 and #71: allowed updates of the store database user, scope of "completed rows never change", resend of a rejected Accounting record, holds of the register, resolution of a rental conflict, catalog import and item status, maximum age of the local employee list) |
+| **Last updated** | W16 |
 | **Part of** | Increment 2 (Design): data view ([architecture.md](architecture.md) §4.5), decision records AD-05 and AD-06 |
 
 ## 1. Purpose
@@ -73,7 +73,7 @@ _24 of 24 tables shown. Editable source: [`assets/data_model.puml`](../../assets
 | `refund` | `Refund`. Written once, when the return or the rental return is saved | `refund_id` (PK), `transaction_id` (FK), `amount_cents`, `tender` | DR-08, FR-25 |
 | `refund_status` | The states of a refund, one new row for each change. The current state is the row with the highest `status_no`. A card refund without an answer starts as `PENDING`; later it becomes `CARD_REFUNDED` or `NEEDS_APPROVAL` (system_interfaces.md §3.7); a cash refund has `CASH_PAID`. The approval of a cash refund (the store manager and the reason) is always in the `CASH_PAID` row, so the row of `refund` is written once (review #71, F-1). | `refund_id`, `status_no` (PK), `status`, `reference` (Payment Service reference of the card refund), `changed_at`, `approved_by` and `approval_reason` (filled only in the `CASH_PAID` row) | FR-25, FR-26, FR-55, FR-77, IR-03 |
 
-The overdue status of a rental is not stored: it is calculated from `due_date` and the current date (DR-06). A rental line is open as long as no `rental_return_line` refers to it. The card fields are encrypted by `TransactionRepository` before they are written (AD-09, NFR-20): in `payment` the `authorization_code`, `payment_service_transaction_id` and `payment_reference`, and in `refund_status` the `reference`. The pending card refunds of FR-77 are the refunds whose current state is `PENDING`.
+The overdue status of a rental is not stored: it is calculated from `due_date` and the current date (DR-06). A rental line is open as long as no `rental_return_line` refers to it. The design is that the card fields are encrypted by `TransactionRepository` before they are written (AD-09, NFR-20); **release 1.0 does not do it yet**, they are plain text (release notes §5): in `payment` the `authorization_code`, `payment_service_transaction_id` and `payment_reference`, and in `refund_status` the `reference`. The pending card refunds of FR-77 are the refunds whose current state is `PENDING`.
 
 ### 4.4 Synchronisation, queue and local state
 
