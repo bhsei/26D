@@ -8,6 +8,7 @@ Team D · Software Engineering · BUAA · Release (W16)
 | 0.2 | 2026-12-27 | Yasmine | What the cashier can do in UC1 (§2.1) and UC2 (§2.2), link to the demo video |
 | 0.3 | 2026-12-27 | Haifa | What the cashier and the store manager can do in UC4 (§2.4), link to the demo video of the store manager |
 | 0.4 | 2026-12-28 | Avni | What the cashier can do in UC3 (§2.3) |
+| 0.5 | 2026-12-28 | Alfonso | Versions of the test plan and of the investment pitch (§6) |
 
 These notes describe the first release of NewEra POS: what it does, how to install and run it, how it was tested and what it does not do yet. The details are in the documents of section 6.
 
@@ -184,9 +185,9 @@ The details, case by case, are in the [test report](../testing/test_report.md).
 | [System interfaces](../design/system_interfaces.md) | 1.5 |
 | [Data model](../design/data_model.md) | 1.2 |
 | [UI design](../design/ui_design.md) | 1.1 |
-| [Test plan](../testing/test_plan.md) | 0.1 (W13), with the case list of W14 |
+| [Test plan](../testing/test_plan.md) | 0.1.20 |
 | [Test report](../testing/test_report.md) | 1.0 |
-| [Investment pitch](investment_pitch.md) | ⚠️ Alfonso, Sun 27 Dec |
+| [Investment pitch](investment_pitch.md) and its [slides](investment_pitch.pptx) | 0.2 |
 
 ## 7. Team
 
