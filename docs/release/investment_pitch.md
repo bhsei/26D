@@ -5,13 +5,13 @@ Team D · Software Engineering · BUAA · Product launch, Wed 30 Dec 2026, 19:00
 | Version | Date | Author | Changes |
 |---|---|---|---|
 | 0.1 | 2026-12-28 | Alfonso | Story of the pitch, opening video, demo with the videos of Yasmine and Haifa, competitors, slides and script with the time of each part |
+| 0.2 | 2026-12-28 | Alfonso | No speakers in the plan (the team decides them); notes at the start brought up to date |
 
 The pitch sells NewEra POS to two audiences at once: **investors**, who want to know why it will sell, and **the people who will use it**, store owners and cashiers, who want to know what it does for them. It is not a report of our work. The slides are `investment_pitch.pptx`, beside this document.
 
-> ⚠️ **Still open:**
-> - **Who plays the opening scene and who says each part.** The speakers below are a suggestion.
-> - **Market and competitors (Avni):** slide 10 has empty cells.
-> - **Price and the ask:** slides 11 and 14 have a proposal that the team must confirm.
+> ⚠️ **To confirm by the team before the rehearsal (Tue 29 Dec, 20:00):**
+> - **Competitors (slide 10):** public prices of the vendors' pages in December 2026, to check.
+> - **Price and the ask (slides 11 and 14):** a proposal.
 
 ## 1. The pitch in one sentence
 
@@ -21,23 +21,23 @@ The pitch sells NewEra POS to two audiences at once: **investors**, who want to 
 
 15 minutes in total: about 12:30 of pitch and 2:30 for questions. Nothing is acted or shown live: the opening and the demo are videos inside the slides.
 
-| Part | Slides | Time | Speaker (suggestion) |
-|---|---|---|---|
-| Opening video | 1 | 0:30 | (video, no speaker) |
-| The product in one sentence | 2 | 0:20 | Alfonso |
-| The problem | 3 | 1:00 | Alfonso |
-| What it does | 4 | 0:50 | Haifa |
-| Demo video: a sale and a return | 5 | 2:20 | Yasmine |
-| A kayak back late | 6 | 0:45 | Yasmine |
-| Demo video: the cashier session and the store manager | 7 | 1:50 | Haifa |
-| It never stops | 8 | 1:00 | Josué |
-| You can trust it | 9 | 0:50 | Borja |
-| Who it is for, competitors | 10 | 0:50 | Avni |
-| How we earn money | 11 | 0:40 | Alfonso |
-| What comes next | 12 | 0:35 | Borja |
-| The team | 13 | 0:30 | Alfonso |
-| The ask and the close | 14 | 0:40 | Alfonso |
-| Questions | 15 | 2:30 | Everyone |
+| Part | Slides | Time |
+|---|---|---|
+| Opening video | 1 | 0:30 |
+| The product in one sentence | 2 | 0:20 |
+| The problem | 3 | 1:00 |
+| What it does | 4 | 0:50 |
+| Demo video: a sale and a return | 5 | 2:20 |
+| A kayak back late | 6 | 0:45 |
+| Demo video: the cashier session and the store manager | 7 | 1:50 |
+| It never stops | 8 | 1:00 |
+| You can trust it | 9 | 0:50 |
+| Who it is for, competitors | 10 | 0:50 |
+| How we earn money | 11 | 0:40 |
+| What comes next | 12 | 0:35 |
+| The team | 13 | 0:30 |
+| The ask and the close | 14 | 0:40 |
+| Questions | 15 | 2:30 |
 
 ## 3. Opening video
 
@@ -51,7 +51,7 @@ The first 30 seconds decide whether the room listens, and there are people in th
 
 ## 4. Slides and script
 
-The script is short on purpose: some speakers read it word for word. About 110 words a minute.
+The script is short on purpose, so it can be read word for word. About 110 words a minute.
 
 ### Slide 1 · Opening video (0:30)
 Click on the video and let it play. Nobody speaks.
@@ -96,7 +96,7 @@ Click on the video and let it play. Nobody speaks.
 "So here is our ask. To stores: three pilot stores for the spring, free for three months. To investors: the money to connect the first real payment provider and to run those pilots. Next Saturday at 10:00, the server may go down again. With NewEra POS, the queue keeps moving. Thank you."
 
 ### Slide 15 · Questions (2:30)
-Everyone answers in their own part.
+Questions from the room.
 
 ## 5. Material
 
@@ -105,5 +105,5 @@ Everyone answers in their own part.
 | Opening video, 30 s, no sound | `opening_scene.mp4` | Alfonso |
 | Demo video of a sale and a return, 2:08 | `demo_sale_return.mp4` | Yasmine |
 | Demo video of the cashier session and the store manager, 1:39 | `demo_session_manager.mp4` | Haifa |
-| Competitors and their prices (slide 10) | Square for Retail, Lightspeed Retail and Shopify POS pricing pages, December 2026 | Alfonso · ⚠️ Avni checks them |
-| Rehearsal with the clock | | Everyone, Tue 29 Dec, 20:00 |
+| Competitors and their prices (slide 10) | Square for Retail, Lightspeed Retail and Shopify POS pricing pages, December 2026 | ⚠️ to check |
+| Rehearsal with the clock | | Tue 29 Dec, 20:00 |
