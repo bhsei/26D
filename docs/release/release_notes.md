@@ -9,6 +9,7 @@ Team D · Software Engineering · BUAA · Release (W16)
 | 0.3 | 2026-12-27 | Haifa | What the cashier and the store manager can do in UC4 (§2.4), link to the demo video of the store manager |
 | 0.4 | 2026-12-28 | Avni | What the cashier can do in UC3 (§2.3) |
 | 0.5 | 2026-12-28 | Alfonso | Versions of the test plan and of the investment pitch (§6) |
+| 0.6 | 2026-12-28 | Borja | Known limitation: stored payment data is not encrypted yet (§5, NFR-20); versions of the data model and of the test report (§6) |
 
 These notes describe the first release of NewEra POS: what it does, how to install and run it, how it was tested and what it does not do yet. The details are in the documents of section 6.
 
@@ -212,6 +213,7 @@ The details, case by case, are in the [test report](../testing/test_report.md).
 | **A return of a sale needs the store database.** Without it the POS refuses the return, because the same item could have been returned at another register | Sales and rentals go on; make the return when the connection is back | – (this protects the store) |
 | **A card refund can stay pending** when the request never reached the Payment Service: asking again does not finish it, and the POS does not pay cash while the result is unknown | Check the refund with the payment provider | Send the same refund again; the Payment Service never refunds the same one twice |
 | **Some cash refunds are not in the expected cash:** a refund that a store manager approves in cash after the return was saved, and the one of an item that two registers rented at the same time. The close of the session then shows a difference | The store manager gives the reason when reviewing the session | Count these refunds in the expected cash |
+| **Stored payment data is not encrypted yet** (NFR-20). The POS never stores a card number, a security code or a card PIN: of a card payment it keeps only the last 4 digits, the authorization code and the payment reference, and of a check only the authorization code. These are plain text in the database of the register and of the store | Encrypt the disk of each register and of the store server, and add `?sslmode=require` to the address of the store database (§3.2) when its server uses TLS | Encrypt these fields before they are saved |
 | **The printed receipt of a rental return is short:** it has no dates, condition or amount kept. The screen shows them | Show the customer the screen S-06 | Print every field |
 
 ## 6. Documents of the release (Alfonso)
@@ -225,10 +227,10 @@ The details, case by case, are in the [test report](../testing/test_report.md).
 | [Domain model](../design/domain_model.md), [SSDs](../design/system_sequence_diagrams.md) | 1.1 |
 | [Operation contracts](../design/operation_contracts.md) | 1.2 |
 | [System interfaces](../design/system_interfaces.md) | 1.5 |
-| [Data model](../design/data_model.md) | 1.2 |
+| [Data model](../design/data_model.md) | 1.3 |
 | [UI design](../design/ui_design.md) | 1.1 |
 | [Test plan](../testing/test_plan.md) | 0.1.20 |
-| [Test report](../testing/test_report.md) | 1.0 |
+| [Test report](../testing/test_report.md) | 1.1 |
 | [Investment pitch](investment_pitch.md) and its [slides](investment_pitch.pptx) | 0.2 |
 
 ## 7. Team
