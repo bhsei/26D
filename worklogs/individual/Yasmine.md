@@ -107,3 +107,10 @@
 - **Hours:** **[7]**
 - **Problems:** The PostgreSQL store database is not installed on my computer, and without it the POS refuses every return (review #70 E-2: the quantities already returned at other registers cannot be checked), so I could not try S-07 with a sale myself; Haifa tried it for me with a temporary PostgreSQL (cash and card return, FR-29 on both receipts: it works), and also ran TC-UC4-106. The cases of UC4 that need a stub with no answer or a delay cannot be run by hand, because the stubs can be set only in test code. Two patches did not apply because someone had raised the version of a document on the same day (Josué took 0.1.13 of the test plan, Borja took 0.3 of the test report), so I redid them from the latest version.
 - **Next:** W16: fix the defects found in the acceptance run, and take my part of the release notes and of the investment pitch (`docs/release/`) for the final pitch on 30 December.
+
+## W16
+
+- **What I did:** Made the demo video of a sale and a return (`docs/release/demo_sale_return.mp4`, 2 min 8 s, with captions and a computer-generated English voice-over): log in, a sale of three products with a wrong code, the payment in cash with the change, the receipt, and the return of one item with its refund. It was recorded on the real screens with the demo data and a PostgreSQL store database, with a script that clicks and types as the cashier. Made six screenshots for the slides (S-02, S-04, S-05, S-06 for the sale and for the return, S-07) in `assets/`. Wrote what the cashier can do in UC1 and UC2 in the release notes (sections 2.1 and 2.2).
+- **Hours:** **[7]**
+- **Problems:** A return needs the store database, so the video could not be made with the local database only.
+- **Next:** The course ends with the pitch on Wednesday 30 December.
