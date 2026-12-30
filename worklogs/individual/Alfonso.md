@@ -92,3 +92,9 @@
 - **Hours:** 8
 - **Problems:** The system API cases of UC1 (TC-API-01 to TC-API-04) are in the tests but not in the tables of the test plan. Several acceptance cases of UC4 cannot be run by hand, because the stubs can be set to "no answer" or to a delay only in test code.
 - **Next:** W16: the release notes and the investment pitch, and the final presentation on Wed 30 Dec.
+
+## W16
+- **What I did:** Planned W16 (`plans/task_plan_W16.md`). Set up the release notes (`docs/release/release_notes.md`) with an owner for each section, and wrote the summary, what is in the release, how to run the demo and the versions of the documents. Wrote the investment pitch (`docs/release/investment_pitch.md`) and its slides: the story, the opening video of the store scene (`opening_scene.mp4`), the demo with the videos of Yasmine and Haifa, and the script with the time of each part. Put in the pitch the competitors checked by Avni and the security points of Josué, after checking them in the code. Checked that the fix of D-9 also voids an open card authorization. Prepared the contribution rate of each member and the W16 team work log.
+- **Hours:** 10
+- **Problems:** The old review Issues of Group C (#23, #26 to #31, #33 to #48) are still open on GitHub.
+- **Next:** Product launch and investment pitch in class on Wed 30 Dec.
